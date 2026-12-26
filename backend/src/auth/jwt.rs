@@ -85,4 +85,25 @@ mod tests {
         let err = decode_access_token(secret, &token).unwrap_err();
         assert!(matches!(err, AppError::Unauthorized(_)));
     }
+
+    #[test]
+    fn jwt_wrong_secret_and_malformed_tokens_are_rejected() {
+        let token = encode_access_token(
+            "secret-one-32-chars-minimum-length",
+            900,
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            "a@b.com",
+            true,
+        )
+        .unwrap();
+        assert!(matches!(
+            decode_access_token("secret-two-32-chars-minimum-length", &token),
+            Err(AppError::Unauthorized(_))
+        ));
+        assert!(matches!(
+            decode_access_token("secret-one-32-chars-minimum-length", "not.a.jwt"),
+            Err(AppError::Unauthorized(_))
+        ));
+    }
 }

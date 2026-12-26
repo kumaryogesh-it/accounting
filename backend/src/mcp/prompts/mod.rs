@@ -56,3 +56,29 @@ pub fn get_prompt(name: &str, args: Option<Value>) -> Result<Value, AppError> {
         _ => Err(AppError::NotFound(format!("Unknown MCP prompt '{}'", name))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn onboard_organization_prompt_renders_arguments_and_rejects_unknown() {
+        let prompts = list_prompts();
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0].name, "onboard_organization");
+
+        let rendered = get_prompt(
+            "onboard_organization",
+            Some(json!({ "country_code": "GB", "functional_currency": "GBP" })),
+        )
+        .unwrap();
+        let text = rendered["messages"][0]["content"]["text"].as_str().unwrap();
+        assert!(text.contains("GB"));
+        assert!(text.contains("GBP"));
+
+        assert!(matches!(
+            get_prompt("missing", None),
+            Err(AppError::NotFound(_))
+        ));
+    }
+}

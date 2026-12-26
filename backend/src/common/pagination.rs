@@ -35,3 +35,29 @@ pub struct PaginatedResponse<T> {
     pub per_page: i64,
     pub total: i64,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pagination_normalizes_bounds_and_computes_offset() {
+        let p = PaginationParams {
+            page: 0,
+            per_page: 500,
+        };
+        assert_eq!(p.normalized(), (1, 100, 0));
+
+        let p2 = PaginationParams {
+            page: -3,
+            per_page: 0,
+        };
+        assert_eq!(p2.normalized(), (1, 1, 0));
+
+        let p3 = PaginationParams {
+            page: 3,
+            per_page: 25,
+        };
+        assert_eq!(p3.normalized(), (3, 25, 50));
+    }
+}

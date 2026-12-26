@@ -61,3 +61,54 @@ impl AuthContext {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_ctx(scopes: Option<Vec<String>>, orgs: Option<Vec<Uuid>>) -> AuthContext {
+        AuthContext {
+            user_id: Uuid::new_v4(),
+            tenant_id: Uuid::new_v4(),
+            email: "test@example.com".to_string(),
+            is_super_admin: false,
+            source_interface: SourceInterface::McpHttp,
+            mcp_token_id: None,
+            mcp_client_name: None,
+            token_scopes: scopes,
+            allowed_organization_ids: orgs,
+            ip_address: None,
+            request_id: None,
+        }
+    }
+
+    #[test]
+    fn context_scope_and_organization_checks() {
+        let org1 = Uuid::new_v4();
+        let org2 = Uuid::new_v4();
+
+        let unrestricted = sample_ctx(None, None);
+        assert!(unrestricted.token_allows_scope("organization:create"));
+        assert!(unrestricted.token_allows_organization(org1));
+
+        let wildcard = sample_ctx(Some(vec!["*".to_string()]), Some(vec![org1]));
+        assert!(wildcard.token_allows_scope("anything:here"));
+        assert!(wildcard.token_allows_organization(org1));
+        assert!(!wildcard.token_allows_organization(org2));
+
+        let narrow = sample_ctx(Some(vec!["organization:read".to_string()]), None);
+        assert!(narrow.token_allows_scope("organization:read"));
+        assert!(!narrow.token_allows_scope("organization:create"));
+        assert!(narrow.token_allows_organization(org2));
+    }
+
+    #[test]
+    fn source_interface_strings_match_db_constraint() {
+        assert_eq!(SourceInterface::Web.as_str(), "web");
+        assert_eq!(SourceInterface::RestApi.as_str(), "rest_api");
+        assert_eq!(SourceInterface::McpHttp.as_str(), "mcp_http");
+        assert_eq!(SourceInterface::McpStdio.as_str(), "mcp_stdio");
+        assert_eq!(SourceInterface::Worker.as_str(), "worker");
+        assert_eq!(SourceInterface::System.as_str(), "system");
+    }
+}

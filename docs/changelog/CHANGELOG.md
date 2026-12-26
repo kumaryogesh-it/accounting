@@ -8,4 +8,4 @@
 - Implemented Rust backend (`accounting-backend`) using Axum, Tokio, SQLx, Utoipa, Argon2id, and JSON-RPC 2.0 MCP server (Streamable HTTP + STDIO).
 - Implemented REST API endpoints under `/api/v1` with OpenAPI documentation at `/docs`.
 - Implemented React + TypeScript + Vite + Tailwind CSS web application for authentication, tenant overview, organization management, MCP token management, and audit log viewing.
-- Added unit tests, PostgreSQL integration tests, and MCP protocol/authorization/tenant-isolation tests.
+- Added comprehensive automated tests across Rust unit utilities, REST API endpoints, RBAC/per-organization overrides, all 11 MCP tools, resources, prompts, live STDIO subprocess transport, and frontend Vitest + React Testing Library suites, unified behind `make test` and `scripts/test.sh`.

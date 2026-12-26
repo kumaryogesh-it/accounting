@@ -13,3 +13,21 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp::tools::list_tool_definitions;
+
+    #[test]
+    fn every_registered_mcp_tool_has_explicit_permission_mapping() {
+        for tool in list_tool_definitions() {
+            assert!(
+                required_permission_for_tool(tool.name).is_some(),
+                "Tool '{}' must have an explicit RBAC permission mapping",
+                tool.name
+            );
+        }
+        assert_eq!(required_permission_for_tool("nonexistent_tool"), None);
+    }
+}
