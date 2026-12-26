@@ -5,6 +5,7 @@ pub mod commercial;
 pub mod integrations;
 pub mod inventory;
 pub mod payroll;
+pub mod recurring;
 pub mod reports;
 pub mod taxation;
 
@@ -284,6 +285,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(payroll::payroll_tool_definitions());
     defs.extend(taxation::taxation_tool_definitions());
     defs.extend(commercial::commercial_tool_definitions());
+    defs.extend(recurring::recurring_tool_definitions());
     defs
 }
 
@@ -562,7 +564,11 @@ pub async fn call_tool(
             {
                 res
             } else if let Some(res) =
-                commercial::call_commercial_tool(pool, ctx, other, arguments).await
+                commercial::call_commercial_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                recurring::call_recurring_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {

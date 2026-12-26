@@ -12,10 +12,11 @@ use crate::common::{
 use crate::middleware::auth::{AppState, AuthenticatedUser};
 use crate::modules::banking::{
     model::{
-        BankAccount, BankReconciliation, BankTransaction, BankTransactionFilter,
-        BankTransactionImportResult, CreateBankAccountRequest, ImportBankTransactionsRequest,
-        MatchReconciliationRequest, ReconciliationDetail, ReconciliationFilter,
-        RecordBankAdjustmentRequest, StartReconciliationRequest,
+        ApplyBankRulesResult, BankAccount, BankReconciliation, BankRule, BankTransaction,
+        BankTransactionFilter, BankTransactionImportResult, CreateBankAccountRequest,
+        CreateBankRuleRequest, ImportBankTransactionsRequest, MatchReconciliationRequest,
+        ReconciliationDetail, ReconciliationFilter, RecordBankAdjustmentRequest,
+        StartReconciliationRequest,
     },
     service::BankingService,
 };
@@ -247,5 +248,75 @@ pub async fn complete_reconciliation(
 ) -> Result<Json<ReconciliationDetail>, AppError> {
     let res = BankingService::complete_reconciliation(&state.pool, &ctx, org_id, reconciliation_id)
         .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/bank-rules",
+    tag = "Banking",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path)),
+    responses((status = 200, description = "Automated bank categorization rules", body = Vec<BankRule>))
+)]
+pub async fn list_bank_rules(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+) -> Result<Json<Vec<BankRule>>, AppError> {
+    let res = BankingService::list_bank_rules(&state.pool, &ctx, org_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/bank-rules",
+    tag = "Banking",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path)),
+    request_body = CreateBankRuleRequest,
+    responses((status = 201, description = "Bank rule created", body = BankRule))
+)]
+pub async fn create_bank_rule(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Json(req): Json<CreateBankRuleRequest>,
+) -> Result<(StatusCode, Json<BankRule>), AppError> {
+    let res = BankingService::create_bank_rule(&state.pool, &ctx, org_id, req).await?;
+    Ok((StatusCode::CREATED, Json(res)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/organizations/{org_id}/bank-rules/{rule_id}",
+    tag = "Banking",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("rule_id" = Uuid, Path)),
+    responses((status = 204, description = "Bank rule deleted"))
+)]
+pub async fn delete_bank_rule(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, rule_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, AppError> {
+    BankingService::delete_bank_rule(&state.pool, &ctx, org_id, rule_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/bank-accounts/{bank_account_id}/apply-rules",
+    tag = "Banking",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("bank_account_id" = Uuid, Path)),
+    responses((status = 200, description = "Applied bank rules to unmatched transactions", body = ApplyBankRulesResult))
+)]
+pub async fn apply_bank_rules(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, bank_account_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<ApplyBankRulesResult>, AppError> {
+    let res = BankingService::apply_bank_rules(&state.pool, &ctx, org_id, bank_account_id).await?;
     Ok(Json(res))
 }

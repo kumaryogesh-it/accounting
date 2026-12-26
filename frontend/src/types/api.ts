@@ -1459,3 +1459,87 @@ export interface CreditNoteDetail {
   lines: CreditNoteLine[];
   applications: CreditNoteApplication[];
 }
+
+export interface BankRule {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  name: string;
+  priority: number;
+  direction: "any" | "inflow" | "outflow";
+  match_field: "description" | "reference" | "any";
+  match_operator: "contains" | "equals" | "starts_with";
+  match_value: string;
+  min_amount: string | null;
+  max_amount: string | null;
+  target_account_id: string;
+  target_account_code: string;
+  target_account_name: string;
+  tax_code_id: string | null;
+  auto_create_journal: boolean;
+  is_active: boolean;
+  applied_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApplyBankRulesResult {
+  bank_account_id: string;
+  matched_count: number;
+  matches: Array<{
+    bank_transaction_id: string;
+    rule_id: string;
+    rule_name: string;
+    description: string;
+    amount: string;
+    journal_entry_id: string | null;
+  }>;
+}
+
+export interface RecurringTemplateLine {
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_code_id?: string | null;
+  account_id: string;
+  inventory_item_id?: string | null;
+}
+
+export interface RecurringTemplate {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  name: string;
+  template_type: "invoice" | "bill";
+  customer_id: string | null;
+  supplier_id: string | null;
+  party_name: string;
+  frequency: "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
+  start_date: string;
+  next_run_date: string;
+  end_date: string | null;
+  auto_approve: boolean;
+  currency_code: string | null;
+  notes: string;
+  lines_json: RecurringTemplateLine[];
+  is_active: boolean;
+  runs_count: number;
+  last_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RunDueTemplatesResult {
+  as_of_date: string;
+  generated_count: number;
+  generated: Array<{
+    template_id: string;
+    template_name: string;
+    document_type: string;
+    document_id: string;
+    document_number: string;
+    status: string;
+    total_amount: string;
+  }>;
+}

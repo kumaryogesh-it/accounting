@@ -14,6 +14,7 @@ import { api, ApiError } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import type { ReconciliationDetail } from "../types/api";
+import { BankRulesPanel } from "../components/RecurringAndRulesPanels";
 
 export function BankingPage() {
   const activeOrgCtx = useOptionalActiveOrg();
@@ -880,6 +881,8 @@ export function BankingPage() {
           </table>
         </div>
       )}
+
+      <BankRulesPanel orgId={activeOrgId} selectedBankId={selectedBankId} />
     </div>
   );
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.0] - Automated Bank Rules Engine & Recurring Invoices/Bills (2026-12-26)
+
+### Added
+- Created PostgreSQL migration `migrations/0018_create_bank_rules_and_recurring.sql` adding `bank_rules`, `recurring_templates`, and RBAC permissions (`bank_rule:read/manage`, `recurring:read/manage`).
+- Added automated bank categorization engine (`BankingService::list_bank_rules`, `create_bank_rule`, `delete_bank_rule`, `apply_bank_rules`, and `rule_matches_transaction`) supporting inflow/outflow filtering, operator matching (`contains`, `equals`, `starts_with`), optional tax splits, atomic balanced GL journal posting, and automatic linking to in-progress bank reconciliations.
+- Built `RecurringService` (`backend/src/modules/recurring/`) managing weekly/biweekly/monthly/quarterly/yearly recurring invoices & bills (`create_template`, `toggle_template`, `delete_template`, `run_due_templates`) with deterministic month-end date advancement (`advance_schedule_date`) and optional auto-approval.
+- Exposed REST/OpenAPI endpoints (`/bank-rules`, `/bank-accounts/{bank_account_id}/apply-rules`, `/recurring-templates`, `/recurring-templates/run-due`) and 7 MCP tools (`bank_rule_*`, `recurring_*`) with full RBAC mapping.
+- Integrated `BankRulesPanel` into `BankingPage.tsx`, `RecurringTemplatesPanel` into `AccountsReceivablePage.tsx` and `AccountsPayablePage.tsx`, seeded demo bank rules & recurring schedules, and added integration tests (`automation_rules_tests.rs`).
+
 ## [0.11.0] - Inventory-Linked Invoices/Bills, Line Tax Code UI & Branded Invoice PDF (2026-12-26)
 
 ### Added

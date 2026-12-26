@@ -15,9 +15,10 @@ use crate::common::{
 use crate::modules::{
     audit::{model::AuditEvent, service::AuditService},
     banking::model::{
-        BankAccount, BankReconciliation, BankReconciliationMatchView, BankTransaction,
-        BankTransactionFilter, BankTransactionImportResult, BankTransactionInput,
-        CreateBankAccountRequest, ImportBankTransactionsRequest, MatchReconciliationRequest,
+        AppliedBankRuleMatch, ApplyBankRulesResult, BankAccount, BankReconciliation,
+        BankReconciliationMatchView, BankRule, BankTransaction, BankTransactionFilter,
+        BankTransactionImportResult, BankTransactionInput, CreateBankAccountRequest,
+        CreateBankRuleRequest, ImportBankTransactionsRequest, MatchReconciliationRequest,
         ReconciliationDetail, ReconciliationFilter, RecordBankAdjustmentRequest,
         StartReconciliationRequest, UnreconciledGlLine,
     },
@@ -26,7 +27,53 @@ use crate::modules::{
         service::{JournalService, SystemJournalParams},
     },
     rbac::service::RbacService,
+    taxation::service::TaxationService,
 };
+
+/// Evaluates whether a bank rule matches an imported bank transaction deterministically.
+pub fn rule_matches_transaction(rule: &BankRule, tx: &BankTransaction) -> bool {
+    if !rule.is_active || tx.amount == Decimal::ZERO {
+        return false;
+    }
+    match rule.direction.as_str() {
+        "inflow" if tx.amount <= Decimal::ZERO => return false,
+        "outflow" if tx.amount >= Decimal::ZERO => return false,
+        _ => {}
+    }
+    let abs_amt = tx.amount.abs();
+    if let Some(min_a) = rule.min_amount {
+        if abs_amt < min_a {
+            return false;
+        }
+    }
+    if let Some(max_a) = rule.max_amount {
+        if abs_amt > max_a {
+            return false;
+        }
+    }
+
+    let needle = rule.match_value.trim().to_lowercase();
+    if needle.is_empty() {
+        return false;
+    }
+
+    let match_str = |haystack: &str| -> bool {
+        let h = haystack.to_lowercase();
+        match rule.match_operator.as_str() {
+            "equals" => h == needle,
+            "starts_with" => h.starts_with(&needle),
+            _ => h.contains(&needle),
+        }
+    };
+
+    match rule.match_field.as_str() {
+        "reference" => tx.reference.as_deref().map(match_str).unwrap_or(false),
+        "any" => {
+            match_str(&tx.description) || tx.reference.as_deref().map(match_str).unwrap_or(false)
+        }
+        _ => match_str(&tx.description),
+    }
+}
 
 pub struct BankingService;
 
@@ -1479,6 +1526,425 @@ impl BankingService {
             unreconciled_gl_lines,
         })
     }
+
+    // =========================================================================
+    // Bank Rules Engine (Milestone 3)
+    // =========================================================================
+
+    pub async fn list_bank_rules(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<Vec<BankRule>, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "bank_rule:read").await?;
+        let rows = sqlx::query_as::<_, BankRule>(
+            r#"
+            SELECT br.id, br.tenant_id, br.organization_id, br.name, br.priority,
+                   br.direction, br.match_field, br.match_operator, br.match_value,
+                   br.min_amount, br.max_amount, br.target_account_id,
+                   coa.code AS target_account_code, coa.name AS target_account_name,
+                   br.tax_code_id, br.auto_create_journal, br.is_active,
+                   br.applied_count, br.created_at, br.updated_at
+            FROM bank_rules br
+            JOIN chart_of_accounts coa ON coa.id = br.target_account_id
+            WHERE br.tenant_id = $1 AND br.organization_id = $2
+            ORDER BY br.priority ASC, br.created_at ASC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn create_bank_rule(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        req: CreateBankRuleRequest,
+    ) -> Result<BankRule, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "bank_rule:manage").await?;
+        let name = req.name.trim();
+        let match_val = req.match_value.trim();
+        if name.len() < 2 || match_val.is_empty() {
+            return Err(AppError::Validation(
+                "Rule name and match_value are required".into(),
+            ));
+        }
+        let direction = req.direction.as_deref().unwrap_or("any").trim();
+        let match_field = req.match_field.as_deref().unwrap_or("description").trim();
+        let match_operator = req.match_operator.as_deref().unwrap_or("contains").trim();
+
+        let mut tx = pool.begin().await?;
+        resolve_org_account_tx(
+            &mut tx,
+            ctx.tenant_id,
+            org_id,
+            Some(req.target_account_id),
+            "6030",
+            "Target Category Account",
+        )
+        .await?;
+
+        let id: Uuid = sqlx::query_scalar(
+            r#"
+            INSERT INTO bank_rules (
+                tenant_id, organization_id, name, priority, direction, match_field,
+                match_operator, match_value, min_amount, max_amount, target_account_id,
+                tax_code_id, auto_create_journal, created_by
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(name)
+        .bind(req.priority.unwrap_or(100))
+        .bind(direction)
+        .bind(match_field)
+        .bind(match_operator)
+        .bind(match_val)
+        .bind(req.min_amount)
+        .bind(req.max_amount)
+        .bind(req.target_account_id)
+        .bind(req.tax_code_id)
+        .bind(req.auto_create_journal.unwrap_or(true))
+        .bind(ctx.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        AuditService::record(
+            &mut *tx,
+            ctx,
+            AuditEvent {
+                organization_id: Some(org_id),
+                action: "bank_rule.created",
+                resource_type: "bank_rule",
+                resource_id: Some(id),
+                previous_values: None,
+                new_values: Some(json!({ "name": name, "match_value": match_val })),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+
+        let rules = Self::list_bank_rules(pool, ctx, org_id).await?;
+        rules
+            .into_iter()
+            .find(|r| r.id == id)
+            .ok_or_else(|| AppError::NotFound("Bank rule not found".into()))
+    }
+
+    pub async fn delete_bank_rule(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        rule_id: Uuid,
+    ) -> Result<(), AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "bank_rule:manage").await?;
+        let res = sqlx::query(
+            "DELETE FROM bank_rules WHERE id = $1 AND tenant_id = $2 AND organization_id = $3",
+        )
+        .bind(rule_id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .execute(pool)
+        .await?;
+        if res.rows_affected() == 0 {
+            return Err(AppError::NotFound("Bank rule not found".into()));
+        }
+        Ok(())
+    }
+
+    /// Evaluates active bank rules against unmatched transactions in a bank account,
+    /// posting balanced GL categorization journals and linking into any active reconciliation.
+    pub async fn apply_bank_rules(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        bank_account_id: Uuid,
+    ) -> Result<ApplyBankRulesResult, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "bank_rule:manage").await?;
+        RbacService::require_permission(pool, ctx, Some(org_id), "journal:post").await?;
+
+        let bank_acc =
+            Self::fetch_bank_account(pool, ctx.tenant_id, org_id, bank_account_id).await?;
+        let rules: Vec<BankRule> = Self::list_bank_rules(pool, ctx, org_id)
+            .await?
+            .into_iter()
+            .filter(|r| r.is_active)
+            .collect();
+        if rules.is_empty() {
+            return Ok(ApplyBankRulesResult {
+                bank_account_id,
+                matched_count: 0,
+                matches: Vec::new(),
+            });
+        }
+
+        let mut tx = pool.begin().await?;
+        let unmatched: Vec<BankTransaction> = sqlx::query_as(
+            r#"
+            SELECT id, tenant_id, organization_id, bank_account_id, transaction_date,
+                   description, reference, amount, currency_code, external_id,
+                   status, matched_amount, reconciliation_id, created_by, created_at, updated_at
+            FROM bank_transactions
+            WHERE tenant_id = $1 AND organization_id = $2 AND bank_account_id = $3
+              AND status = 'unmatched'
+            ORDER BY transaction_date ASC, created_at ASC
+            FOR UPDATE
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(bank_account_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let active_recon_id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            SELECT id
+            FROM bank_reconciliations
+            WHERE tenant_id = $1 AND organization_id = $2 AND bank_account_id = $3
+              AND status = 'in_progress'
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(bank_account_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let org_fn_ccy: String = sqlx::query_scalar(
+            "SELECT functional_currency FROM organizations WHERE id = $1 AND tenant_id = $2",
+        )
+        .bind(org_id)
+        .bind(ctx.tenant_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let mut matches = Vec::new();
+        let hundred = Decimal::from(100);
+
+        for btx in &unmatched {
+            let Some(rule) = rules.iter().find(|r| rule_matches_transaction(r, btx)) else {
+                continue;
+            };
+            if rule.target_account_id == bank_acc.gl_account_id {
+                continue;
+            }
+
+            let abs_amt = btx.amount.abs();
+            let mut je_id_opt = None;
+
+            if rule.auto_create_journal {
+                let (tax_amt, net_amt) = if let Some(tid) = rule.tax_code_id {
+                    let (rate, _) = TaxationService::resolve_effective_rate_tx(
+                        &mut tx,
+                        ctx.tenant_id,
+                        org_id,
+                        tid,
+                        btx.transaction_date,
+                        btx.amount > Decimal::ZERO,
+                    )
+                    .await?;
+                    if rate > Decimal::ZERO {
+                        let net = (abs_amt * hundred / (hundred + rate)).round_dp(2);
+                        let tax = abs_amt - net;
+                        (tax, net)
+                    } else {
+                        (Decimal::ZERO, abs_amt)
+                    }
+                } else {
+                    (Decimal::ZERO, abs_amt)
+                };
+
+                let mut jlines = Vec::new();
+                if btx.amount < Decimal::ZERO {
+                    jlines.push(JournalLineInput {
+                        account_id: rule.target_account_id,
+                        description: Some(format!("Rule '{}': {}", rule.name, btx.description)),
+                        debit_amount: net_amt,
+                        credit_amount: Decimal::ZERO,
+                    });
+                    if tax_amt > Decimal::ZERO {
+                        let tax_acct = resolve_org_account_tx(
+                            &mut tx,
+                            ctx.tenant_id,
+                            org_id,
+                            None,
+                            "2200",
+                            "Input Tax",
+                        )
+                        .await?;
+                        jlines.push(JournalLineInput {
+                            account_id: tax_acct,
+                            description: Some(format!("Tax via rule '{}'", rule.name)),
+                            debit_amount: tax_amt,
+                            credit_amount: Decimal::ZERO,
+                        });
+                    }
+                    jlines.push(JournalLineInput {
+                        account_id: bank_acc.gl_account_id,
+                        description: Some(btx.description.clone()),
+                        debit_amount: Decimal::ZERO,
+                        credit_amount: abs_amt,
+                    });
+                } else {
+                    jlines.push(JournalLineInput {
+                        account_id: bank_acc.gl_account_id,
+                        description: Some(btx.description.clone()),
+                        debit_amount: abs_amt,
+                        credit_amount: Decimal::ZERO,
+                    });
+                    jlines.push(JournalLineInput {
+                        account_id: rule.target_account_id,
+                        description: Some(format!("Rule '{}': {}", rule.name, btx.description)),
+                        debit_amount: Decimal::ZERO,
+                        credit_amount: net_amt,
+                    });
+                    if tax_amt > Decimal::ZERO {
+                        let tax_acct = resolve_org_account_tx(
+                            &mut tx,
+                            ctx.tenant_id,
+                            org_id,
+                            None,
+                            "2200",
+                            "Output Tax",
+                        )
+                        .await?;
+                        jlines.push(JournalLineInput {
+                            account_id: tax_acct,
+                            description: Some(format!("Tax via rule '{}'", rule.name)),
+                            debit_amount: Decimal::ZERO,
+                            credit_amount: tax_amt,
+                        });
+                    }
+                }
+
+                let rate = if bank_acc.currency_code == org_fn_ccy {
+                    Decimal::ONE
+                } else {
+                    crate::modules::currencies::service::CurrencyService::resolve_rate_internal(
+                        pool,
+                        ctx.tenant_id,
+                        org_id,
+                        &bank_acc.currency_code,
+                        &org_fn_ccy,
+                        btx.transaction_date,
+                    )
+                    .await?
+                    .rate
+                };
+
+                let je_id = JournalService::post_system_journal_tx(
+                    &mut tx,
+                    ctx,
+                    org_id,
+                    SystemJournalParams {
+                        transaction_date: btx.transaction_date,
+                        posting_date: btx.transaction_date,
+                        currency_code: bank_acc.currency_code.clone(),
+                        exchange_rate: rate,
+                        exchange_rate_date: Some(btx.transaction_date),
+                        exchange_rate_source: "bank_rule".to_string(),
+                        reference_number: btx.reference.clone(),
+                        description: format!("Bank Rule '{}': {}", rule.name, btx.description),
+                        source_type: "bank_rule".to_string(),
+                        source_id: btx.id,
+                        lines: jlines,
+                    },
+                )
+                .await?;
+                je_id_opt = Some(je_id);
+
+                let bank_gl_line_id: Uuid = sqlx::query_scalar(
+                    "SELECT id FROM journal_lines WHERE journal_entry_id = $1 AND account_id = $2 LIMIT 1",
+                )
+                .bind(je_id)
+                .bind(bank_acc.gl_account_id)
+                .fetch_one(&mut *tx)
+                .await?;
+
+                if let Some(recon_id) = active_recon_id {
+                    sqlx::query(
+                        r#"
+                        INSERT INTO bank_reconciliation_matches (
+                            tenant_id, organization_id, reconciliation_id, bank_transaction_id,
+                            journal_line_id, matched_amount, match_type, created_by
+                        )
+                        VALUES ($1, $2, $3, $4, $5, $6, 'adjustment', $7)
+                        "#,
+                    )
+                    .bind(ctx.tenant_id)
+                    .bind(org_id)
+                    .bind(recon_id)
+                    .bind(btx.id)
+                    .bind(bank_gl_line_id)
+                    .bind(abs_amt)
+                    .bind(ctx.user_id)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+            }
+
+            sqlx::query(
+                "UPDATE bank_transactions SET status = 'matched', matched_amount = $2, reconciliation_id = COALESCE(reconciliation_id, $3) WHERE id = $1",
+            )
+            .bind(btx.id)
+            .bind(abs_amt)
+            .bind(active_recon_id)
+            .execute(&mut *tx)
+            .await?;
+
+            sqlx::query("UPDATE bank_rules SET applied_count = applied_count + 1 WHERE id = $1")
+                .bind(rule.id)
+                .execute(&mut *tx)
+                .await?;
+
+            matches.push(AppliedBankRuleMatch {
+                bank_transaction_id: btx.id,
+                rule_id: rule.id,
+                rule_name: rule.name.clone(),
+                description: btx.description.clone(),
+                amount: btx.amount,
+                journal_entry_id: je_id_opt,
+            });
+        }
+
+        if let Some(recon_id) = active_recon_id {
+            if !matches.is_empty() {
+                Self::recompute_reconciliation_totals_tx(&mut tx, recon_id).await?;
+            }
+        }
+
+        if !matches.is_empty() {
+            AuditService::record(
+                &mut *tx,
+                ctx,
+                AuditEvent {
+                    organization_id: Some(org_id),
+                    action: "bank_rules.applied",
+                    resource_type: "bank_account",
+                    resource_id: Some(bank_account_id),
+                    previous_values: None,
+                    new_values: Some(json!({ "matched_count": matches.len() })),
+                },
+            )
+            .await?;
+        }
+
+        tx.commit().await?;
+        Ok(ApplyBankRulesResult {
+            bank_account_id,
+            matched_count: matches.len(),
+            matches,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1510,5 +1976,57 @@ date,description,debit,credit,reference
         let dc_rows = parse_bank_statement_csv(dc_csv).unwrap();
         assert_eq!(dc_rows[0].amount, Decimal::new(-1500, 2));
         assert_eq!(dc_rows[1].amount, Decimal::new(2550, 2));
+    }
+
+    #[test]
+    fn evaluates_bank_rule_conditions_deterministically() {
+        let now = chrono::Utc::now();
+        let rule = BankRule {
+            id: Uuid::new_v4(),
+            tenant_id: Uuid::new_v4(),
+            organization_id: Uuid::new_v4(),
+            name: "AWS Cloud".to_string(),
+            priority: 10,
+            direction: "outflow".to_string(),
+            match_field: "description".to_string(),
+            match_operator: "contains".to_string(),
+            match_value: "AMAZON WEB SERVICES".to_string(),
+            min_amount: Some(Decimal::new(1000, 2)),
+            max_amount: Some(Decimal::new(500000, 2)),
+            target_account_id: Uuid::new_v4(),
+            target_account_code: "6030".to_string(),
+            target_account_name: "Cloud Hosting".to_string(),
+            tax_code_id: None,
+            auto_create_journal: true,
+            is_active: true,
+            applied_count: 0,
+            created_at: now,
+            updated_at: now,
+        };
+        let matching_tx = BankTransaction {
+            id: Uuid::new_v4(),
+            tenant_id: rule.tenant_id,
+            organization_id: rule.organization_id,
+            bank_account_id: Uuid::new_v4(),
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+            description: "ACH Amazon Web Services US-East".to_string(),
+            reference: None,
+            amount: Decimal::new(-12500, 2),
+            currency_code: "USD".to_string(),
+            external_id: None,
+            status: "unmatched".to_string(),
+            matched_amount: Decimal::ZERO,
+            reconciliation_id: None,
+            created_by: None,
+            created_at: now,
+            updated_at: now,
+        };
+        assert!(rule_matches_transaction(&rule, &matching_tx));
+
+        let inflow_tx = BankTransaction {
+            amount: Decimal::new(12500, 2),
+            ..matching_tx
+        };
+        assert!(!rule_matches_transaction(&rule, &inflow_tx));
     }
 }

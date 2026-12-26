@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, FileCheck, FileText, Receipt, Users } from "lucide-react";
+import { Clock, FileCheck, FileText, Receipt, Repeat, Users } from "lucide-react";
 import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { InvoicesPage } from "./InvoicesPage";
 import { AgingReportView, PartyDirectoryAndStatement } from "../components/SubledgerViews";
 import { CreditNotesPanel, QuotesPanel } from "../components/CommercialPanels";
+import { RecurringTemplatesPanel } from "../components/RecurringAndRulesPanels";
 import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
 
 export function AccountsReceivablePage() {
@@ -15,9 +16,9 @@ export function AccountsReceivablePage() {
   const activeOrgId = activeOrgCtx?.activeOrgId ?? null;
   const { hasPermission } = useAuth();
 
-  const [tab, setTab] = useState<"invoices" | "quotes" | "credits" | "customers" | "aging">(
-    "invoices"
-  );
+  const [tab, setTab] = useState<
+    "invoices" | "quotes" | "credits" | "recurring" | "customers" | "aging"
+  >("invoices");
   const [asOfDate, setAsOfDate] = useState("2026-12-31");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -83,6 +84,11 @@ export function AccountsReceivablePage() {
                 icon: <FileCheck className="w-3.5 h-3.5" />,
               },
               {
+                id: "recurring",
+                label: "Recurring",
+                icon: <Repeat className="w-3.5 h-3.5" />,
+              },
+              {
                 id: "customers",
                 label: "Customers & Statements",
                 icon: <Users className="w-3.5 h-3.5" />,
@@ -117,6 +123,7 @@ export function AccountsReceivablePage() {
         <QuotesPanel orgId={activeOrgId} onConvertedToInvoice={() => setTab("invoices")} />
       )}
       {tab === "credits" && <CreditNotesPanel orgId={activeOrgId} creditType="sales_credit" />}
+      {tab === "recurring" && <RecurringTemplatesPanel orgId={activeOrgId} templateType="invoice" />}
       {tab === "customers" && (
         <PartyDirectoryAndStatement
           partyLabel="Customer"

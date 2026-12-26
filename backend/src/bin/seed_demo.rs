@@ -25,8 +25,8 @@ use accounting_backend::{
         },
         banking::{
             model::{
-                BankTransactionInput, CreateBankAccountRequest, ImportBankTransactionsRequest,
-                StartReconciliationRequest,
+                BankTransactionInput, CreateBankAccountRequest, CreateBankRuleRequest,
+                ImportBankTransactionsRequest, StartReconciliationRequest,
             },
             service::BankingService,
         },
@@ -54,6 +54,10 @@ use accounting_backend::{
         payroll::{
             model::{CreateEmployeeRequest, CreatePayrollRunRequest, PayPayrollRunRequest},
             service::PayrollService,
+        },
+        recurring::{
+            model::{CreateRecurringTemplateRequest, RecurringTemplateLine},
+            service::RecurringService,
         },
         taxation::{model::GenerateTaxReturnRequest, service::TaxationService},
         tenants::{model::AddTenantMemberRequest, service::TenantService},
@@ -528,6 +532,16 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
 
     if commercial_count.0 == 0 {
         seed_commercial(pool, &web_ctx, org_us_id).await?;
+    }
+
+    let rule_count: (i64,) =
+        sqlx::query_scalar("SELECT COUNT(*) FROM bank_rules WHERE tenant_id = $1")
+            .bind(tenant_id)
+            .fetch_one(pool)
+            .await?;
+
+    if rule_count.0 == 0 {
+        seed_automation_rules(pool, &web_ctx, org_us_id).await?;
     }
 
     Ok(())
@@ -1575,6 +1589,128 @@ async fn seed_commercial(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> a
         )
         .await?;
     }
+
+    Ok(())
+}
+
+async fn seed_automation_rules(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    org_us_id: Uuid,
+) -> anyhow::Result<()> {
+    let fee_acct = acct_id(pool, org_us_id, "6900").await?;
+    let cloud_acct = acct_id(pool, org_us_id, "6030").await?;
+    let rev_acct = acct_id(pool, org_us_id, "4020").await?;
+
+    BankingService::create_bank_rule(
+        pool,
+        ctx,
+        org_us_id,
+        CreateBankRuleRequest {
+            name: "Bank Service & Wire Charges".to_string(),
+            priority: Some(10),
+            direction: Some("outflow".to_string()),
+            match_field: Some("description".to_string()),
+            match_operator: Some("contains".to_string()),
+            match_value: "SERVICE CHARGE".to_string(),
+            min_amount: None,
+            max_amount: None,
+            target_account_id: fee_acct,
+            tax_code_id: None,
+            auto_create_journal: Some(true),
+        },
+    )
+    .await?;
+
+    BankingService::create_bank_rule(
+        pool,
+        ctx,
+        org_us_id,
+        CreateBankRuleRequest {
+            name: "Stratosphere Cloud Hosting Debit".to_string(),
+            priority: Some(20),
+            direction: Some("outflow".to_string()),
+            match_field: Some("description".to_string()),
+            match_operator: Some("contains".to_string()),
+            match_value: "STRATOSPHERE".to_string(),
+            min_amount: None,
+            max_amount: None,
+            target_account_id: cloud_acct,
+            tax_code_id: None,
+            auto_create_journal: Some(true),
+        },
+    )
+    .await?;
+
+    let customer_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM customers WHERE organization_id = $1 ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    let supplier_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM suppliers WHERE organization_id = $1 ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    RecurringService::create_template(
+        pool,
+        ctx,
+        org_us_id,
+        CreateRecurringTemplateRequest {
+            name: "Monthly Enterprise Platform License".to_string(),
+            template_type: "invoice".to_string(),
+            customer_id: Some(customer_id),
+            supplier_id: None,
+            frequency: "monthly".to_string(),
+            start_date: NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+            end_date: None,
+            auto_approve: Some(true),
+            currency_code: Some("USD".to_string()),
+            notes: Some("Automated monthly subscription invoice".to_string()),
+            lines: vec![RecurringTemplateLine {
+                description: "Enterprise AI Ledger SaaS License".to_string(),
+                quantity: Decimal::ONE,
+                unit_price: Decimal::new(250000, 2),
+                tax_rate: Decimal::ZERO,
+                tax_code_id: None,
+                account_id: rev_acct,
+                inventory_item_id: None,
+            }],
+        },
+    )
+    .await?;
+
+    RecurringService::create_template(
+        pool,
+        ctx,
+        org_us_id,
+        CreateRecurringTemplateRequest {
+            name: "Monthly Managed Cloud Hosting".to_string(),
+            template_type: "bill".to_string(),
+            customer_id: None,
+            supplier_id: Some(supplier_id),
+            frequency: "monthly".to_string(),
+            start_date: NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+            end_date: None,
+            auto_approve: Some(false),
+            currency_code: Some("USD".to_string()),
+            notes: Some("Recurring vendor cloud hosting bill".to_string()),
+            lines: vec![RecurringTemplateLine {
+                description: "Monthly Kubernetes & PostgreSQL Cluster".to_string(),
+                quantity: Decimal::ONE,
+                unit_price: Decimal::new(180000, 2),
+                tax_rate: Decimal::ZERO,
+                tax_code_id: None,
+                account_id: cloud_acct,
+                inventory_item_id: None,
+            }],
+        },
+    )
+    .await?;
 
     Ok(())
 }

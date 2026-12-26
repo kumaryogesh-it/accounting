@@ -8,9 +8,9 @@ use crate::common::{context::AuthContext, error::AppError, pagination::Paginatio
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::banking::{
     model::{
-        BankTransactionFilter, CreateBankAccountRequest, ImportBankTransactionsRequest,
-        MatchReconciliationRequest, ReconciliationFilter, RecordBankAdjustmentRequest,
-        StartReconciliationRequest,
+        BankTransactionFilter, CreateBankAccountRequest, CreateBankRuleRequest,
+        ImportBankTransactionsRequest, MatchReconciliationRequest, ReconciliationFilter,
+        RecordBankAdjustmentRequest, StartReconciliationRequest,
     },
     service::BankingService,
 };
@@ -202,7 +202,67 @@ pub fn banking_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "bank_rule_list",
+            description: "List automated bank categorization rules for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop()
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "bank_rule_create",
+            description: "Create an automated bank categorization rule targeting a GL account.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "name", "match_value", "target_account_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "name": { "type": "string" },
+                    "priority": { "type": "integer" },
+                    "direction": { "type": "string", "enum": ["any", "inflow", "outflow"] },
+                    "match_field": { "type": "string", "enum": ["description", "reference", "any"] },
+                    "match_operator": { "type": "string", "enum": ["contains", "equals", "starts_with"] },
+                    "match_value": { "type": "string" },
+                    "min_amount": { "type": "string" },
+                    "max_amount": { "type": "string" },
+                    "target_account_id": { "type": "string", "format": "uuid" },
+                    "tax_code_id": { "type": "string", "format": "uuid" },
+                    "auto_create_journal": { "type": "boolean" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "bank_rule_apply",
+            description: "Apply active bank categorization rules to unmatched statement transactions in a bank account.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "bank_account_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "bank_account_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
+}
+
+#[derive(Deserialize)]
+struct CreateRuleArgs {
+    organization_id: Uuid,
+    #[serde(flatten)]
+    payload: CreateBankRuleRequest,
+}
+#[derive(Deserialize)]
+struct ApplyRuleArgs {
+    organization_id: Uuid,
+    bank_account_id: Uuid,
 }
 
 fn default_page() -> i64 {
@@ -448,6 +508,37 @@ pub async fn call_banking_tool(
                     ctx,
                     a.organization_id,
                     a.reconciliation_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "bank_rule_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = BankingService::list_bank_rules(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "bank_rule_create" => Some(
+            async {
+                let a: CreateRuleArgs = parse(arguments)?;
+                let r = BankingService::create_bank_rule(pool, ctx, a.organization_id, a.payload)
+                    .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "bank_rule_apply" => Some(
+            async {
+                let a: ApplyRuleArgs = parse(arguments)?;
+                let r = BankingService::apply_bank_rules(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.bank_account_id,
                 )
                 .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))

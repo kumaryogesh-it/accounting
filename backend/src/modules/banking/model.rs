@@ -182,3 +182,59 @@ pub struct RecordBankAdjustmentRequest {
 pub struct ReconciliationFilter {
     pub bank_account_id: Option<Uuid>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, ToSchema)]
+pub struct BankRule {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub organization_id: Uuid,
+    pub name: String,
+    pub priority: i32,
+    pub direction: String,
+    pub match_field: String,
+    pub match_operator: String,
+    pub match_value: String,
+    pub min_amount: Option<Decimal>,
+    pub max_amount: Option<Decimal>,
+    pub target_account_id: Uuid,
+    pub target_account_code: String,
+    pub target_account_name: String,
+    pub tax_code_id: Option<Uuid>,
+    pub auto_create_journal: bool,
+    pub is_active: bool,
+    pub applied_count: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CreateBankRuleRequest {
+    pub name: String,
+    pub priority: Option<i32>,
+    pub direction: Option<String>,
+    pub match_field: Option<String>,
+    pub match_operator: Option<String>,
+    pub match_value: String,
+    pub min_amount: Option<Decimal>,
+    pub max_amount: Option<Decimal>,
+    pub target_account_id: Uuid,
+    pub tax_code_id: Option<Uuid>,
+    pub auto_create_journal: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AppliedBankRuleMatch {
+    pub bank_transaction_id: Uuid,
+    pub rule_id: Uuid,
+    pub rule_name: String,
+    pub description: String,
+    pub amount: Decimal,
+    pub journal_entry_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ApplyBankRulesResult {
+    pub bank_account_id: Uuid,
+    pub matched_count: usize,
+    pub matches: Vec<AppliedBankRuleMatch>,
+}

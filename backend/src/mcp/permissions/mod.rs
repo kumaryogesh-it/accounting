@@ -134,6 +134,13 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "credit_note_list" => Some("credit_note:read"),
         "credit_note_create" | "credit_note_apply" => Some("credit_note:manage"),
         "credit_note_approve" => Some("credit_note:approve"),
+        // Bank Rules & Recurring Templates
+        "bank_rule_list" => Some("bank_rule:read"),
+        "bank_rule_create" | "bank_rule_apply" => Some("bank_rule:manage"),
+        "recurring_template_list" => Some("recurring:read"),
+        "recurring_template_create" | "recurring_template_toggle" | "recurring_run_due" => {
+            Some("recurring:manage")
+        }
         _ => None,
     }
 }

@@ -4,6 +4,7 @@ import type {
   AccountingPeriod,
   AccountingSummary,
   AgingReport,
+  ApplyBankRulesResult,
   AuditLog,
   AuditProvenanceChain,
   AuditWorkbenchReport,
@@ -12,6 +13,7 @@ import type {
   BalanceSheetReport,
   BankAccount,
   BankReconciliation,
+  BankRule,
   BankTransaction,
   BankTransactionImportResult,
   Bill,
@@ -65,6 +67,9 @@ import type {
   RemoteWriteResponse,
   ResolvedExchangeRate,
   RoleWithPermissions,
+  RecurringTemplate,
+  RecurringTemplateLine,
+  RunDueTemplatesResult,
   Supplier,
   TaxCode,
   TaxCodeDetail,
@@ -1771,4 +1776,88 @@ export const api = {
     request<CreditNoteDetail>(`/api/v1/organizations/${orgId}/credit-notes/${cnId}/void`, {
       method: "POST",
     }),
+
+  // Bank Rules & Recurring Templates
+  listBankRules: (orgId: string) =>
+    request<BankRule[]>(`/api/v1/organizations/${orgId}/bank-rules`),
+
+  createBankRule: (
+    orgId: string,
+    body: {
+      name: string;
+      priority?: number;
+      direction?: "any" | "inflow" | "outflow";
+      match_field?: "description" | "reference" | "any";
+      match_operator?: "contains" | "equals" | "starts_with";
+      match_value: string;
+      min_amount?: string;
+      max_amount?: string;
+      target_account_id: string;
+      tax_code_id?: string;
+      auto_create_journal?: boolean;
+    }
+  ) =>
+    request<BankRule>(`/api/v1/organizations/${orgId}/bank-rules`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  deleteBankRule: (orgId: string, ruleId: string) =>
+    request<void>(`/api/v1/organizations/${orgId}/bank-rules/${ruleId}`, {
+      method: "DELETE",
+    }),
+
+  applyBankRules: (orgId: string, bankAccountId: string) =>
+    request<ApplyBankRulesResult>(
+      `/api/v1/organizations/${orgId}/bank-accounts/${bankAccountId}/apply-rules`,
+      { method: "POST" }
+    ),
+
+  listRecurringTemplates: (orgId: string, templateType?: "invoice" | "bill") => {
+    const qs = templateType ? `?template_type=${templateType}` : "";
+    return request<RecurringTemplate[]>(
+      `/api/v1/organizations/${orgId}/recurring-templates${qs}`
+    );
+  },
+
+  createRecurringTemplate: (
+    orgId: string,
+    body: {
+      name: string;
+      template_type: "invoice" | "bill";
+      customer_id?: string;
+      supplier_id?: string;
+      frequency: "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
+      start_date: string;
+      end_date?: string;
+      auto_approve?: boolean;
+      currency_code?: string;
+      notes?: string;
+      lines: RecurringTemplateLine[];
+    }
+  ) =>
+    request<RecurringTemplate>(`/api/v1/organizations/${orgId}/recurring-templates`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  toggleRecurringTemplate: (orgId: string, templateId: string, is_active: boolean) =>
+    request<RecurringTemplate>(
+      `/api/v1/organizations/${orgId}/recurring-templates/${templateId}/toggle`,
+      { method: "POST", body: JSON.stringify({ is_active }) }
+    ),
+
+  deleteRecurringTemplate: (orgId: string, templateId: string) =>
+    request<void>(`/api/v1/organizations/${orgId}/recurring-templates/${templateId}`, {
+      method: "DELETE",
+    }),
+
+  runDueRecurringTemplates: (orgId: string, as_of_date?: string) =>
+    request<RunDueTemplatesResult>(
+      `/api/v1/organizations/${orgId}/recurring-templates/run-due`,
+      {
+        method: "POST",
+        body: JSON.stringify({ as_of_date: as_of_date || undefined }),
+      }
+    ),
 };

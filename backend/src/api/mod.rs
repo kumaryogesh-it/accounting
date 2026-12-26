@@ -18,6 +18,7 @@ pub mod payroll;
 pub mod periods;
 pub mod rbac;
 pub mod receivables;
+pub mod recurring;
 pub mod reports;
 pub mod taxation;
 pub mod tenants;
@@ -372,6 +373,35 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/bank-accounts/{bank_account_id}/transactions/import",
             post(banking::import_transactions),
+        )
+        .route(
+            "/organizations/{org_id}/bank-accounts/{bank_account_id}/apply-rules",
+            post(banking::apply_bank_rules),
+        )
+        .route(
+            "/organizations/{org_id}/bank-rules",
+            get(banking::list_bank_rules).post(banking::create_bank_rule),
+        )
+        .route(
+            "/organizations/{org_id}/bank-rules/{rule_id}",
+            axum::routing::delete(banking::delete_bank_rule),
+        )
+        // Recurring Invoices & Bills (Milestone 3)
+        .route(
+            "/organizations/{org_id}/recurring-templates",
+            get(recurring::list_templates).post(recurring::create_template),
+        )
+        .route(
+            "/organizations/{org_id}/recurring-templates/run-due",
+            post(recurring::run_due_templates),
+        )
+        .route(
+            "/organizations/{org_id}/recurring-templates/{template_id}",
+            axum::routing::delete(recurring::delete_template),
+        )
+        .route(
+            "/organizations/{org_id}/recurring-templates/{template_id}/toggle",
+            post(recurring::toggle_template),
         )
         .route(
             "/organizations/{org_id}/bank-reconciliations",
