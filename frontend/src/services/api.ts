@@ -13,9 +13,11 @@ import type {
   BankTransactionImportResult,
   Bill,
   BillDetail,
+  CalculateTaxResponse,
   CashFlowReport,
   ConnectionHealth,
   ConvertCurrencyResponse,
+  CountryTaxRegimeInfo,
   CreateMcpTokenResponse,
   Currency,
   CurrencyRevaluation,
@@ -40,6 +42,7 @@ import type {
   Organization,
   OrganizationDetail,
   OrganizationSettings,
+  OrganizationTaxProfile,
   PaginatedResponse,
   PartyStatement,
   PayrollRun,
@@ -53,6 +56,10 @@ import type {
   ResolvedExchangeRate,
   RoleWithPermissions,
   Supplier,
+  TaxCode,
+  TaxCodeDetail,
+  TaxCodeWithRate,
+  TaxReturn,
   Tenant,
   TenantMember,
   TrialBalanceReport,
@@ -1356,4 +1363,101 @@ export const api = {
       `/api/v1/organizations/${orgId}/payroll/runs/${runId}/cancel`,
       { method: "POST" }
     ),
+
+  // GST / VAT & Country Taxation
+  listTaxRegimes: () => request<CountryTaxRegimeInfo[]>("/api/v1/tax/regimes"),
+
+  getOrgTaxProfile: (orgId: string) =>
+    request<OrganizationTaxProfile>(`/api/v1/organizations/${orgId}/tax/profile`),
+
+  listTaxCodes: (orgId: string, params?: { country_code?: string; active_only?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.country_code) qs.set("country_code", params.country_code);
+    if (params?.active_only !== undefined) qs.set("active_only", String(params.active_only));
+    return request<TaxCodeWithRate[]>(
+      `/api/v1/organizations/${orgId}/tax/codes${qs.toString() ? `?${qs.toString()}` : ""}`
+    );
+  },
+
+  getTaxCode: (orgId: string, taxId: string) =>
+    request<TaxCodeDetail>(`/api/v1/organizations/${orgId}/tax/codes/${taxId}`),
+
+  createTaxCode: (
+    orgId: string,
+    body: {
+      code: string;
+      name: string;
+      tax_type: string;
+      country_code?: string;
+      applies_to?: string;
+      is_reverse_charge?: boolean;
+      hsn_sac_category?: string;
+      description?: string;
+      rate: string;
+      effective_from?: string;
+    }
+  ) =>
+    request<TaxCodeDetail>(`/api/v1/organizations/${orgId}/tax/codes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  addTaxRateVersion: (
+    orgId: string,
+    taxId: string,
+    body: { rate: string; effective_from: string; notes?: string }
+  ) =>
+    request<TaxCodeDetail>(`/api/v1/organizations/${orgId}/tax/codes/${taxId}/rates`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  bootstrapCountryTaxes: (orgId: string, countryCode?: string) =>
+    request<TaxCode[]>(`/api/v1/organizations/${orgId}/tax/bootstrap`, {
+      method: "POST",
+      body: JSON.stringify({ country_code: countryCode || undefined }),
+    }),
+
+  calculateTax: (
+    orgId: string,
+    body: {
+      tax_code_id?: string;
+      tax_code?: string;
+      amount: string;
+      transaction_date?: string;
+      is_tax_inclusive?: boolean;
+      supply_scope?: "intra_state" | "inter_state";
+    }
+  ) =>
+    request<CalculateTaxResponse>(`/api/v1/organizations/${orgId}/tax/calculate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listTaxReturns: (orgId: string) =>
+    request<TaxReturn[]>(`/api/v1/organizations/${orgId}/tax/returns`),
+
+  generateTaxReturn: (
+    orgId: string,
+    body: { period_start: string; period_end: string; notes?: string }
+  ) =>
+    request<TaxReturn>(`/api/v1/organizations/${orgId}/tax/returns`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  fileTaxReturn: (orgId: string, returnId: string) =>
+    request<TaxReturn>(`/api/v1/organizations/${orgId}/tax/returns/${returnId}/file`, {
+      method: "POST",
+    }),
+
+  settleTaxReturn: (
+    orgId: string,
+    returnId: string,
+    body: { settlement_date?: string; tax_account_id?: string; cash_account_id?: string }
+  ) =>
+    request<TaxReturn>(`/api/v1/organizations/${orgId}/tax/returns/${returnId}/settle`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };

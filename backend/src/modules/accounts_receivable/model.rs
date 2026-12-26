@@ -114,6 +114,7 @@ pub struct InvoiceLine {
     pub line_subtotal: Decimal,
     pub line_total: Decimal,
     pub revenue_account_id: Uuid,
+    pub tax_code_id: Option<Uuid>,
     pub revenue_account_code: String,
     pub revenue_account_name: String,
     pub created_at: DateTime<Utc>,
@@ -157,6 +158,8 @@ pub struct InvoiceLineInput {
     pub unit_price: Decimal,
     #[serde(default)]
     pub tax_rate: Decimal,
+    #[serde(default)]
+    pub tax_code_id: Option<Uuid>,
     pub revenue_account_id: Uuid,
 }
 

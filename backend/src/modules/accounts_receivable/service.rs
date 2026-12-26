@@ -27,6 +27,7 @@ use crate::modules::{
         service::{JournalService, SystemJournalParams},
     },
     rbac::service::RbacService,
+    taxation::service::TaxationService,
 };
 
 pub struct AccountsReceivableService;
@@ -377,20 +378,34 @@ impl AccountsReceivableService {
         )
         .await?;
 
-        let billing_inputs: Vec<BillingLineInput> = req
-            .lines
-            .iter()
-            .map(|l| BillingLineInput {
+        let mut tx = pool.begin().await?;
+        let mut resolved_lines = Vec::with_capacity(req.lines.len());
+        let mut billing_inputs = Vec::with_capacity(req.lines.len());
+        for l in &req.lines {
+            let rate = if let Some(tid) = l.tax_code_id {
+                TaxationService::resolve_effective_rate_tx(
+                    &mut tx,
+                    ctx.tenant_id,
+                    org_id,
+                    tid,
+                    req.issue_date,
+                    true,
+                )
+                .await?
+                .0
+            } else {
+                l.tax_rate
+            };
+            resolved_lines.push(l.tax_code_id);
+            billing_inputs.push(BillingLineInput {
                 description: l.description.clone(),
                 quantity: l.quantity,
                 unit_price: l.unit_price,
-                tax_rate: l.tax_rate,
+                tax_rate: rate,
                 account_id: l.revenue_account_id,
-            })
-            .collect();
+            });
+        }
         let totals = compute_billing_totals(&billing_inputs, fx_rate, tx_dp, fn_dp)?;
-
-        let mut tx = pool.begin().await?;
         for line in &totals.lines {
             resolve_org_account_tx(
                 &mut tx,
@@ -449,7 +464,15 @@ impl AccountsReceivableService {
         .fetch_one(&mut *tx)
         .await?;
 
-        Self::insert_lines_tx(&mut tx, ctx.tenant_id, org_id, invoice_id, &totals.lines).await?;
+        Self::insert_lines_tx(
+            &mut tx,
+            ctx.tenant_id,
+            org_id,
+            invoice_id,
+            &totals.lines,
+            &resolved_lines,
+        )
+        .await?;
 
         AuditService::record(
             &mut *tx,
@@ -514,6 +537,7 @@ impl AccountsReceivableService {
                     quantity: l.quantity,
                     unit_price: l.unit_price,
                     tax_rate: l.tax_rate,
+                    tax_code_id: l.tax_code_id,
                     revenue_account_id: l.revenue_account_id,
                 })
                 .collect(),
@@ -532,16 +556,32 @@ impl AccountsReceivableService {
         )
         .await?;
 
-        let billing_inputs: Vec<BillingLineInput> = line_inputs
-            .iter()
-            .map(|l| BillingLineInput {
+        let mut resolved_lines = Vec::with_capacity(line_inputs.len());
+        let mut billing_inputs = Vec::with_capacity(line_inputs.len());
+        for l in &line_inputs {
+            let rate = if let Some(tid) = l.tax_code_id {
+                TaxationService::resolve_effective_rate_tx(
+                    &mut tx,
+                    ctx.tenant_id,
+                    org_id,
+                    tid,
+                    issue_date,
+                    true,
+                )
+                .await?
+                .0
+            } else {
+                l.tax_rate
+            };
+            resolved_lines.push(l.tax_code_id);
+            billing_inputs.push(BillingLineInput {
                 description: l.description.clone(),
                 quantity: l.quantity,
                 unit_price: l.unit_price,
-                tax_rate: l.tax_rate,
+                tax_rate: rate,
                 account_id: l.revenue_account_id,
-            })
-            .collect();
+            });
+        }
         let totals = compute_billing_totals(&billing_inputs, fx_rate, tx_dp, fn_dp)?;
 
         for line in &totals.lines {
@@ -587,7 +627,15 @@ impl AccountsReceivableService {
             .bind(invoice_id)
             .execute(&mut *tx)
             .await?;
-        Self::insert_lines_tx(&mut tx, ctx.tenant_id, org_id, invoice_id, &totals.lines).await?;
+        Self::insert_lines_tx(
+            &mut tx,
+            ctx.tenant_id,
+            org_id,
+            invoice_id,
+            &totals.lines,
+            &resolved_lines,
+        )
+        .await?;
 
         AuditService::record(
             &mut *tx,
@@ -1144,7 +1192,7 @@ impl AccountsReceivableService {
             r#"
             SELECT il.id, il.tenant_id, il.organization_id, il.invoice_id, il.line_number,
                    il.description, il.quantity, il.unit_price, il.tax_rate, il.tax_amount,
-                   il.line_subtotal, il.line_total, il.revenue_account_id,
+                   il.line_subtotal, il.line_total, il.revenue_account_id, il.tax_code_id,
                    coa.code AS revenue_account_code, coa.name AS revenue_account_name,
                    il.created_at
             FROM invoice_lines il
@@ -1167,7 +1215,7 @@ impl AccountsReceivableService {
             r#"
             SELECT il.id, il.tenant_id, il.organization_id, il.invoice_id, il.line_number,
                    il.description, il.quantity, il.unit_price, il.tax_rate, il.tax_amount,
-                   il.line_subtotal, il.line_total, il.revenue_account_id,
+                   il.line_subtotal, il.line_total, il.revenue_account_id, il.tax_code_id,
                    coa.code AS revenue_account_code, coa.name AS revenue_account_name,
                    il.created_at
             FROM invoice_lines il
@@ -1188,16 +1236,18 @@ impl AccountsReceivableService {
         org_id: Uuid,
         invoice_id: Uuid,
         lines: &[crate::common::billing::ComputedBillingLine],
+        tax_code_ids: &[Option<Uuid>],
     ) -> Result<(), AppError> {
-        for l in lines {
+        for (idx, l) in lines.iter().enumerate() {
+            let tax_code_id = tax_code_ids.get(idx).copied().flatten();
             sqlx::query(
                 r#"
                 INSERT INTO invoice_lines (
                     tenant_id, organization_id, invoice_id, line_number, description,
                     quantity, unit_price, tax_rate, tax_amount, line_subtotal, line_total,
-                    revenue_account_id
+                    revenue_account_id, tax_code_id
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                 "#,
             )
             .bind(tenant_id)
@@ -1212,6 +1262,7 @@ impl AccountsReceivableService {
             .bind(l.line_subtotal)
             .bind(l.line_total)
             .bind(l.account_id)
+            .bind(tax_code_id)
             .execute(&mut **tx)
             .await?;
         }

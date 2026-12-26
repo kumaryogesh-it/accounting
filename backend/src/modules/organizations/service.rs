@@ -17,6 +17,7 @@ use crate::modules::{
         OrganizationSettings, UpdateOrganizationRequest, UpdateOrganizationSettingsRequest,
     },
     rbac::service::RbacService,
+    taxation::service::TaxationService,
 };
 
 pub struct OrganizationService;
@@ -241,6 +242,8 @@ impl OrganizationService {
 
         if let Some(ref tpl) = coa_template {
             ChartOfAccountsService::apply_template_tx(&mut tx, ctx, organization.id, tpl).await?;
+            TaxationService::bootstrap_country_taxes_tx(&mut tx, ctx, organization.id, None)
+                .await?;
         }
 
         if let Some(fy) = generate_fiscal_year {

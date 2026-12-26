@@ -109,6 +109,17 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         | "payroll_run_cancel" => Some("payroll:manage"),
         "payroll_run_approve" => Some("payroll:approve"),
         "payroll_run_pay" => Some("payroll:pay"),
+        // GST / VAT & Country Tax Compliance
+        "tax_country_templates_list"
+        | "tax_profile_get"
+        | "tax_code_list"
+        | "tax_calculate"
+        | "tax_return_list" => Some("tax:read"),
+        "tax_code_create"
+        | "tax_rate_add_version"
+        | "tax_bootstrap_country"
+        | "tax_return_generate" => Some("tax:manage"),
+        "tax_return_file" | "tax_return_settle" => Some("tax:file"),
         _ => None,
     }
 }

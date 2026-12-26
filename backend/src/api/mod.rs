@@ -18,6 +18,7 @@ pub mod periods;
 pub mod rbac;
 pub mod receivables;
 pub mod reports;
+pub mod taxation;
 pub mod tenants;
 
 use axum::{
@@ -434,6 +435,48 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/payroll/runs/{run_id}/cancel",
             post(payroll::cancel_run),
+        )
+        // GST / VAT & Country Tax Compliance
+        .route("/tax/regimes", get(taxation::list_country_templates))
+        .route(
+            "/organizations/{org_id}/tax/profile",
+            get(taxation::get_org_regime_info),
+        )
+        .route(
+            "/organizations/{org_id}/tax/codes",
+            get(taxation::list_tax_codes).post(taxation::create_tax_code),
+        )
+        .route(
+            "/organizations/{org_id}/tax/codes/{tax_id}",
+            get(taxation::get_tax_code),
+        )
+        .route(
+            "/organizations/{org_id}/tax/codes/{tax_id}/rates",
+            post(taxation::add_rate_version),
+        )
+        .route(
+            "/organizations/{org_id}/tax/bootstrap",
+            post(taxation::bootstrap_country_taxes),
+        )
+        .route(
+            "/organizations/{org_id}/tax/calculate",
+            post(taxation::calculate_tax),
+        )
+        .route(
+            "/organizations/{org_id}/tax/returns",
+            get(taxation::list_returns).post(taxation::generate_return),
+        )
+        .route(
+            "/organizations/{org_id}/tax/returns/{return_id}",
+            get(taxation::get_return),
+        )
+        .route(
+            "/organizations/{org_id}/tax/returns/{return_id}/file",
+            post(taxation::file_return),
+        )
+        .route(
+            "/organizations/{org_id}/tax/returns/{return_id}/settle",
+            post(taxation::settle_return),
         )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))

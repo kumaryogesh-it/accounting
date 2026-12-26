@@ -14,5 +14,6 @@ pub mod organizations;
 pub mod payroll;
 pub mod rbac;
 pub mod reporting;
+pub mod taxation;
 pub mod tenants;
 pub mod users;

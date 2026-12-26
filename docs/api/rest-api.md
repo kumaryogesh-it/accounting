@@ -91,5 +91,11 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET/POST /payroll/runs`, `GET /payroll/runs/{run_id}` — Lists, creates draft gross-to-net runs, and inspects payslip breakdowns (`payroll:read` / `payroll:manage`).
 - `POST /payroll/runs/{run_id}/approve`, `POST .../pay`, `POST .../cancel` — Approves run (posting accrual JE), disburses cash (posting payment JE), or cancels run (reversing approved accrual JE).
 
+## GST / VAT & Country Tax Compliance (`/api/v1/...`)
+- `GET /tax/regimes` & `GET /organizations/{org_id}/tax/profile` — Lists supported country GST/VAT/Sales Tax regimes and active organization statutory profile (`tax:read`).
+- `GET/POST /organizations/{org_id}/tax/codes`, `GET .../codes/{tax_id}`, `POST .../codes/{tax_id}/rates` — Manages tax codes and adds immutable effective-dated rate versions (`tax:read` / `tax:manage`).
+- `POST /organizations/{org_id}/tax/bootstrap` & `POST .../tax/calculate` — Provisions country tax defaults (`IN`, `GB`, `AE`, `DE`, `FR`, `NL`, `ES`, `SG`, `AU`, `CA`, `US`) and computes deterministic inclusive/exclusive + CGST/SGST/IGST splits.
+- `GET/POST /organizations/{org_id}/tax/returns`, `GET .../returns/{return_id}`, `POST .../file`, `POST .../settle` — Generates periodic GST/VAT returns with country boxes, files them, and posts GL tax settlement/refund journals (`tax:manage` / `tax:file`).
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

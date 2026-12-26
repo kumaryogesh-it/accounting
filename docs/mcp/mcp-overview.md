@@ -65,6 +65,9 @@ Every `tools/call` checks:
 | `payroll_employee_list`, `payroll_run_list`, `payroll_run_get` | `payroll:read` | Inspect active employees, payroll run totals, and individual payslip lines |
 | `payroll_employee_create`, `payroll_employee_update`, `payroll_run_create`, `payroll_run_cancel` | `payroll:manage` | Maintain employees, create draft runs, and cancel un-paid runs (reversing accrual JEs) |
 | `payroll_run_approve`, `payroll_run_pay` | `payroll:approve` / `payroll:pay` | Approve runs (accruing Wages & Tax Liabilities) and disburse net pay from Cash |
+| `tax_country_templates_list`, `tax_profile_get`, `tax_code_list`, `tax_calculate`, `tax_return_list` | `tax:read` | Inspect country GST/VAT templates, tax codes, calculate date-effective GST/VAT splits, and view returns |
+| `tax_code_create`, `tax_rate_add_version`, `tax_bootstrap_country`, `tax_return_generate` | `tax:manage` | Create/version country tax codes, provision jurisdiction defaults, and generate periodic GST/VAT returns |
+| `tax_return_file`, `tax_return_settle` | `tax:file` | File periodic GST/VAT returns and post balanced GL settlement/refund journals |
 
 ## Implemented MCP Resources & Prompts
 

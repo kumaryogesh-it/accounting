@@ -76,6 +76,13 @@ use crate::modules::{
     reporting::model::{
         BalanceSheetReport, CashFlowLine, CashFlowReport, ProfitAndLossReport, StatementAccountLine,
     },
+    taxation::model::{
+        AddTaxRateVersionRequest, BootstrapCountryTaxesRequest, CalculateTaxRequest,
+        CalculateTaxResponse, CalculatedTaxComponent, CountryDefaultTaxSpec, CountryTaxRegimeInfo,
+        CreateTaxCodeRequest, GenerateTaxReturnRequest, OrganizationTaxProfile,
+        SettleTaxReturnRequest, TaxCode, TaxCodeDetail, TaxCodeWithRate, TaxComponentSpec,
+        TaxRateVersion, TaxReturn, TaxReturnBox,
+    },
     tenants::model::{AddTenantMemberRequest, Tenant, TenantMember, UpdateTenantRequest},
     users::model::{UpdateUserPreferencesRequest, UserProfile},
 };
@@ -240,6 +247,19 @@ impl Modify for BearerSecurityAddon {
         crate::api::payroll::approve_run,
         crate::api::payroll::pay_run,
         crate::api::payroll::cancel_run,
+        crate::api::taxation::list_country_templates,
+        crate::api::taxation::get_org_regime_info,
+        crate::api::taxation::list_tax_codes,
+        crate::api::taxation::get_tax_code,
+        crate::api::taxation::create_tax_code,
+        crate::api::taxation::add_rate_version,
+        crate::api::taxation::bootstrap_country_taxes,
+        crate::api::taxation::calculate_tax,
+        crate::api::taxation::list_returns,
+        crate::api::taxation::get_return,
+        crate::api::taxation::generate_return,
+        crate::api::taxation::file_return,
+        crate::api::taxation::settle_return,
     ),
     components(
         schemas(
@@ -406,6 +426,24 @@ impl Modify for BearerSecurityAddon {
             PayrollLineOverrideInput,
             CreatePayrollRunRequest,
             PayPayrollRunRequest,
+            TaxComponentSpec,
+            CountryDefaultTaxSpec,
+            CountryTaxRegimeInfo,
+            OrganizationTaxProfile,
+            TaxCode,
+            TaxRateVersion,
+            TaxCodeWithRate,
+            TaxCodeDetail,
+            CreateTaxCodeRequest,
+            AddTaxRateVersionRequest,
+            BootstrapCountryTaxesRequest,
+            CalculateTaxRequest,
+            CalculatedTaxComponent,
+            CalculateTaxResponse,
+            TaxReturnBox,
+            TaxReturn,
+            GenerateTaxReturnRequest,
+            SettleTaxReturnRequest,
         )
     )
 )]

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0] - Country-Specific GST / VAT & Tax Compliance Module (2026-12-26)
+
+### Added
+- Created immutable PostgreSQL migration `migrations/0014_create_taxation.sql` introducing configurable `taxes`, effective-dated versioned `tax_rates`, `tax_returns`, `invoice_lines.tax_code_id` / `bill_lines.tax_code_id`, and granular `tax:read`, `tax:manage`, and `tax:file` RBAC permissions.
+- Implemented country tax compliance templates (`backend/src/modules/taxation/templates.rs`) covering **India (`IN` GST: CGST+SGST / IGST, TDS, GSTR-3B)**, **UK (`GB` HMRC MTD VAT Boxes 1–9)**, **UAE (`AE` FTA VAT 201)**, **EU (`DE`, `FR`, `NL`, `ES`, `IT`, ... Reverse Charge & VAT)**, **Singapore (`SG` IRAS GST F5)**, **Australia (`AU` BAS GST)**, **Canada (`CA` GST/HST)**, and **United States (`US` State & Local Sales/Use Tax)**, plus automatic country provisioning during `OrganizationService::create`.
+- Implemented `TaxationService` (`backend/src/modules/taxation/service.rs`) supporting deterministic exclusive/inclusive tax calculation, India intra-state vs inter-state GST split, immutable rate version history, periodic return generation from posted AR/AP documents, statutory filing, and double-entry GL tax settlement/refund postings (`DR 2200 / CR 1010`).
+- Integrated optional `tax_code_id` rate resolution directly into `AccountsReceivableService` and `AccountsPayableService`, exposed 11 REST/OpenAPI endpoints (`/tax/regimes`, `/organizations/{org_id}/tax/...`) and 11 MCP tools (`tax_*`) with permission checks.
+- Built `/taxation` (`TaxationPage`) UI with Country Regime banner, Tax Returns & Statutory Box inspector, Tax Codes & Immutable Version History manager, and Rust-backed Tax Calculator; updated multi-language nav (`en`, `ar`, `es`, `fr`, `hi`), `McpPage` scopes, demo seed (`seed_demo.rs`), PostgreSQL/MCP integration tests (`taxation_tests.rs`), and Vitest UI coverage (`TaxationPage.test.tsx`).
+
 ## [0.7.0] - Perpetual Inventory & Global Payroll Modules (2026-12-26)
 
 ### Added

@@ -1061,3 +1061,138 @@ export interface PayrollRunLine {
 export interface PayrollRunDetail extends PayrollRun {
   lines: PayrollRunLine[];
 }
+
+export interface TaxComponentSpec {
+  code: string;
+  name: string;
+  rate: string;
+}
+
+export interface CountryDefaultTaxSpec {
+  code: string;
+  name: string;
+  tax_type: string;
+  applies_to: string;
+  is_reverse_charge: boolean;
+  rate: string;
+  hsn_sac_category: string;
+  description: string;
+  components: TaxComponentSpec[];
+}
+
+export interface CountryTaxRegimeInfo {
+  country_code: string;
+  country_name: string;
+  regime: string;
+  tax_authority: string;
+  statutory_id_label: string;
+  return_form_name: string;
+  compliance_disclaimer: string;
+  default_codes: CountryDefaultTaxSpec[];
+}
+
+export interface OrganizationTaxProfile {
+  organization_id: string;
+  organization_name: string;
+  country_code: string;
+  tax_id: string | null;
+  currency_code: string;
+  regime_info: CountryTaxRegimeInfo;
+  active_tax_codes: number;
+}
+
+export interface TaxCode {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  tax_type: string;
+  country_code: string;
+  applies_to: string;
+  is_reverse_charge: boolean;
+  is_compound: boolean;
+  hsn_sac_category: string;
+  description: string;
+  output_account_id: string | null;
+  input_account_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TaxRateVersion {
+  id: string;
+  tax_id: string;
+  rate: string;
+  components: TaxComponentSpec[];
+  effective_from: string;
+  effective_to: string | null;
+  notes: string;
+  created_at: string;
+}
+
+export interface TaxCodeWithRate extends TaxCode {
+  current_rate: string | null;
+  current_components: TaxComponentSpec[] | null;
+  current_effective_from: string | null;
+}
+
+export interface TaxCodeDetail extends TaxCode {
+  rates: TaxRateVersion[];
+}
+
+export interface CalculatedTaxComponent {
+  code: string;
+  name: string;
+  rate: string;
+  amount: string;
+}
+
+export interface CalculateTaxResponse {
+  tax_id: string;
+  tax_code: string;
+  tax_name: string;
+  country_code: string;
+  effective_from: string;
+  rate: string;
+  net_amount: string;
+  tax_amount: string;
+  gross_amount: string;
+  is_reverse_charge: boolean;
+  components: CalculatedTaxComponent[];
+}
+
+export interface TaxReturnBox {
+  box_code: string;
+  label: string;
+  amount: string;
+  category: string;
+}
+
+export interface TaxReturn {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  return_number: string;
+  country_code: string;
+  regime: string;
+  form_name: string;
+  period_start: string;
+  period_end: string;
+  currency_code: string;
+  status: string;
+  taxable_sales_total: string;
+  output_tax_total: string;
+  taxable_purchases_total: string;
+  input_tax_total: string;
+  reverse_charge_tax_total: string;
+  net_tax_payable: string;
+  return_boxes: TaxReturnBox[];
+  settlement_journal_entry_id: string | null;
+  notes: string;
+  filed_at: string | null;
+  paid_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

@@ -48,6 +48,7 @@ use accounting_backend::{
             model::{CreateEmployeeRequest, CreatePayrollRunRequest, PayPayrollRunRequest},
             service::PayrollService,
         },
+        taxation::{model::GenerateTaxReturnRequest, service::TaxationService},
         tenants::{model::AddTenantMemberRequest, service::TenantService},
     },
 };
@@ -500,6 +501,16 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
 
     if emp_count == 0 {
         seed_payroll(pool, &web_ctx, org_us_id).await?;
+    }
+
+    // GST / VAT & Country Tax Demo Seed (idempotent)
+    let tax_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM taxes WHERE tenant_id = $1")
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+    if tax_count == 0 {
+        seed_taxation(pool, &web_ctx, tenant_id, org_us_id, org_uk_id).await?;
     }
 
     Ok(())
@@ -958,6 +969,7 @@ async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(800000, 2),
                     tax_rate: Decimal::new(5, 0),
+                    tax_code_id: None,
                     revenue_account_id: prod_rev,
                 },
                 InvoiceLineInput {
@@ -965,6 +977,7 @@ async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow
                     quantity: Decimal::new(10, 0),
                     unit_price: Decimal::new(20000, 2),
                     tax_rate: Decimal::ZERO,
+                    tax_code_id: None,
                     revenue_account_id: consult_rev,
                 },
             ],
@@ -1009,6 +1022,7 @@ async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow
                 quantity: Decimal::new(1, 0),
                 unit_price: Decimal::new(450000, 2),
                 tax_rate: Decimal::new(19, 0),
+                tax_code_id: None,
                 revenue_account_id: consult_rev,
             }],
         },
@@ -1075,6 +1089,7 @@ async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow
                 quantity: Decimal::ONE,
                 unit_price: Decimal::new(180000, 2),
                 tax_rate: Decimal::ZERO,
+                tax_code_id: None,
                 expense_account_id: cloud_exp,
             }],
         },
@@ -1117,6 +1132,7 @@ async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow
                 quantity: Decimal::ONE,
                 unit_price: Decimal::new(320000, 2),
                 tax_rate: Decimal::new(5, 0),
+                tax_code_id: None,
                 expense_account_id: legal_exp,
             }],
         },
@@ -1363,6 +1379,41 @@ async fn seed_payroll(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyh
         PayPayrollRunRequest {
             cash_account_id: None,
             payment_date: Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()),
+        },
+    )
+    .await?;
+
+    Ok(())
+}
+
+async fn seed_taxation(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    tenant_id: Uuid,
+    org_us_id: Uuid,
+    org_uk_id: Uuid,
+) -> anyhow::Result<()> {
+    TaxationService::bootstrap_country_taxes(pool, ctx, org_us_id, Some("US")).await?;
+    TaxationService::bootstrap_country_taxes(pool, ctx, org_uk_id, Some("GB")).await?;
+
+    if let Some(org_in_id) = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM organizations WHERE tenant_id = $1 AND code = 'APEX-IN'",
+    )
+    .bind(tenant_id)
+    .fetch_optional(pool)
+    .await?
+    {
+        TaxationService::bootstrap_country_taxes(pool, ctx, org_in_id, Some("IN")).await?;
+    }
+
+    TaxationService::generate_return(
+        pool,
+        ctx,
+        org_us_id,
+        GenerateTaxReturnRequest {
+            period_start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            period_end: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            notes: Some("December 2026 Sales & Use Tax Return (Ready to File)".to_string()),
         },
     )
     .await?;

@@ -25,3 +25,4 @@
 | `0011` | `migrations/0011_add_reporting_permissions.sql` | Adds `report:read` and `report:export` RBAC permissions and grants them to appropriate organization roles. |
 | `0012` | `migrations/0012_create_integrations.sql` | Adds `integrations` (with `ai_read_enabled` / `ai_write_enabled` LLM permission flags), `integration_credentials` (encrypted at rest), `integration_mappings`, `integration_sync_jobs`, `integration_sync_logs`, and integration RBAC permissions. |
 | `0013` | `migrations/0013_create_inventory_and_payroll.sql` | Adds `inventory_items`, `inventory_movements`, `employees`, `payroll_runs`, `payroll_run_lines`, updated_at triggers, and `inventory:*` / `payroll:*` RBAC permissions. |
+| `0014` | `migrations/0014_create_taxation.sql` | Adds `taxes`, versioned `tax_rates`, `tax_returns`, `invoice_lines.tax_code_id` / `bill_lines.tax_code_id`, and `tax:read` / `tax:manage` / `tax:file` RBAC permissions. |

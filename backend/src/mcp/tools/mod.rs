@@ -5,6 +5,7 @@ pub mod integrations;
 pub mod inventory;
 pub mod payroll;
 pub mod reports;
+pub mod taxation;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -222,6 +223,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(integrations::integration_tool_definitions());
     defs.extend(inventory::inventory_tool_definitions());
     defs.extend(payroll::payroll_tool_definitions());
+    defs.extend(taxation::taxation_tool_definitions());
     defs
 }
 
@@ -447,7 +449,12 @@ pub async fn call_tool(
                 inventory::call_inventory_tool(pool, ctx, other, arguments.clone()).await
             {
                 res
-            } else if let Some(res) = payroll::call_payroll_tool(pool, ctx, other, arguments).await
+            } else if let Some(res) =
+                payroll::call_payroll_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                taxation::call_taxation_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {
