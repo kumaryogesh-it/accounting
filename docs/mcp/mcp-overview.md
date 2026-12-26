@@ -1,0 +1,47 @@
+# MCP Server Documentation (Phase 1)
+
+## Overview
+
+The Model Context Protocol (MCP) server is a first-class interface over the platform's shared Rust services. Every business operation invoked via MCP executes the exact same validation, tenant isolation, RBAC permission checks, and audit logging as the REST API.
+
+## Transports
+
+1. **Streamable HTTP**: `POST /mcp` (authenticated via `Authorization: Bearer <jwt_or_mcp_token>`).
+2. **STDIO**: `accounting-backend --stdio` (reads line-delimited JSON-RPC 2.0 requests from `stdin` and writes responses to `stdout`; configured via `MCP_AUTH_TOKEN` or `--token` for scoped tenant/user identity).
+
+## Authentication & Authorization
+
+MCP clients authenticate using either:
+- A **scoped MCP Token** (`mcp_...`) created via `/api/v1/mcp-tokens`, carrying explicit `scopes`, optional `allowed_organization_ids`, expiration, and revocation state.
+- A user **JWT access token**, inheriting the user's tenant/organization RBAC permissions.
+
+Every `tools/call` checks:
+1. Token validity, expiration, and revocation.
+2. Token scope match (when using a scoped MCP token).
+3. User's RBAC permission (`tenant:read`, `organization:list`, `organization:create`, etc.).
+4. Organization-level access restriction (`allowed_organization_ids`).
+5. Audit log recording with `source_interface = 'mcp_http'` or `'mcp_stdio'` and `mcp_client_name`.
+
+## Implemented MCP Tools (Phase 1)
+
+| Tool | Required Permission | Description |
+|---|---|---|
+| `tenant_get` | `tenant:read` | Get current tenant details |
+| `tenant_update` | `tenant:update` | Update current tenant name/settings |
+| `organization_list` | `organization:list` | List organizations in the current tenant (with pagination & status filter) |
+| `organization_get` | `organization:read` | Get an organization by ID |
+| `organization_create` | `organization:create` | Create a new organization and default settings |
+| `organization_update` | `organization:update` | Update organization details |
+| `organization_archive` | `organization:archive` | Archive an organization |
+| `organization_settings_get` | `organization:read` | Retrieve organization accounting & localization settings |
+| `organization_settings_update` | `organization:update` | Update organization accounting & localization settings |
+| `currency_list` | `organization:list` | List supported ISO 4217 currencies |
+| `audit_log_list` | `audit:read` | Query immutable audit logs for the tenant/organization |
+
+## Implemented MCP Resources & Prompts
+
+- **Resources**:
+  - `accounting://tenant/current`: Current tenant profile JSON.
+  - `accounting://organizations`: Active organizations summary JSON.
+- **Prompts**:
+  - `onboard_organization`: Guided prompt template for configuring a new legal entity's currency, fiscal year, and accounting basis.

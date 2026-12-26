@@ -1,0 +1,110 @@
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+/// Unified application error type mapped consistently to HTTP and MCP error responses.
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("Authentication required: {0}")]
+    Unauthorized(String),
+
+    #[error("Permission denied: {0}")]
+    Forbidden(String),
+
+    #[error("Resource not found: {0}")]
+    NotFound(String),
+
+    #[error("Validation error: {0}")]
+    Validation(String),
+
+    #[error("Conflict: {0}")]
+    Conflict(String),
+
+    #[error("Database error: {0}")]
+    Database(#[from] sqlx::Error),
+
+    #[error("Internal error: {0}")]
+    Internal(String),
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorResponse {
+    pub error: ErrorBody,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorBody {
+    pub code: String,
+    pub message: String,
+}
+
+impl AppError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            AppError::Unauthorized(_) => "UNAUTHORIZED",
+            AppError::Forbidden(_) => "FORBIDDEN",
+            AppError::NotFound(_) => "NOT_FOUND",
+            AppError::Validation(_) => "VALIDATION_ERROR",
+            AppError::Conflict(_) => "CONFLICT",
+            AppError::Database(_) => "DATABASE_ERROR",
+            AppError::Internal(_) => "INTERNAL_ERROR",
+        }
+    }
+
+    pub fn status_code(&self) -> StatusCode {
+        match self {
+            AppError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            AppError::Forbidden(_) => StatusCode::FORBIDDEN,
+            AppError::NotFound(_) => StatusCode::NOT_FOUND,
+            AppError::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            AppError::Conflict(_) => StatusCode::CONFLICT,
+            AppError::Database(_) | AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+
+    pub fn mcp_error_code(&self) -> i32 {
+        match self {
+            AppError::Unauthorized(_) => -32001,
+            AppError::Forbidden(_) => -32003,
+            AppError::NotFound(_) => -32004,
+            AppError::Validation(_) => -32602,
+            AppError::Conflict(_) => -32009,
+            AppError::Database(_) | AppError::Internal(_) => -32603,
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let status = self.status_code();
+        let message = match &self {
+            AppError::Database(e) => {
+                tracing::error!(error = %e, "Database error");
+                "A database error occurred".to_string()
+            }
+            AppError::Internal(msg) => {
+                tracing::error!(error = %msg, "Internal server error");
+                "An internal server error occurred".to_string()
+            }
+            other => other.to_string(),
+        };
+
+        let body = ErrorResponse {
+            error: ErrorBody {
+                code: self.code().to_string(),
+                message,
+            },
+        };
+        (status, Json(body)).into_response()
+    }
+}
+
+impl From<validator::ValidationErrors> for AppError {
+    fn from(err: validator::ValidationErrors) -> Self {
+        AppError::Validation(err.to_string())
+    }
+}

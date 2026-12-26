@@ -1,0 +1,112 @@
+pub mod audit;
+pub mod auth;
+pub mod health;
+pub mod mcp_tokens;
+pub mod openapi;
+pub mod organizations;
+pub mod rbac;
+pub mod tenants;
+
+use axum::{
+    http::{header, HeaderValue, Method},
+    routing::{get, post},
+    Router,
+};
+use tower_http::{
+    cors::CorsLayer,
+    request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
+    trace::TraceLayer,
+};
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
+
+use crate::config::AppConfig;
+use crate::mcp::server::handle_http_mcp;
+use crate::middleware::auth::AppState;
+
+/// Builds the full Axum application router (shared between main server and integration tests).
+pub fn build_router(state: AppState, config: &AppConfig) -> Router {
+    let origins: Vec<HeaderValue> = config
+        .cors_allowed_origins
+        .iter()
+        .filter_map(|o| HeaderValue::from_str(o).ok())
+        .collect();
+
+    let cors = if origins.is_empty() {
+        CorsLayer::permissive()
+    } else {
+        CorsLayer::new()
+            .allow_origin(origins)
+            .allow_methods([
+                Method::GET,
+                Method::POST,
+                Method::PATCH,
+                Method::PUT,
+                Method::DELETE,
+                Method::OPTIONS,
+            ])
+            .allow_headers([
+                header::AUTHORIZATION,
+                header::CONTENT_TYPE,
+                header::HeaderName::from_static("x-source-interface"),
+                header::HeaderName::from_static("x-mcp-client"),
+                header::HeaderName::from_static("x-request-id"),
+            ])
+    };
+
+    let api_v1 = Router::new()
+        // Auth
+        .route("/auth/register", post(auth::register))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/refresh", post(auth::refresh))
+        .route("/auth/logout", post(auth::logout))
+        .route("/auth/me", get(auth::me))
+        // Tenants
+        .route(
+            "/tenants/current",
+            get(tenants::get_current).patch(tenants::update_current),
+        )
+        .route(
+            "/tenants/current/users",
+            get(tenants::list_members).post(tenants::add_member),
+        )
+        // Organizations
+        .route(
+            "/organizations",
+            get(organizations::list).post(organizations::create),
+        )
+        .route(
+            "/organizations/{id}",
+            get(organizations::get).patch(organizations::update),
+        )
+        .route("/organizations/{id}/archive", post(organizations::archive))
+        .route(
+            "/organizations/{id}/settings",
+            get(organizations::get_settings).patch(organizations::update_settings),
+        )
+        // Currencies
+        .route("/currencies", get(organizations::list_currencies))
+        // RBAC
+        .route("/rbac/roles", get(rbac::list_roles))
+        .route("/rbac/permissions", get(rbac::list_permissions))
+        // MCP Tokens
+        .route(
+            "/mcp-tokens",
+            get(mcp_tokens::list).post(mcp_tokens::create),
+        )
+        .route("/mcp-tokens/{id}/revoke", post(mcp_tokens::revoke))
+        // Audit Logs
+        .route("/audit-logs", get(audit::list));
+
+    Router::new()
+        .route("/health", get(health::liveness))
+        .route("/ready", get(health::readiness))
+        .route("/mcp", post(handle_http_mcp))
+        .nest("/api/v1", api_v1)
+        .merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", openapi::ApiDoc::openapi()))
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+        .layer(PropagateRequestIdLayer::x_request_id())
+        .layer(TraceLayer::new_for_http())
+        .layer(cors)
+        .with_state(state)
+}

@@ -1,0 +1,62 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AuthProvider, useAuth } from "./hooks/useAuth";
+import { I18nProvider } from "./hooks/useI18n";
+import { AppShell } from "./layouts/AppShell";
+import { AuthPage } from "./pages/AuthPage";
+import { DashboardPage } from "./pages/DashboardPage";
+import { OrganizationsPage } from "./pages/OrganizationsPage";
+import { OrganizationDetailPage } from "./pages/OrganizationDetailPage";
+import { TeamPage } from "./pages/TeamPage";
+import { McpPage } from "./pages/McpPage";
+import { AuditPage } from "./pages/AuditPage";
+
+const queryClient = new QueryClient();
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { me, isLoading } = useAuth();
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+        Loading workspace...
+      </div>
+    );
+  }
+  if (!me) {
+    return <Navigate to="/auth" replace />;
+  }
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/auth" element={<AuthPage />} />
+              <Route
+                path="/"
+                element={
+                  <ProtectedRoute>
+                    <AppShell />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<DashboardPage />} />
+                <Route path="organizations" element={<OrganizationsPage />} />
+                <Route path="organizations/:id" element={<OrganizationDetailPage />} />
+                <Route path="team" element={<TeamPage />} />
+                <Route path="mcp" element={<McpPage />} />
+                <Route path="audit" element={<AuditPage />} />
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

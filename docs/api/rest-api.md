@@ -1,0 +1,41 @@
+# REST API Specification (Phase 1)
+
+Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (Swagger UI) and `GET /api-docs/openapi.json`.
+
+## System Endpoints
+- `GET /health` — Liveness probe (`status`, `version`).
+- `GET /ready` — Readiness probe verifying PostgreSQL connectivity (`SELECT 1`).
+
+## Authentication (`/api/v1/auth`)
+- `POST /api/v1/auth/register` — Registers a new user, creates an initial tenant, assigns `org_admin`, and returns JWT + refresh token.
+- `POST /api/v1/auth/login` — Authenticates email/password and returns JWT + refresh token.
+- `POST /api/v1/auth/refresh` — Exchanges a valid refresh token for a new token pair (rotates token).
+- `POST /api/v1/auth/logout` — Revokes the submitted refresh token.
+- `GET /api/v1/auth/me` — Returns current authenticated user, tenant, effective permissions, and available tenants.
+
+## Tenants (`/api/v1/tenants`)
+- `GET /api/v1/tenants/current` — Retrieves current tenant details (`tenant:read`).
+- `PATCH /api/v1/tenants/current` — Updates current tenant name/settings (`tenant:update`).
+- `GET /api/v1/tenants/current/users` — Lists members of the current tenant (`tenant:read`).
+- `POST /api/v1/tenants/current/users` — Invites/adds an existing or new user to the tenant with a role (`tenant:manage_users`).
+
+## Organizations (`/api/v1/organizations`)
+- `GET /api/v1/organizations` — Paginated list of organizations with optional `status` and `search` filters (`organization:list`).
+- `POST /api/v1/organizations` — Creates an organization and initializes `organization_settings` (`organization:create`).
+- `GET /api/v1/organizations/:id` — Retrieves an organization (`organization:read`).
+- `PATCH /api/v1/organizations/:id` — Updates organization details (`organization:update`).
+- `POST /api/v1/organizations/:id/archive` — Archives an organization (`organization:archive`).
+- `GET /api/v1/organizations/:id/settings` — Retrieves organization settings (`organization:read`).
+- `PATCH /api/v1/organizations/:id/settings` — Updates organization accounting, currency/localization, and approval settings (`organization:update`).
+
+## Currencies, RBAC, MCP Tokens & Audit
+- `GET /api/v1/currencies` — Lists active ISO 4217 currencies.
+- `GET /api/v1/rbac/roles` — Lists system and tenant custom roles with permissions (`role:read`).
+- `GET /api/v1/rbac/permissions` — Lists all defined system permissions (`role:read`).
+- `GET /api/v1/mcp-tokens` — Lists scoped MCP tokens for the current tenant (`mcp_token:read`).
+- `POST /api/v1/mcp-tokens` — Creates a scoped MCP token and returns the plaintext token once (`mcp_token:manage`).
+- `POST /api/v1/mcp-tokens/:id/revoke` — Revokes an MCP token (`mcp_token:manage`).
+- `GET /api/v1/audit-logs` — Paginated immutable audit log query (`audit:read`).
+
+## MCP Transport
+- `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

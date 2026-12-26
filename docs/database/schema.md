@@ -1,0 +1,19 @@
+# Database Schema & Conventions (Phase 1)
+
+## Conventions
+
+1. **UUID Primary Keys**: All domain tables use `UUID PRIMARY KEY DEFAULT gen_random_uuid()`.
+2. **Timestamps**: All mutable tables include `created_at` and `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT NOW()`), with `updated_at` maintained by `trigger_set_updated_at()`.
+3. **Tenant Isolation**: Every tenant-scoped table carries `tenant_id UUID NOT NULL REFERENCES tenants(id)`.
+4. **Immutable Migrations**: Migration files in `migrations/` are never altered once applied to shared environments.
+5. **Immutable Audit Logs**: `audit_logs` has `BEFORE UPDATE` and `BEFORE DELETE` triggers (`trigger_prevent_mutation()`) rejecting any mutation.
+
+## Migration History
+
+| Version | File | Description |
+|---|---|---|
+| `0001` | `migrations/0001_initial_schema.sql` | Enables `pgcrypto` and defines `trigger_set_updated_at()` and `trigger_prevent_mutation()`. |
+| `0002` | `migrations/0002_create_tenants.sql` | Creates `tenants` table with slug uniqueness and status check constraints. |
+| `0003` | `migrations/0003_create_users_and_rbac.sql` | Creates `users`, `roles`, `permissions`, `role_permissions`, `tenant_users`, `refresh_tokens`, `mcp_tokens`, and seeds system roles & permissions. |
+| `0004` | `migrations/0004_create_organizations.sql` | Creates and seeds `currencies`, plus `organizations`, `organization_settings`, and `user_organization_roles`. |
+| `0005` | `migrations/0005_create_audit_logs.sql` | Creates `audit_logs` with immutability triggers and tenant/organization/resource indexes. |

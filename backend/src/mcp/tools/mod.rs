@@ -1,0 +1,339 @@
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::common::{context::AuthContext, error::AppError, pagination::PaginationParams};
+use crate::mcp::protocol::McpToolDefinition;
+use crate::modules::{
+    audit::{model::AuditLogFilter, service::AuditService},
+    organizations::{
+        model::{
+            CreateOrganizationRequest, OrganizationFilter, UpdateOrganizationRequest,
+            UpdateOrganizationSettingsRequest,
+        },
+        service::OrganizationService,
+    },
+    tenants::{model::UpdateTenantRequest, service::TenantService},
+};
+
+/// Returns the catalog of Phase 1 MCP tools with JSON Input Schemas.
+pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
+    vec![
+        McpToolDefinition {
+            name: "tenant_get",
+            description: "Retrieve the authenticated tenant profile and settings.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "tenant_update",
+            description: "Update the authenticated tenant's name or configuration settings.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "minLength": 2, "maxLength": 255 },
+                    "settings": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_list",
+            description: "List organizations belonging to the authenticated tenant with optional filtering and pagination.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "status": { "type": "string", "enum": ["active", "archived"] },
+                    "search": { "type": "string" },
+                    "page": { "type": "integer", "minimum": 1, "default": 1 },
+                    "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_get",
+            description: "Retrieve an organization and its accounting settings by organization ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_create",
+            description: "Create a new organization (legal entity) with functional currency and accounting settings.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["name", "code", "legal_name", "country_code", "functional_currency"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 2, "maxLength": 255 },
+                    "code": { "type": "string", "minLength": 2, "maxLength": 64 },
+                    "legal_name": { "type": "string", "minLength": 2, "maxLength": 255 },
+                    "tax_id": { "type": "string" },
+                    "country_code": { "type": "string", "minLength": 2, "maxLength": 2 },
+                    "functional_currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+                    "default_language": { "type": "string" },
+                    "timezone": { "type": "string" },
+                    "fiscal_year_start_month": { "type": "integer", "minimum": 1, "maximum": 12 },
+                    "accounting_basis": { "type": "string", "enum": ["accrual", "cash"] },
+                    "accounting_framework": { "type": "string", "enum": ["ifrs", "ifrs_sme", "us_gaap", "local"] }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_update",
+            description: "Update an active organization's profile metadata.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string", "minLength": 2, "maxLength": 255 },
+                    "legal_name": { "type": "string", "minLength": 2, "maxLength": 255 },
+                    "tax_id": { "type": "string" },
+                    "country_code": { "type": "string", "minLength": 2, "maxLength": 2 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_archive",
+            description: "Archive an organization within the current tenant.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_settings_get",
+            description: "Get accounting, localization, and approval settings for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "organization_settings_update",
+            description: "Update accounting, localization, and approval settings for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "default_language": { "type": "string" },
+                    "timezone": { "type": "string" },
+                    "date_format": { "type": "string" },
+                    "number_format": { "type": "string" },
+                    "fiscal_year_start_month": { "type": "integer", "minimum": 1, "maximum": 12 },
+                    "accounting_basis": { "type": "string", "enum": ["accrual", "cash"] },
+                    "accounting_framework": { "type": "string", "enum": ["ifrs", "ifrs_sme", "us_gaap", "local"] },
+                    "require_journal_approval": { "type": "boolean" },
+                    "extra_settings": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "currency_list",
+            description: "List active ISO 4217 currencies supported by the platform.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "audit_log_list",
+            description: "Query immutable audit logs for the current tenant.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "resource_type": { "type": "string" },
+                    "action": { "type": "string" },
+                    "source_interface": { "type": "string" },
+                    "page": { "type": "integer", "minimum": 1, "default": 1 },
+                    "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+    ]
+}
+
+#[derive(Deserialize)]
+struct OrgIdArg {
+    organization_id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct OrgListArgs {
+    status: Option<String>,
+    search: Option<String>,
+    #[serde(default = "default_page")]
+    page: i64,
+    #[serde(default = "default_per_page")]
+    per_page: i64,
+}
+
+#[derive(Deserialize)]
+struct OrgUpdateArgs {
+    organization_id: Uuid,
+    #[serde(flatten)]
+    payload: UpdateOrganizationRequest,
+}
+
+#[derive(Deserialize)]
+struct OrgSettingsUpdateArgs {
+    organization_id: Uuid,
+    #[serde(flatten)]
+    payload: UpdateOrganizationSettingsRequest,
+}
+
+#[derive(Deserialize)]
+struct AuditListArgs {
+    organization_id: Option<Uuid>,
+    resource_type: Option<String>,
+    action: Option<String>,
+    source_interface: Option<String>,
+    #[serde(default = "default_page")]
+    page: i64,
+    #[serde(default = "default_per_page")]
+    per_page: i64,
+}
+
+fn default_page() -> i64 {
+    1
+}
+fn default_per_page() -> i64 {
+    25
+}
+
+fn parse_args<T: for<'de> Deserialize<'de>>(args: Value) -> Result<T, AppError> {
+    serde_json::from_value(args)
+        .map_err(|e| AppError::Validation(format!("Invalid arguments: {}", e)))
+}
+
+/// Executes an MCP tool call through the shared application services.
+pub async fn call_tool(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    name: &str,
+    arguments: Value,
+) -> Result<Value, AppError> {
+    match name {
+        "tenant_get" => {
+            let tenant = TenantService::get_current(pool, ctx).await?;
+            Ok(serde_json::to_value(tenant).unwrap_or(Value::Null))
+        }
+        "tenant_update" => {
+            let req: UpdateTenantRequest = parse_args(arguments)?;
+            let tenant = TenantService::update_current(pool, ctx, req).await?;
+            Ok(serde_json::to_value(tenant).unwrap_or(Value::Null))
+        }
+        "organization_list" => {
+            let args: OrgListArgs = parse_args(arguments)?;
+            let res = OrganizationService::list(
+                pool,
+                ctx,
+                OrganizationFilter {
+                    status: args.status,
+                    search: args.search,
+                },
+                PaginationParams {
+                    page: args.page,
+                    per_page: args.per_page,
+                },
+            )
+            .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "organization_get" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let res = OrganizationService::get(pool, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "organization_create" => {
+            let req: CreateOrganizationRequest = parse_args(arguments)?;
+            let res = OrganizationService::create(pool, ctx, req).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "organization_update" => {
+            let args: OrgUpdateArgs = parse_args(arguments)?;
+            let res =
+                OrganizationService::update(pool, ctx, args.organization_id, args.payload).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "organization_archive" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let res = OrganizationService::archive(pool, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "organization_settings_get" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let res = OrganizationService::get_settings(pool, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "organization_settings_update" => {
+            let args: OrgSettingsUpdateArgs = parse_args(arguments)?;
+            let res =
+                OrganizationService::update_settings(pool, ctx, args.organization_id, args.payload)
+                    .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "currency_list" => {
+            let _ = OrganizationService::list(
+                pool,
+                ctx,
+                OrganizationFilter {
+                    status: None,
+                    search: None,
+                },
+                PaginationParams {
+                    page: 1,
+                    per_page: 1,
+                },
+            )
+            .await?;
+            let currencies = OrganizationService::list_currencies(pool).await?;
+            Ok(serde_json::to_value(currencies).unwrap_or(Value::Null))
+        }
+        "audit_log_list" => {
+            let args: AuditListArgs = parse_args(arguments)?;
+            let res = AuditService::list(
+                pool,
+                ctx,
+                AuditLogFilter {
+                    organization_id: args.organization_id,
+                    resource_type: args.resource_type,
+                    action: args.action,
+                    source_interface: args.source_interface,
+                },
+                PaginationParams {
+                    page: args.page,
+                    per_page: args.per_page,
+                },
+            )
+            .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        _ => Err(AppError::NotFound(format!("Unknown MCP tool '{}'", name))),
+    }
+}
