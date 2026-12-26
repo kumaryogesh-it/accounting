@@ -4,6 +4,10 @@ export const en = {
   nav: {
     dashboard: "Dashboard",
     organizations: "Organizations",
+    accounts: "Chart of Accounts",
+    periods: "Accounting Periods",
+    journals: "Journal Entries",
+    ledger: "Ledger & Trial Balance",
     team: "Team & Roles",
     mcp: "MCP & AI Agents",
     audit: "Audit Trail",
@@ -35,6 +39,10 @@ export const ar = {
   nav: {
     dashboard: "لوحة التحكم",
     organizations: "المنشآت",
+    accounts: "دليل الحسابات",
+    periods: "الفترات المحاسبية",
+    journals: "قيود اليومية",
+    ledger: "الأستاذ وميزان المراجعة",
     team: "الفريق والصلاحيات",
     mcp: "خادم MCP والوكلاء",
     audit: "سجل التدقيق",

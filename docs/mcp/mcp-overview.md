@@ -39,6 +39,12 @@ Every `tools/call` checks:
 | `audit_log_list` | `audit:read` | Query immutable audit logs for the tenant/organization |
 | `error_log_list` | `error_log:read` | Query persistent error logs for the tenant |
 | `error_log_resolve` | `error_log:manage` | Mark an error log entry as resolved |
+| `account_list`, `account_get`, `account_hierarchy_get`, `account_balance_get` | `account:read` | Inspect Chart of Accounts, tree hierarchy, and posted balances |
+| `account_create`, `account_template_apply` | `account:create` | Create accounts or apply IFRS / US GAAP templates |
+| `account_update`, `account_archive` | `account:update` / `account:archive` | Update or archive unused accounts |
+| `period_list`, `period_create`, `period_generate_fiscal_year`, `period_lock`, `period_close`, `period_reopen` | `period:*` | Manage and lock/close/reopen accounting periods |
+| `journal_list`, `journal_get`, `journal_validate`, `journal_create`, `journal_update`, `journal_submit`, `journal_approve`, `journal_post`, `journal_reverse`, `journal_delete_draft` | `journal:*` | Full double-entry journal lifecycle and reversals |
+| `ledger_get`, `ledger_search`, `ledger_account_transactions`, `ledger_trial_balance`, `ledger_account_balance` | `ledger:read` | Query posted General Ledger and Trial Balance |
 
 ## Implemented MCP Resources & Prompts
 

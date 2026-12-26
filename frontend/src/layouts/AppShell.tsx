@@ -1,20 +1,26 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
-  Building2,
+  BookOpen,
   Bot,
+  Building2,
+  Calendar,
   FileSearch,
+  FileSpreadsheet,
   Globe,
   LayoutDashboard,
   LogOut,
+  Scale,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useI18n } from "../hooks/useI18n";
 
 export function AppShell() {
   const { me, logout, hasPermission } = useAuth();
+  const { organizations, activeOrgId, setActiveOrgId } = useActiveOrg();
   const { locale, setLocale, t } = useI18n();
   const navigate = useNavigate();
 
@@ -25,6 +31,30 @@ export function AppShell() {
 
   const navItems = [
     { to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+    {
+      to: "/accounting/accounts",
+      label: t.nav.accounts,
+      icon: BookOpen,
+      show: hasPermission("account:read"),
+    },
+    {
+      to: "/accounting/journals",
+      label: t.nav.journals,
+      icon: FileSpreadsheet,
+      show: hasPermission("journal:read"),
+    },
+    {
+      to: "/accounting/ledger",
+      label: t.nav.ledger,
+      icon: Scale,
+      show: hasPermission("ledger:read"),
+    },
+    {
+      to: "/accounting/periods",
+      label: t.nav.periods,
+      icon: Calendar,
+      show: hasPermission("period:read"),
+    },
     {
       to: "/organizations",
       label: t.nav.organizations,
@@ -67,7 +97,7 @@ export function AppShell() {
             </div>
             <div>
               <div className="font-semibold text-base tracking-tight">{t.appName}</div>
-              <div className="text-[11px] text-slate-400">Phase 1 · Foundation</div>
+              <div className="text-[11px] text-slate-400">Phase 2 · Double-Entry Core</div>
             </div>
           </div>
         </div>
@@ -135,14 +165,27 @@ export function AppShell() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between">
+        <header className="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Tenant
-            </span>
-            <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-sm font-medium">
+            <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-xs font-medium">
               {me?.tenant.name}
             </span>
+
+            {organizations.length > 0 && (
+              <select
+                aria-label="Active Organization"
+                value={activeOrgId ?? ""}
+                onChange={(e) => setActiveOrgId(e.target.value)}
+                className="px-3 py-1.5 border border-slate-300 rounded-lg text-sm font-medium text-slate-900 bg-white"
+              >
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.code} — {org.name} ({org.functional_currency})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200">
               <ShieldCheck className="w-3 h-3" />
               MCP-Native

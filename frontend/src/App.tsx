@@ -1,12 +1,17 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
+import { ActiveOrgProvider } from "./hooks/useActiveOrg";
 import { I18nProvider } from "./hooks/useI18n";
 import { AppShell } from "./layouts/AppShell";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { OrganizationsPage } from "./pages/OrganizationsPage";
 import { OrganizationDetailPage } from "./pages/OrganizationDetailPage";
+import { ChartOfAccountsPage } from "./pages/ChartOfAccountsPage";
+import { PeriodsPage } from "./pages/PeriodsPage";
+import { JournalsPage } from "./pages/JournalsPage";
+import { LedgerPage } from "./pages/LedgerPage";
 import { TeamPage } from "./pages/TeamPage";
 import { McpPage } from "./pages/McpPage";
 import { AuditPage } from "./pages/AuditPage";
@@ -35,27 +40,33 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/auth" element={<AuthPage />} />
-              <Route
-                path="/"
-                element={
-                  <ProtectedRoute>
-                    <AppShell />
-                  </ProtectedRoute>
-                }
-              >
-                <Route index element={<DashboardPage />} />
-                <Route path="organizations" element={<OrganizationsPage />} />
-                <Route path="organizations/:id" element={<OrganizationDetailPage />} />
-                <Route path="team" element={<TeamPage />} />
-                <Route path="mcp" element={<McpPage />} />
-                <Route path="audit" element={<AuditPage />} />
-                <Route path="errors" element={<ErrorLogsPage />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
+          <ActiveOrgProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route path="/auth" element={<AuthPage />} />
+                <Route
+                  path="/"
+                  element={
+                    <ProtectedRoute>
+                      <AppShell />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route index element={<DashboardPage />} />
+                  <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
+                  <Route path="accounting/periods" element={<PeriodsPage />} />
+                  <Route path="accounting/journals" element={<JournalsPage />} />
+                  <Route path="accounting/ledger" element={<LedgerPage />} />
+                  <Route path="organizations" element={<OrganizationsPage />} />
+                  <Route path="organizations/:id" element={<OrganizationDetailPage />} />
+                  <Route path="team" element={<TeamPage />} />
+                  <Route path="mcp" element={<McpPage />} />
+                  <Route path="audit" element={<AuditPage />} />
+                  <Route path="errors" element={<ErrorLogsPage />} />
+                </Route>
+              </Routes>
+            </BrowserRouter>
+          </ActiveOrgProvider>
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>

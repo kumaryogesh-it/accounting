@@ -1,3 +1,5 @@
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -9,6 +11,12 @@ use accounting_backend::{
     database::{create_pool, run_migrations},
     mcp::tools::call_tool,
     modules::{
+        accounting_periods::{model::GenerateFiscalYearRequest, service::AccountingPeriodService},
+        chart_of_accounts::service::ChartOfAccountsService,
+        journal_entries::{
+            model::{CreateJournalRequest, JournalLineInput, ReverseJournalRequest},
+            service::JournalService,
+        },
         organizations::{
             model::{CreateOrganizationRequest, UpdateOrganizationSettingsRequest},
             service::OrganizationService,
@@ -28,7 +36,10 @@ async fn main() -> anyhow::Result<()> {
     seed_all(&pool, &config).await?;
     println!("Demo accounting data seeded successfully.");
     println!("Primary login: admin@apexglobal.io / {}", DEMO_PASSWORD);
-    println!("Other roles:   manager@apexglobal.io, accountant@apexglobal.io, auditor@apexglobal.io, viewer@apexglobal.io / {}", DEMO_PASSWORD);
+    println!(
+        "Other roles:   manager@apexglobal.io, accountant@apexglobal.io, auditor@apexglobal.io, viewer@apexglobal.io / {}",
+        DEMO_PASSWORD
+    );
     println!(
         "Second tenant: nordic@nordicventures.io / {}",
         DEMO_PASSWORD
@@ -37,323 +48,683 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
-    let existing_admin: Option<Uuid> =
-        sqlx::query_scalar("SELECT id FROM users WHERE email = 'admin@apexglobal.io'")
-            .fetch_optional(pool)
-            .await?;
-
-    if existing_admin.is_some() {
-        println!("Demo tenant 'Apex Global Holdings' already exists; skipping duplicate seed.");
-        return Ok(());
-    }
-
-    // 1. Register primary demo tenant & org_admin
-    let auth = AuthService::register(
-        pool,
-        config,
-        RegisterRequest {
-            email: "admin@apexglobal.io".to_string(),
-            password: DEMO_PASSWORD.to_string(),
-            full_name: "Elena Rostova".to_string(),
-            tenant_name: "Apex Global Holdings".to_string(),
-        },
-        SourceInterface::Web,
+    let existing_admin: Option<(Uuid, Uuid)> = sqlx::query_as(
+        r#"
+        SELECT u.id, tu.tenant_id
+        FROM users u
+        JOIN tenant_users tu ON tu.user_id = u.id
+        WHERE u.email = 'admin@apexglobal.io'
+        LIMIT 1
+        "#,
     )
+    .fetch_optional(pool)
     .await?;
 
-    let web_ctx = AuthContext {
-        user_id: auth.user.id,
-        tenant_id: auth.tenant.id,
-        email: auth.user.email.clone(),
-        is_super_admin: auth.user.is_super_admin,
-        source_interface: SourceInterface::Web,
-        mcp_token_id: None,
-        mcp_client_name: None,
-        token_scopes: None,
-        allowed_organization_ids: None,
-        ip_address: Some("127.0.0.1".to_string()),
-        request_id: Some("seed-web-001".to_string()),
-    };
-
-    // 2. Add realistic team members across all RBAC roles
-    let members = [
-        ("manager@apexglobal.io", "Maya Lin", "finance_manager"),
-        ("accountant@apexglobal.io", "Liam Patel", "accountant"),
-        ("ap@apexglobal.io", "Sofia Rossi", "ap_officer"),
-        ("ar@apexglobal.io", "Noah Kim", "ar_officer"),
-        ("auditor@apexglobal.io", "Marcus Vance", "auditor"),
-        ("viewer@apexglobal.io", "Samir Haddad", "read_only"),
-    ];
-
-    let mut viewer_user_id: Option<Uuid> = None;
-    for (email, full_name, role_slug) in members {
-        let m = TenantService::add_member(
+    let (admin_id, tenant_id, web_ctx, org_us_id, org_uk_id) = if let Some((uid, tid)) =
+        existing_admin
+    {
+        let ctx = AuthContext {
+            user_id: uid,
+            tenant_id: tid,
+            email: "admin@apexglobal.io".to_string(),
+            is_super_admin: false,
+            source_interface: SourceInterface::Web,
+            mcp_token_id: None,
+            mcp_client_name: None,
+            token_scopes: None,
+            allowed_organization_ids: None,
+            ip_address: Some("127.0.0.1".to_string()),
+            request_id: Some("seed-web-002".to_string()),
+        };
+        let us_id: Uuid = sqlx::query_scalar(
+            "SELECT id FROM organizations WHERE tenant_id = $1 AND code = 'APEX-US'",
+        )
+        .bind(tid)
+        .fetch_one(pool)
+        .await?;
+        let uk_id: Uuid = sqlx::query_scalar(
+            "SELECT id FROM organizations WHERE tenant_id = $1 AND code = 'APEX-UK'",
+        )
+        .bind(tid)
+        .fetch_one(pool)
+        .await?;
+        (uid, tid, ctx, us_id, uk_id)
+    } else {
+        let auth = AuthService::register(
             pool,
-            &web_ctx,
-            AddTenantMemberRequest {
-                email: email.to_string(),
-                full_name: Some(full_name.to_string()),
-                password: Some(DEMO_PASSWORD.to_string()),
-                role_slug: role_slug.to_string(),
+            config,
+            RegisterRequest {
+                email: "admin@apexglobal.io".to_string(),
+                password: DEMO_PASSWORD.to_string(),
+                full_name: "Elena Rostova".to_string(),
+                tenant_name: "Apex Global Holdings".to_string(),
+            },
+            SourceInterface::Web,
+        )
+        .await?;
+
+        let ctx = AuthContext {
+            user_id: auth.user.id,
+            tenant_id: auth.tenant.id,
+            email: auth.user.email.clone(),
+            is_super_admin: auth.user.is_super_admin,
+            source_interface: SourceInterface::Web,
+            mcp_token_id: None,
+            mcp_client_name: None,
+            token_scopes: None,
+            allowed_organization_ids: None,
+            ip_address: Some("127.0.0.1".to_string()),
+            request_id: Some("seed-web-001".to_string()),
+        };
+
+        let members = [
+            ("manager@apexglobal.io", "Maya Lin", "finance_manager"),
+            ("accountant@apexglobal.io", "Liam Patel", "accountant"),
+            ("ap@apexglobal.io", "Sofia Rossi", "ap_officer"),
+            ("ar@apexglobal.io", "Noah Kim", "ar_officer"),
+            ("auditor@apexglobal.io", "Marcus Vance", "auditor"),
+            ("viewer@apexglobal.io", "Samir Haddad", "read_only"),
+        ];
+
+        let mut viewer_user_id: Option<Uuid> = None;
+        for (email, full_name, role_slug) in members {
+            let m = TenantService::add_member(
+                pool,
+                &ctx,
+                AddTenantMemberRequest {
+                    email: email.to_string(),
+                    full_name: Some(full_name.to_string()),
+                    password: Some(DEMO_PASSWORD.to_string()),
+                    role_slug: role_slug.to_string(),
+                },
+            )
+            .await?;
+            if role_slug == "read_only" {
+                viewer_user_id = Some(m.user_id);
+            }
+        }
+
+        let org_us = OrganizationService::create(
+            pool,
+            &ctx,
+            CreateOrganizationRequest {
+                name: "Apex North America Inc.".to_string(),
+                code: "APEX-US".to_string(),
+                legal_name: "Apex North America Incorporated".to_string(),
+                tax_id: Some("EIN-94-3829104".to_string()),
+                country_code: "US".to_string(),
+                functional_currency: "USD".to_string(),
+                default_language: Some("en".to_string()),
+                timezone: Some("America/New_York".to_string()),
+                fiscal_year_start_month: Some(1),
+                accounting_basis: Some("accrual".to_string()),
+                accounting_framework: Some("us_gaap".to_string()),
             },
         )
         .await?;
-        if role_slug == "read_only" {
-            viewer_user_id = Some(m.user_id);
-        }
-    }
 
-    // 3. Create organizations via Web service
-    let org_us = OrganizationService::create(
-        pool,
-        &web_ctx,
-        CreateOrganizationRequest {
-            name: "Apex North America Inc.".to_string(),
-            code: "APEX-US".to_string(),
-            legal_name: "Apex North America Incorporated".to_string(),
-            tax_id: Some("EIN-94-3829104".to_string()),
-            country_code: "US".to_string(),
-            functional_currency: "USD".to_string(),
-            default_language: Some("en".to_string()),
-            timezone: Some("America/New_York".to_string()),
-            fiscal_year_start_month: Some(1),
-            accounting_basis: Some("accrual".to_string()),
-            accounting_framework: Some("us_gaap".to_string()),
-        },
-    )
-    .await?;
-
-    let _org_uk = OrganizationService::create(
-        pool,
-        &web_ctx,
-        CreateOrganizationRequest {
-            name: "Apex UK Limited".to_string(),
-            code: "APEX-UK".to_string(),
-            legal_name: "Apex United Kingdom Ltd".to_string(),
-            tax_id: Some("GB-VAT-849201922".to_string()),
-            country_code: "GB".to_string(),
-            functional_currency: "GBP".to_string(),
-            default_language: Some("en".to_string()),
-            timezone: Some("Europe/London".to_string()),
-            fiscal_year_start_month: Some(4),
-            accounting_basis: Some("accrual".to_string()),
-            accounting_framework: Some("ifrs".to_string()),
-        },
-    )
-    .await?;
-
-    let org_in = OrganizationService::create(
-        pool,
-        &web_ctx,
-        CreateOrganizationRequest {
-            name: "Apex India Pvt Ltd".to_string(),
-            code: "APEX-IN".to_string(),
-            legal_name: "Apex India Private Limited".to_string(),
-            tax_id: Some("27AABCA9281K1Z5".to_string()),
-            country_code: "IN".to_string(),
-            functional_currency: "INR".to_string(),
-            default_language: Some("en".to_string()),
-            timezone: Some("Asia/Kolkata".to_string()),
-            fiscal_year_start_month: Some(4),
-            accounting_basis: Some("accrual".to_string()),
-            accounting_framework: Some("local".to_string()),
-        },
-    )
-    .await?;
-
-    let org_legacy = OrganizationService::create(
-        pool,
-        &web_ctx,
-        CreateOrganizationRequest {
-            name: "Apex Legacy Sandbox".to_string(),
-            code: "APEX-OLD".to_string(),
-            legal_name: "Apex Legacy Sandbox Corp".to_string(),
-            tax_id: None,
-            country_code: "CA".to_string(),
-            functional_currency: "CAD".to_string(),
-            default_language: Some("en".to_string()),
-            timezone: Some("America/Toronto".to_string()),
-            fiscal_year_start_month: Some(1),
-            accounting_basis: Some("cash".to_string()),
-            accounting_framework: Some("ifrs_sme".to_string()),
-        },
-    )
-    .await?;
-
-    OrganizationService::archive(pool, &web_ctx, org_legacy.organization.id).await?;
-
-    // Grant viewer an accountant override specifically on APEX-IN
-    if let Some(uid) = viewer_user_id {
-        let accountant_role_id = Uuid::parse_str("00000000-0000-0000-0000-000000000004")?;
-        sqlx::query(
-            "INSERT INTO user_organization_roles (tenant_id, organization_id, user_id, role_id) VALUES ($1, $2, $3, $4)",
+        let org_uk = OrganizationService::create(
+            pool,
+            &ctx,
+            CreateOrganizationRequest {
+                name: "Apex UK Limited".to_string(),
+                code: "APEX-UK".to_string(),
+                legal_name: "Apex United Kingdom Ltd".to_string(),
+                tax_id: Some("GB-VAT-849201922".to_string()),
+                country_code: "GB".to_string(),
+                functional_currency: "GBP".to_string(),
+                default_language: Some("en".to_string()),
+                timezone: Some("Europe/London".to_string()),
+                fiscal_year_start_month: Some(4),
+                accounting_basis: Some("accrual".to_string()),
+                accounting_framework: Some("ifrs".to_string()),
+            },
         )
-        .bind(auth.tenant.id)
-        .bind(org_in.organization.id)
-        .bind(uid)
-        .bind(accountant_role_id)
-        .execute(pool)
         .await?;
+
+        let org_in = OrganizationService::create(
+            pool,
+            &ctx,
+            CreateOrganizationRequest {
+                name: "Apex India Pvt Ltd".to_string(),
+                code: "APEX-IN".to_string(),
+                legal_name: "Apex India Private Limited".to_string(),
+                tax_id: Some("27AABCA9281K1Z5".to_string()),
+                country_code: "IN".to_string(),
+                functional_currency: "INR".to_string(),
+                default_language: Some("en".to_string()),
+                timezone: Some("Asia/Kolkata".to_string()),
+                fiscal_year_start_month: Some(4),
+                accounting_basis: Some("accrual".to_string()),
+                accounting_framework: Some("local".to_string()),
+            },
+        )
+        .await?;
+
+        let org_legacy = OrganizationService::create(
+            pool,
+            &ctx,
+            CreateOrganizationRequest {
+                name: "Apex Legacy Sandbox".to_string(),
+                code: "APEX-OLD".to_string(),
+                legal_name: "Apex Legacy Sandbox Corp".to_string(),
+                tax_id: None,
+                country_code: "CA".to_string(),
+                functional_currency: "CAD".to_string(),
+                default_language: Some("en".to_string()),
+                timezone: Some("America/Toronto".to_string()),
+                fiscal_year_start_month: Some(1),
+                accounting_basis: Some("cash".to_string()),
+                accounting_framework: Some("ifrs_sme".to_string()),
+            },
+        )
+        .await?;
+
+        OrganizationService::archive(pool, &ctx, org_legacy.organization.id).await?;
+
+        if let Some(uid) = viewer_user_id {
+            let accountant_role_id = Uuid::parse_str("00000000-0000-0000-0000-000000000004")?;
+            sqlx::query(
+                    "INSERT INTO user_organization_roles (tenant_id, organization_id, user_id, role_id) VALUES ($1, $2, $3, $4)",
+                )
+                .bind(auth.tenant.id)
+                .bind(org_in.organization.id)
+                .bind(uid)
+                .bind(accountant_role_id)
+                .execute(pool)
+                .await?;
+        }
+
+        let cfo_token = AuthService::create_mcp_token(
+            pool,
+            &ctx,
+            CreateMcpTokenRequest {
+                name: "Claude CFO Assistant".to_string(),
+                scopes: vec!["*".to_string()],
+                allowed_organization_ids: None,
+                is_service_account: true,
+                expires_in_days: Some(90),
+            },
+        )
+        .await?;
+
+        let _us_token = AuthService::create_mcp_token(
+            pool,
+            &ctx,
+            CreateMcpTokenRequest {
+                name: "US Operations Agent".to_string(),
+                scopes: vec![
+                    "organization:list".to_string(),
+                    "organization:read".to_string(),
+                    "account:read".to_string(),
+                    "journal:read".to_string(),
+                    "ledger:read".to_string(),
+                ],
+                allowed_organization_ids: Some(vec![org_us.organization.id]),
+                is_service_account: true,
+                expires_in_days: Some(30),
+            },
+        )
+        .await?;
+
+        let revoked_tok = AuthService::create_mcp_token(
+            pool,
+            &ctx,
+            CreateMcpTokenRequest {
+                name: "Deprecated Sandbox Token".to_string(),
+                scopes: vec!["tenant:read".to_string()],
+                allowed_organization_ids: None,
+                is_service_account: false,
+                expires_in_days: Some(7),
+            },
+        )
+        .await?;
+        AuthService::revoke_mcp_token(pool, &ctx, revoked_tok.token.id).await?;
+
+        let mcp_ctx = AuthContext {
+            user_id: auth.user.id,
+            tenant_id: auth.tenant.id,
+            email: auth.user.email.clone(),
+            is_super_admin: false,
+            source_interface: SourceInterface::McpHttp,
+            mcp_token_id: Some(cfo_token.token.id),
+            mcp_client_name: Some("Claude CFO Assistant".to_string()),
+            token_scopes: Some(vec!["*".to_string()]),
+            allowed_organization_ids: None,
+            ip_address: Some("127.0.0.1".to_string()),
+            request_id: Some("seed-mcp-001".to_string()),
+        };
+
+        let created_ae = call_tool(
+            pool,
+            &mcp_ctx,
+            "organization_create",
+            json!({
+                "name": "Apex Middle East FZ-LLC",
+                "code": "APEX-AE",
+                "legal_name": "Apex Middle East Free Zone LLC",
+                "tax_id": "AE-TRN-100293847100003",
+                "country_code": "AE",
+                "functional_currency": "AED",
+                "default_language": "ar",
+                "timezone": "Asia/Dubai",
+                "fiscal_year_start_month": 1,
+                "accounting_basis": "accrual",
+                "accounting_framework": "ifrs"
+            }),
+        )
+        .await?;
+
+        let ae_id = Uuid::parse_str(created_ae["id"].as_str().unwrap())?;
+        OrganizationService::update_settings(
+            pool,
+            &mcp_ctx,
+            ae_id,
+            UpdateOrganizationSettingsRequest {
+                default_language: Some("ar".to_string()),
+                timezone: Some("Asia/Dubai".to_string()),
+                date_format: Some("DD/MM/YYYY".to_string()),
+                number_format: Some("1,234.56".to_string()),
+                fiscal_year_start_month: None,
+                accounting_basis: None,
+                accounting_framework: None,
+                require_journal_approval: Some(true),
+                extra_settings: None,
+            },
+        )
+        .await?;
+
+        let _ = AuthService::login(
+            pool,
+            config,
+            LoginRequest {
+                email: "manager@apexglobal.io".to_string(),
+                password: DEMO_PASSWORD.to_string(),
+                tenant_id: None,
+            },
+            SourceInterface::Web,
+        )
+        .await?;
+
+        let nordic = AuthService::register(
+            pool,
+            config,
+            RegisterRequest {
+                email: "nordic@nordicventures.io".to_string(),
+                password: DEMO_PASSWORD.to_string(),
+                full_name: "Astrid Lindqvist".to_string(),
+                tenant_name: "Nordic Ventures AB".to_string(),
+            },
+            SourceInterface::Web,
+        )
+        .await?;
+
+        let nordic_ctx = AuthContext {
+            user_id: nordic.user.id,
+            tenant_id: nordic.tenant.id,
+            email: nordic.user.email,
+            is_super_admin: false,
+            source_interface: SourceInterface::Web,
+            mcp_token_id: None,
+            mcp_client_name: None,
+            token_scopes: None,
+            allowed_organization_ids: None,
+            ip_address: None,
+            request_id: None,
+        };
+
+        OrganizationService::create(
+            pool,
+            &nordic_ctx,
+            CreateOrganizationRequest {
+                name: "Nordic Stockholm AB".to_string(),
+                code: "NORDIC-SE".to_string(),
+                legal_name: "Nordic Stockholm Aktiebolag".to_string(),
+                tax_id: Some("SE556012345601".to_string()),
+                country_code: "SE".to_string(),
+                functional_currency: "EUR".to_string(),
+                default_language: Some("en".to_string()),
+                timezone: Some("Europe/Stockholm".to_string()),
+                fiscal_year_start_month: Some(1),
+                accounting_basis: Some("accrual".to_string()),
+                accounting_framework: Some("ifrs".to_string()),
+            },
+        )
+        .await?;
+
+        (
+            auth.user.id,
+            auth.tenant.id,
+            ctx,
+            org_us.organization.id,
+            org_uk.organization.id,
+        )
+    };
+
+    // Phase 2 Accounting Seed (idempotent: checks if APEX-US has accounts yet)
+    let us_acc_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM chart_of_accounts WHERE tenant_id = $1 AND organization_id = $2",
+    )
+    .bind(tenant_id)
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    if us_acc_count == 0 {
+        let _ = admin_id;
+        seed_us_accounting(pool, &web_ctx, tenant_id, org_us_id).await?;
+        seed_uk_accounting(pool, &web_ctx, tenant_id, org_uk_id).await?;
+    } else {
+        println!("Demo Phase 2 accounting data already exists; skipping duplicate seed.");
     }
 
-    // 4. Create scoped MCP tokens
-    let cfo_token = AuthService::create_mcp_token(
+    Ok(())
+}
+
+async fn acct_id(pool: &PgPool, org_id: Uuid, code: &str) -> anyhow::Result<Uuid> {
+    let id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = $2",
+    )
+    .bind(org_id)
+    .bind(code)
+    .fetch_one(pool)
+    .await?;
+    Ok(id)
+}
+
+async fn seed_us_accounting(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    _tenant_id: Uuid,
+    org_id: Uuid,
+) -> anyhow::Result<()> {
+    ChartOfAccountsService::apply_template(pool, ctx, org_id, "us_gaap_standard").await?;
+    let periods = AccountingPeriodService::generate_fiscal_year(
         pool,
-        &web_ctx,
-        CreateMcpTokenRequest {
-            name: "Claude CFO Assistant".to_string(),
-            scopes: vec!["*".to_string()],
-            allowed_organization_ids: None,
-            is_service_account: true,
-            expires_in_days: Some(90),
-        },
+        ctx,
+        org_id,
+        GenerateFiscalYearRequest { fiscal_year: 2026 },
     )
     .await?;
 
-    let _us_token = AuthService::create_mcp_token(
+    let cash = acct_id(pool, org_id, "1010").await?;
+    let ar = acct_id(pool, org_id, "1100").await?;
+    let accrued = acct_id(pool, org_id, "2100").await?;
+    let stock = acct_id(pool, org_id, "3010").await?;
+    let svc_rev = acct_id(pool, org_id, "4020").await?;
+    let payroll = acct_id(pool, org_id, "6010").await?;
+    let rent = acct_id(pool, org_id, "6020").await?;
+    let cloud = acct_id(pool, org_id, "6030").await?;
+    let prof_fees = acct_id(pool, org_id, "6040").await?;
+
+    // 1. Opening capital in Jan 2026 -> posted, then Jan locked
+    let je1 = JournalService::create(
         pool,
-        &web_ctx,
-        CreateMcpTokenRequest {
-            name: "US Operations Agent".to_string(),
-            scopes: vec![
-                "organization:list".to_string(),
-                "organization:read".to_string(),
-                "organization:update".to_string(),
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 1, 5).unwrap()),
+            period_id: None,
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reference_number: Some("CAP-2026-01".to_string()),
+            description: "Initial Paid-In Share Capital".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: cash,
+                    description: Some("Capital deposit to operating bank".to_string()),
+                    debit_amount: Decimal::new(25000000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: stock,
+                    description: Some("Common stock issued".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(25000000, 2),
+                },
             ],
-            allowed_organization_ids: Some(vec![org_us.organization.id]),
-            is_service_account: true,
-            expires_in_days: Some(30),
+        },
+    )
+    .await?;
+    JournalService::approve(pool, ctx, org_id, je1.entry.id).await?;
+    JournalService::post(pool, ctx, org_id, je1.entry.id).await?;
+    if let Some(jan) = periods.first() {
+        AccountingPeriodService::lock(pool, ctx, org_id, jan.id).await?;
+    }
+
+    // 2. Dec 2026 Consulting Revenue
+    let je2 = JournalService::create(
+        pool,
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()),
+            period_id: None,
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reference_number: Some("INV-2026-104".to_string()),
+            description: "Enterprise Advisory Retainer - Q4".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: ar,
+                    description: Some("Receivable from enterprise client".to_string()),
+                    debit_amount: Decimal::new(4500000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: svc_rev,
+                    description: Some("Consulting services recognized".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(4500000, 2),
+                },
+            ],
+        },
+    )
+    .await?;
+    JournalService::approve(pool, ctx, org_id, je2.entry.id).await?;
+    JournalService::post(pool, ctx, org_id, je2.entry.id).await?;
+
+    // 3. Dec 2026 Operating Expenses (compound 3-line entry)
+    let je3 = JournalService::create(
+        pool,
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 12, 15).unwrap()),
+            period_id: None,
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reference_number: Some("PAY-2026-12".to_string()),
+            description: "December Payroll & Cloud Infrastructure".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: payroll,
+                    description: Some("Engineering & finance salaries".to_string()),
+                    debit_amount: Decimal::new(1850000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: cloud,
+                    description: Some("Production cloud hosting".to_string()),
+                    debit_amount: Decimal::new(320000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: cash,
+                    description: Some("Cash disbursement".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(2170000, 2),
+                },
+            ],
+        },
+    )
+    .await?;
+    JournalService::approve(pool, ctx, org_id, je3.entry.id).await?;
+    JournalService::post(pool, ctx, org_id, je3.entry.id).await?;
+
+    // 4. Misbooked Rent entry -> posted & reversed
+    let je4 = JournalService::create(
+        pool,
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 18).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()),
+            period_id: None,
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reference_number: Some("ERR-RENT-01".to_string()),
+            description: "Duplicate rent charge (to be reversed)".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: rent,
+                    description: Some("Duplicate rent entry".to_string()),
+                    debit_amount: Decimal::new(120000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: cash,
+                    description: Some("Cash out".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(120000, 2),
+                },
+            ],
+        },
+    )
+    .await?;
+    JournalService::approve(pool, ctx, org_id, je4.entry.id).await?;
+    JournalService::post(pool, ctx, org_id, je4.entry.id).await?;
+    JournalService::reverse(
+        pool,
+        ctx,
+        org_id,
+        je4.entry.id,
+        ReverseJournalRequest {
+            reversal_date: Some(NaiveDate::from_ymd_opt(2026, 12, 19).unwrap()),
+            reason: Some("Duplicate charge reversed".to_string()),
         },
     )
     .await?;
 
-    let revoked_tok = AuthService::create_mcp_token(
+    // 5. Draft accrual ready for user approval/posting in UI
+    JournalService::create(
         pool,
-        &web_ctx,
-        CreateMcpTokenRequest {
-            name: "Deprecated Sandbox Token".to_string(),
-            scopes: vec!["tenant:read".to_string()],
-            allowed_organization_ids: None,
-            is_service_account: false,
-            expires_in_days: Some(7),
-        },
-    )
-    .await?;
-    AuthService::revoke_mcp_token(pool, &web_ctx, revoked_tok.token.id).await?;
-
-    // 5. Execute real MCP tool operations so the Audit Trail showcases MCP-native activity
-    let mcp_ctx = AuthContext {
-        user_id: auth.user.id,
-        tenant_id: auth.tenant.id,
-        email: auth.user.email.clone(),
-        is_super_admin: false,
-        source_interface: SourceInterface::McpHttp,
-        mcp_token_id: Some(cfo_token.token.id),
-        mcp_client_name: Some("Claude CFO Assistant".to_string()),
-        token_scopes: Some(vec!["*".to_string()]),
-        allowed_organization_ids: None,
-        ip_address: Some("127.0.0.1".to_string()),
-        request_id: Some("seed-mcp-001".to_string()),
-    };
-
-    let created_ae = call_tool(
-        pool,
-        &mcp_ctx,
-        "organization_create",
-        json!({
-            "name": "Apex Middle East FZ-LLC",
-            "code": "APEX-AE",
-            "legal_name": "Apex Middle East Free Zone LLC",
-            "tax_id": "AE-TRN-100293847100003",
-            "country_code": "AE",
-            "functional_currency": "AED",
-            "default_language": "ar",
-            "timezone": "Asia/Dubai",
-            "fiscal_year_start_month": 1,
-            "accounting_basis": "accrual",
-            "accounting_framework": "ifrs"
-        }),
-    )
-    .await?;
-
-    let ae_id = Uuid::parse_str(created_ae["id"].as_str().unwrap())?;
-    OrganizationService::update_settings(
-        pool,
-        &mcp_ctx,
-        ae_id,
-        UpdateOrganizationSettingsRequest {
-            default_language: Some("ar".to_string()),
-            timezone: Some("Asia/Dubai".to_string()),
-            date_format: Some("DD/MM/YYYY".to_string()),
-            number_format: Some("1,234.56".to_string()),
-            fiscal_year_start_month: None,
-            accounting_basis: None,
-            accounting_framework: None,
-            require_journal_approval: Some(true),
-            extra_settings: None,
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 26).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 12, 26).unwrap()),
+            period_id: None,
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reference_number: Some("ACCR-2026-12".to_string()),
+            description: "Year-end external audit fee accrual (Draft)".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: prof_fees,
+                    description: Some("Annual statutory audit accrual".to_string()),
+                    debit_amount: Decimal::new(450000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: accrued,
+                    description: Some("Accrued audit liability".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(450000, 2),
+                },
+            ],
         },
     )
     .await?;
 
-    // Also record a sample login event for manager
-    let _ = AuthService::login(
+    Ok(())
+}
+
+async fn seed_uk_accounting(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    _tenant_id: Uuid,
+    org_id: Uuid,
+) -> anyhow::Result<()> {
+    ChartOfAccountsService::apply_template(pool, ctx, org_id, "ifrs_standard").await?;
+    AccountingPeriodService::generate_fiscal_year(
         pool,
-        config,
-        LoginRequest {
-            email: "manager@apexglobal.io".to_string(),
-            password: DEMO_PASSWORD.to_string(),
-            tenant_id: None,
-        },
-        SourceInterface::Web,
+        ctx,
+        org_id,
+        GenerateFiscalYearRequest { fiscal_year: 2026 },
     )
     .await?;
 
-    // 6. Seed a second independent tenant to verify isolation
-    let nordic = AuthService::register(
-        pool,
-        config,
-        RegisterRequest {
-            email: "nordic@nordicventures.io".to_string(),
-            password: DEMO_PASSWORD.to_string(),
-            full_name: "Astrid Lindqvist".to_string(),
-            tenant_name: "Nordic Ventures AB".to_string(),
-        },
-        SourceInterface::Web,
-    )
-    .await?;
+    let cash = acct_id(pool, org_id, "1010").await?;
+    let cap = acct_id(pool, org_id, "3010").await?;
+    let prod_rev = acct_id(pool, org_id, "4010").await?;
 
-    let nordic_ctx = AuthContext {
-        user_id: nordic.user.id,
-        tenant_id: nordic.tenant.id,
-        email: nordic.user.email,
-        is_super_admin: false,
-        source_interface: SourceInterface::Web,
-        mcp_token_id: None,
-        mcp_client_name: None,
-        token_scopes: None,
-        allowed_organization_ids: None,
-        ip_address: None,
-        request_id: None,
-    };
-
-    OrganizationService::create(
+    let je1 = JournalService::create(
         pool,
-        &nordic_ctx,
-        CreateOrganizationRequest {
-            name: "Nordic Stockholm AB".to_string(),
-            code: "NORDIC-SE".to_string(),
-            legal_name: "Nordic Stockholm Aktiebolag".to_string(),
-            tax_id: Some("SE556012345601".to_string()),
-            country_code: "SE".to_string(),
-            functional_currency: "EUR".to_string(),
-            default_language: Some("en".to_string()),
-            timezone: Some("Europe/Stockholm".to_string()),
-            fiscal_year_start_month: Some(1),
-            accounting_basis: Some("accrual".to_string()),
-            accounting_framework: Some("ifrs".to_string()),
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 4, 2).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 4, 2).unwrap()),
+            period_id: None,
+            currency_code: Some("GBP".to_string()),
+            exchange_rate: None,
+            reference_number: Some("UK-CAP-01".to_string()),
+            description: "UK Share Capital Funding".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: cash,
+                    description: Some("GBP bank deposit".to_string()),
+                    debit_amount: Decimal::new(12000000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: cap,
+                    description: Some("Ordinary shares allotted".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(12000000, 2),
+                },
+            ],
         },
     )
     .await?;
+    JournalService::approve(pool, ctx, org_id, je1.entry.id).await?;
+    JournalService::post(pool, ctx, org_id, je1.entry.id).await?;
+
+    let je2 = JournalService::create(
+        pool,
+        ctx,
+        org_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 12).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 12, 12).unwrap()),
+            period_id: None,
+            currency_code: Some("GBP".to_string()),
+            exchange_rate: None,
+            reference_number: Some("UK-SALE-09".to_string()),
+            description: "UK SaaS License Sales".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: cash,
+                    description: Some("Customer settlement".to_string()),
+                    debit_amount: Decimal::new(2850000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: prod_rev,
+                    description: Some("IFRS 15 license revenue".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(2850000, 2),
+                },
+            ],
+        },
+    )
+    .await?;
+    JournalService::approve(pool, ctx, org_id, je2.entry.id).await?;
+    JournalService::post(pool, ctx, org_id, je2.entry.id).await?;
 
     Ok(())
 }

@@ -1,9 +1,16 @@
 import type {
+  Account,
+  AccountBalance,
+  AccountingPeriod,
+  AccountingSummary,
   AuthResponse,
   AuditLog,
   CreateMcpTokenResponse,
   Currency,
   ErrorLog,
+  GeneralLedgerEntry,
+  JournalEntry,
+  JournalEntryDetail,
   McpTokenRecord,
   MeResponse,
   Organization,
@@ -14,6 +21,7 @@ import type {
   RoleWithPermissions,
   Tenant,
   TenantMember,
+  TrialBalanceReport,
 } from "../types/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -299,4 +307,176 @@ export const api = {
 
   resolveErrorLog: (id: string) =>
     request<ErrorLog>(`/api/v1/error-logs/${id}/resolve`, { method: "POST" }),
+
+  // Phase 2: Chart of Accounts
+  listAccounts: (
+    orgId: string,
+    params?: { account_type?: string; is_active?: boolean; search?: string; per_page?: number }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.account_type) qs.set("account_type", params.account_type);
+    if (params?.is_active !== undefined) qs.set("is_active", String(params.is_active));
+    if (params?.search) qs.set("search", params.search);
+    qs.set("per_page", String(params?.per_page ?? 100));
+    return request<PaginatedResponse<Account>>(
+      `/api/v1/organizations/${orgId}/accounts?${qs.toString()}`
+    );
+  },
+
+  createAccount: (
+    orgId: string,
+    body: {
+      code: string;
+      name: string;
+      account_type: string;
+      parent_id?: string;
+      description?: string;
+      opening_balance?: string;
+    }
+  ) =>
+    request<Account>(`/api/v1/organizations/${orgId}/accounts`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  applyAccountTemplate: (orgId: string, template: "ifrs_standard" | "us_gaap_standard") =>
+    request<Account[]>(`/api/v1/organizations/${orgId}/accounts/template`, {
+      method: "POST",
+      body: JSON.stringify({ template }),
+    }),
+
+  archiveAccount: (orgId: string, accountId: string) =>
+    request<Account>(`/api/v1/organizations/${orgId}/accounts/${accountId}/archive`, {
+      method: "POST",
+    }),
+
+  getAccountBalance: (orgId: string, accountId: string) =>
+    request<AccountBalance>(`/api/v1/organizations/${orgId}/accounts/${accountId}/balance`),
+
+  // Phase 2: Accounting Periods
+  listPeriods: (orgId: string, params?: { fiscal_year?: number; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.fiscal_year) qs.set("fiscal_year", String(params.fiscal_year));
+    if (params?.status) qs.set("status", params.status);
+    const q = qs.toString();
+    return request<AccountingPeriod[]>(
+      `/api/v1/organizations/${orgId}/periods${q ? `?${q}` : ""}`
+    );
+  },
+
+  generateFiscalYear: (orgId: string, fiscal_year: number) =>
+    request<AccountingPeriod[]>(
+      `/api/v1/organizations/${orgId}/periods/generate-fiscal-year`,
+      { method: "POST", body: JSON.stringify({ fiscal_year }) }
+    ),
+
+  lockPeriod: (orgId: string, periodId: string) =>
+    request<AccountingPeriod>(`/api/v1/organizations/${orgId}/periods/${periodId}/lock`, {
+      method: "POST",
+    }),
+
+  closePeriod: (orgId: string, periodId: string) =>
+    request<AccountingPeriod>(`/api/v1/organizations/${orgId}/periods/${periodId}/close`, {
+      method: "POST",
+    }),
+
+  reopenPeriod: (orgId: string, periodId: string) =>
+    request<AccountingPeriod>(`/api/v1/organizations/${orgId}/periods/${periodId}/reopen`, {
+      method: "POST",
+    }),
+
+  // Phase 2: Journal Entries
+  listJournals: (
+    orgId: string,
+    params?: { status?: string; search?: string; page?: number }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.search) qs.set("search", params.search);
+    if (params?.page) qs.set("page", String(params.page));
+    const q = qs.toString();
+    return request<PaginatedResponse<JournalEntry>>(
+      `/api/v1/organizations/${orgId}/journals${q ? `?${q}` : ""}`
+    );
+  },
+
+  getJournal: (orgId: string, journalId: string) =>
+    request<JournalEntryDetail>(`/api/v1/organizations/${orgId}/journals/${journalId}`),
+
+  createJournal: (
+    orgId: string,
+    body: {
+      transaction_date: string;
+      posting_date?: string;
+      reference_number?: string;
+      description: string;
+      lines: Array<{
+        account_id: string;
+        description?: string;
+        debit_amount: string;
+        credit_amount: string;
+      }>;
+    }
+  ) =>
+    request<JournalEntryDetail>(`/api/v1/organizations/${orgId}/journals`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  submitJournal: (orgId: string, journalId: string) =>
+    request<JournalEntry>(`/api/v1/organizations/${orgId}/journals/${journalId}/submit`, {
+      method: "POST",
+    }),
+
+  approveJournal: (orgId: string, journalId: string) =>
+    request<JournalEntry>(`/api/v1/organizations/${orgId}/journals/${journalId}/approve`, {
+      method: "POST",
+    }),
+
+  postJournal: (orgId: string, journalId: string) =>
+    request<JournalEntryDetail>(`/api/v1/organizations/${orgId}/journals/${journalId}/post`, {
+      method: "POST",
+    }),
+
+  reverseJournal: (
+    orgId: string,
+    journalId: string,
+    body?: { reversal_date?: string; reason?: string }
+  ) =>
+    request<JournalEntryDetail>(`/api/v1/organizations/${orgId}/journals/${journalId}/reverse`, {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
+
+  deleteDraftJournal: (orgId: string, journalId: string) =>
+    request<void>(`/api/v1/organizations/${orgId}/journals/${journalId}`, {
+      method: "DELETE",
+    }),
+
+  // Phase 2: General Ledger & Trial Balance
+  listLedgerEntries: (
+    orgId: string,
+    params?: { account_id?: string; from_date?: string; to_date?: string; search?: string; page?: number }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.account_id) qs.set("account_id", params.account_id);
+    if (params?.from_date) qs.set("from_date", params.from_date);
+    if (params?.to_date) qs.set("to_date", params.to_date);
+    if (params?.search) qs.set("search", params.search);
+    if (params?.page) qs.set("page", String(params.page));
+    const q = qs.toString();
+    return request<PaginatedResponse<GeneralLedgerEntry>>(
+      `/api/v1/organizations/${orgId}/ledger${q ? `?${q}` : ""}`
+    );
+  },
+
+  getTrialBalance: (orgId: string, asOfDate?: string) => {
+    const qs = asOfDate ? `?as_of_date=${encodeURIComponent(asOfDate)}` : "";
+    return request<TrialBalanceReport>(
+      `/api/v1/organizations/${orgId}/ledger/trial-balance${qs}`
+    );
+  },
+
+  getAccountingSummary: (orgId: string) =>
+    request<AccountingSummary>(`/api/v1/organizations/${orgId}/ledger/summary`),
 };

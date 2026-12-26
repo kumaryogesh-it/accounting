@@ -182,3 +182,168 @@ export interface ErrorLog {
   resolved_at: string | null;
   created_at: string;
 }
+
+export type AccountType =
+  | "assets"
+  | "liabilities"
+  | "equity"
+  | "revenue"
+  | "expenses"
+  | "cost_of_goods_sold"
+  | "other_income"
+  | "other_expenses";
+
+export interface Account {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  parent_id: string | null;
+  code: string;
+  name: string;
+  account_type: AccountType;
+  normal_balance: "debit" | "credit";
+  currency_code: string | null;
+  tax_classification: string | null;
+  reporting_classification: string | null;
+  description: string;
+  opening_balance: string;
+  is_active: boolean;
+  is_system: boolean;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountBalance {
+  account_id: string;
+  code: string;
+  name: string;
+  account_type: AccountType;
+  normal_balance: "debit" | "credit";
+  opening_balance: string;
+  debit_total: string;
+  credit_total: string;
+  net_balance: string;
+}
+
+export interface AccountingPeriod {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  name: string;
+  period_type: "monthly" | "quarterly" | "annual" | "custom";
+  fiscal_year: number;
+  start_date: string;
+  end_date: string;
+  status: "open" | "locked" | "closed";
+  closed_at: string | null;
+  closed_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JournalLine {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  journal_entry_id: string;
+  line_number: number;
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  description: string;
+  currency_code: string;
+  debit_amount: string;
+  credit_amount: string;
+  functional_debit: string;
+  functional_credit: string;
+  created_at: string;
+}
+
+export interface JournalEntry {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  journal_number: string;
+  transaction_date: string;
+  posting_date: string;
+  period_id: string;
+  currency_code: string;
+  exchange_rate: string;
+  reference_number: string | null;
+  description: string;
+  source_type: string;
+  source_id: string | null;
+  reversed_journal_id: string | null;
+  reversed_by_journal_id: string | null;
+  status: "draft" | "pending_approval" | "approved" | "posted" | "reversed";
+  total_debit: string;
+  total_credit: string;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  posted_by: string | null;
+  posted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JournalEntryDetail extends JournalEntry {
+  lines: JournalLine[];
+}
+
+export interface GeneralLedgerEntry {
+  line_id: string;
+  journal_entry_id: string;
+  journal_number: string;
+  posting_date: string;
+  transaction_date: string;
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  account_type: string;
+  journal_description: string;
+  line_description: string;
+  currency_code: string;
+  functional_debit: string;
+  functional_credit: string;
+  journal_status: string;
+  posted_at: string | null;
+}
+
+export interface TrialBalanceLine {
+  account_id: string;
+  code: string;
+  name: string;
+  account_type: string;
+  normal_balance: string;
+  debit_total: string;
+  credit_total: string;
+  ending_debit: string;
+  ending_credit: string;
+}
+
+export interface TrialBalanceReport {
+  organization_id: string;
+  as_of_date: string | null;
+  lines: TrialBalanceLine[];
+  total_debits: string;
+  total_credits: string;
+  total_ending_debits: string;
+  total_ending_credits: string;
+  is_balanced: boolean;
+}
+
+export interface AccountingSummary {
+  organization_id: string;
+  currency_code: string;
+  total_assets: string;
+  total_liabilities: string;
+  total_equity: string;
+  total_revenue: string;
+  total_expenses: string;
+  net_profit: string;
+  posted_journal_count: number;
+  draft_journal_count: number;
+  trial_balance_balanced: boolean;
+}

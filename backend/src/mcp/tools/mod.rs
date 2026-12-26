@@ -1,3 +1,5 @@
+pub mod accounting;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -18,9 +20,9 @@ use crate::modules::{
     tenants::{model::UpdateTenantRequest, service::TenantService},
 };
 
-/// Returns the catalog of Phase 1 MCP tools with JSON Input Schemas.
+/// Returns the catalog of MCP tools with JSON Input Schemas.
 pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
-    vec![
+    let mut defs = vec![
         McpToolDefinition {
             name: "tenant_get",
             description: "Retrieve the authenticated tenant profile and settings.",
@@ -204,7 +206,9 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
-    ]
+    ];
+    defs.extend(accounting::accounting_tool_definitions());
+    defs
 }
 
 #[derive(Deserialize)]
@@ -404,6 +408,12 @@ pub async fn call_tool(
             let res = ErrorLogService::resolve(pool, ctx, args.error_log_id).await?;
             Ok(serde_json::to_value(res).unwrap_or(Value::Null))
         }
-        _ => Err(AppError::NotFound(format!("Unknown MCP tool '{}'", name))),
+        other => {
+            if let Some(res) = accounting::call_accounting_tool(pool, ctx, other, arguments).await {
+                res
+            } else {
+                Err(AppError::NotFound(format!("Unknown MCP tool '{}'", other)))
+            }
+        }
     }
 }

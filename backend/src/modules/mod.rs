@@ -1,5 +1,9 @@
+pub mod accounting_periods;
 pub mod audit;
+pub mod chart_of_accounts;
 pub mod error_logs;
+pub mod general_ledger;
+pub mod journal_entries;
 pub mod organizations;
 pub mod rbac;
 pub mod tenants;

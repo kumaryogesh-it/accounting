@@ -40,5 +40,11 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `POST /api/v1/error-logs/{id}/resolve` — Marks an error log resolved (`error_log:manage`).
 - `POST /api/v1/error-logs/client` — Ingests frontend/proxy runtime and 5xx error diagnostics.
 
+## Phase 2: Core Accounting (`/api/v1/organizations/{org_id}/...`)
+- `GET/POST /accounts`, `POST /accounts/template`, `GET /accounts/hierarchy`, `GET/PATCH /accounts/{id}`, `POST /accounts/{id}/archive`, `GET /accounts/{id}/balance`
+- `GET/POST /periods`, `POST /periods/generate-fiscal-year`, `POST /periods/{id}/lock|close|reopen`
+- `GET/POST /journals`, `GET/PATCH/DELETE /journals/{id}`, `POST /journals/{id}/validate|submit|approve|post|reverse`
+- `GET /ledger`, `GET /ledger/trial-balance`, `GET /ledger/summary`
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

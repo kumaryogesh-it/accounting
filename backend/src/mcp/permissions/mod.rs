@@ -12,6 +12,33 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "audit_log_list" => Some("audit:read"),
         "error_log_list" => Some("error_log:read"),
         "error_log_resolve" => Some("error_log:manage"),
+        // Phase 2: Chart of Accounts
+        "account_list" | "account_get" | "account_hierarchy_get" | "account_balance_get" => {
+            Some("account:read")
+        }
+        "account_create" | "account_template_apply" => Some("account:create"),
+        "account_update" => Some("account:update"),
+        "account_archive" => Some("account:archive"),
+        // Phase 2: Accounting Periods
+        "period_list" => Some("period:read"),
+        "period_create" | "period_generate_fiscal_year" | "period_lock" => Some("period:manage"),
+        "period_close" => Some("period:close"),
+        "period_reopen" => Some("period:reopen"),
+        // Phase 2: Journal Entries
+        "journal_list" | "journal_get" | "journal_validate" => Some("journal:read"),
+        "journal_create" => Some("journal:create"),
+        "journal_update" => Some("journal:update"),
+        "journal_submit" => Some("journal:submit"),
+        "journal_approve" => Some("journal:approve"),
+        "journal_post" => Some("journal:post"),
+        "journal_reverse" => Some("journal:reverse"),
+        "journal_delete_draft" => Some("journal:delete_draft"),
+        // Phase 2: General Ledger
+        "ledger_get"
+        | "ledger_search"
+        | "ledger_account_transactions"
+        | "ledger_trial_balance"
+        | "ledger_account_balance" => Some("ledger:read"),
         _ => None,
     }
 }

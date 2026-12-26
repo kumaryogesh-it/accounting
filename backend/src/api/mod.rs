@@ -1,10 +1,14 @@
+pub mod accounts;
 pub mod audit;
 pub mod auth;
 pub mod error_logs;
 pub mod health;
+pub mod journals;
+pub mod ledger;
 pub mod mcp_tokens;
 pub mod openapi;
 pub mod organizations;
+pub mod periods;
 pub mod rbac;
 pub mod tenants;
 
@@ -85,6 +89,93 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{id}/settings",
             get(organizations::get_settings).patch(organizations::update_settings),
+        )
+        // Chart of Accounts (Phase 2)
+        .route(
+            "/organizations/{org_id}/accounts",
+            get(accounts::list).post(accounts::create),
+        )
+        .route(
+            "/organizations/{org_id}/accounts/template",
+            post(accounts::apply_template),
+        )
+        .route(
+            "/organizations/{org_id}/accounts/hierarchy",
+            get(accounts::hierarchy),
+        )
+        .route(
+            "/organizations/{org_id}/accounts/{account_id}",
+            get(accounts::get).patch(accounts::update),
+        )
+        .route(
+            "/organizations/{org_id}/accounts/{account_id}/archive",
+            post(accounts::archive),
+        )
+        .route(
+            "/organizations/{org_id}/accounts/{account_id}/balance",
+            get(accounts::balance),
+        )
+        // Accounting Periods (Phase 2)
+        .route(
+            "/organizations/{org_id}/periods",
+            get(periods::list).post(periods::create),
+        )
+        .route(
+            "/organizations/{org_id}/periods/generate-fiscal-year",
+            post(periods::generate_fiscal_year),
+        )
+        .route(
+            "/organizations/{org_id}/periods/{period_id}/lock",
+            post(periods::lock),
+        )
+        .route(
+            "/organizations/{org_id}/periods/{period_id}/close",
+            post(periods::close),
+        )
+        .route(
+            "/organizations/{org_id}/periods/{period_id}/reopen",
+            post(periods::reopen),
+        )
+        // Journal Entries (Phase 2)
+        .route(
+            "/organizations/{org_id}/journals",
+            get(journals::list).post(journals::create),
+        )
+        .route(
+            "/organizations/{org_id}/journals/{journal_id}",
+            get(journals::get)
+                .patch(journals::update)
+                .delete(journals::delete_draft),
+        )
+        .route(
+            "/organizations/{org_id}/journals/{journal_id}/validate",
+            post(journals::validate),
+        )
+        .route(
+            "/organizations/{org_id}/journals/{journal_id}/submit",
+            post(journals::submit),
+        )
+        .route(
+            "/organizations/{org_id}/journals/{journal_id}/approve",
+            post(journals::approve),
+        )
+        .route(
+            "/organizations/{org_id}/journals/{journal_id}/post",
+            post(journals::post_journal),
+        )
+        .route(
+            "/organizations/{org_id}/journals/{journal_id}/reverse",
+            post(journals::reverse),
+        )
+        // General Ledger & Trial Balance (Phase 2)
+        .route("/organizations/{org_id}/ledger", get(ledger::list_entries))
+        .route(
+            "/organizations/{org_id}/ledger/trial-balance",
+            get(ledger::trial_balance),
+        )
+        .route(
+            "/organizations/{org_id}/ledger/summary",
+            get(ledger::summary),
         )
         // Currencies
         .route("/currencies", get(organizations::list_currencies))

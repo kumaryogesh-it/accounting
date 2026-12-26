@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Building2, Coins, FileSearch } from "lucide-react";
+import { BookOpen, Bot, Building2, CheckCircle2, FileSearch, Scale } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
+import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useI18n } from "../hooks/useI18n";
 
 export function DashboardPage() {
   const { me, hasPermission } = useAuth();
+  const { activeOrg, activeOrgId } = useActiveOrg();
   const { t } = useI18n();
 
   const { data: orgs } = useQuery({
@@ -15,9 +17,10 @@ export function DashboardPage() {
     enabled: hasPermission("organization:list"),
   });
 
-  const { data: currencies } = useQuery({
-    queryKey: ["currencies"],
-    queryFn: api.listCurrencies,
+  const { data: summary } = useQuery({
+    queryKey: ["accounting-summary", activeOrgId],
+    queryFn: () => api.getAccountingSummary(activeOrgId!),
+    enabled: Boolean(activeOrgId) && hasPermission("ledger:read"),
   });
 
   const { data: mcpTokens } = useQuery({
@@ -36,10 +39,56 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{t.dashboard.title}</h1>
-        <p className="text-sm text-slate-500 mt-1">{t.dashboard.subtitle}</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">{t.dashboard.title}</h1>
+          <p className="text-sm text-slate-500 mt-1">{t.dashboard.subtitle}</p>
+        </div>
+
+        {summary && (
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+              summary.trial_balance_balanced
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                : "bg-red-50 text-red-700 border border-red-200"
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            {summary.trial_balance_balanced
+              ? "Double-Entry Trial Balance Verified"
+              : "Ledger Imbalance Detected"}
+          </span>
+        )}
       </div>
+
+      {summary && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <div className="text-xs font-medium text-slate-500">Total Assets ({activeOrg?.code})</div>
+            <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
+              {summary.total_assets} {summary.currency_code}
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <div className="text-xs font-medium text-slate-500">Total Revenue</div>
+            <div className="mt-2 text-2xl font-bold font-mono text-emerald-700">
+              {summary.total_revenue} {summary.currency_code}
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <div className="text-xs font-medium text-slate-500">Total Expenses</div>
+            <div className="mt-2 text-2xl font-bold font-mono text-amber-700">
+              {summary.total_expenses} {summary.currency_code}
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <div className="text-xs font-medium text-slate-500">Net Profit</div>
+            <div className="mt-2 text-2xl font-bold font-mono text-brand-700">
+              {summary.net_profit} {summary.currency_code}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Link
@@ -54,16 +103,22 @@ export function DashboardPage() {
           <div className="mt-1 text-xs text-slate-400">Tenant: {me?.tenant.slug}</div>
         </Link>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-6">
+        <Link
+          to="/accounting/journals"
+          className="bg-white rounded-xl border border-slate-200 p-6 hover:border-brand-500 transition-colors"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">
-              {t.dashboard.supportedCurrencies}
-            </span>
-            <Coins className="w-5 h-5 text-emerald-600" />
+            <span className="text-sm font-medium text-slate-500">Posted / Draft Journals</span>
+            <BookOpen className="w-5 h-5 text-emerald-600" />
           </div>
-          <div className="mt-3 text-3xl font-bold text-slate-900">{currencies?.length ?? 0}</div>
-          <div className="mt-1 text-xs text-slate-400">USD, EUR, GBP, INR, AED, JPY...</div>
-        </div>
+          <div className="mt-3 text-3xl font-bold text-slate-900">
+            {summary ? `${summary.posted_journal_count} / ${summary.draft_journal_count}` : "—"}
+          </div>
+          <div className="mt-1 text-xs text-slate-400 flex items-center gap-1">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+            Immutable posted ledger
+          </div>
+        </Link>
 
         <Link
           to="/mcp"

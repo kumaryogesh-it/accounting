@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0] - Phase 2: Core Double-Entry Accounting Engine (2026-12-26)
+
+### Added
+- Added PostgreSQL migration `0007_create_core_accounting.sql` with `chart_of_accounts`, `accounting_periods`, `journal_entries`, `journal_lines`, database-level double-entry & immutability triggers, and Phase 2 RBAC permissions.
+- Implemented `chart_of_accounts`, `accounting_periods`, `journal_entries`, and `general_ledger` Rust services using `rust_decimal::Decimal`.
+- Added REST endpoints and 27 Phase 2 MCP tools covering Chart of Accounts (with IFRS & US GAAP templates), Accounting Periods, Journal lifecycle/reversals, and General Ledger / Trial Balance.
+- Added React pages for Chart of Accounts, Accounting Periods, Journal Entries, and General Ledger & Trial Balance, plus live ledger metrics on Dashboard and Phase 2 demo data in `seed_demo`.
+- Added automated unit, PostgreSQL invariant, MCP, and frontend tests for Phase 2.
+
 ## [0.1.0] - Phase 1: Foundation (2026-12-26)
 
 ### Added

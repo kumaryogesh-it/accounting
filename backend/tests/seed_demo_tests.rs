@@ -51,4 +51,20 @@ async fn test_seed_demo_binary_populates_and_is_idempotent() {
     .await
     .unwrap();
     assert!(mcp_audit_count >= 2);
+
+    let posted_je_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entries WHERE status IN ('posted', 'reversed')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(posted_je_count >= 6);
+
+    let unbalanced_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entries WHERE status IN ('posted', 'reversed') AND total_debit <> total_credit",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unbalanced_count, 0);
 }

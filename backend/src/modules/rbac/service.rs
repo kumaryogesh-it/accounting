@@ -100,6 +100,18 @@ impl RbacService {
                     "Token is not authorized for the requested organization".to_string(),
                 ));
             }
+            if !ctx.is_super_admin {
+                let owns_org: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM organizations WHERE id = $1 AND tenant_id = $2",
+                )
+                .bind(org_id)
+                .bind(ctx.tenant_id)
+                .fetch_optional(pool)
+                .await?;
+                if owns_org.is_none() {
+                    return Err(AppError::NotFound("Organization not found".to_string()));
+                }
+            }
         }
 
         if ctx.is_super_admin {
