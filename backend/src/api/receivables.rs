@@ -1,7 +1,8 @@
 use axum::{
     body::Bytes,
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::IntoResponse,
     Json,
 };
 use uuid::Uuid;
@@ -302,4 +303,31 @@ pub async fn get_customer_statement(
     )
     .await?;
     Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}/pdf",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("invoice_id" = Uuid, Path)),
+    responses((status = 200, description = "Branded Tax Invoice PDF"))
+)]
+pub async fn export_invoice_pdf(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+) -> Result<impl IntoResponse, AppError> {
+    let (filename, pdf_bytes) =
+        AccountsReceivableService::export_invoice_pdf(&state.pool, &ctx, org_id, invoice_id)
+            .await?;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/pdf"),
+    );
+    if let Ok(disp) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", filename)) {
+        headers.insert(header::CONTENT_DISPOSITION, disp);
+    }
+    Ok((StatusCode::OK, headers, pdf_bytes))
 }

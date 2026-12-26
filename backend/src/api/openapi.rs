@@ -203,6 +203,7 @@ impl Modify for BearerSecurityAddon {
         crate::api::receivables::send_invoice,
         crate::api::receivables::record_payment,
         crate::api::receivables::cancel_invoice,
+        crate::api::receivables::export_invoice_pdf,
         crate::api::receivables::get_ar_aging,
         crate::api::receivables::get_customer_statement,
         crate::api::payables::list_suppliers,

@@ -454,6 +454,8 @@ export interface InvoiceLine {
   line_subtotal: string;
   line_total: string;
   revenue_account_id: string;
+  tax_code_id?: string | null;
+  inventory_item_id?: string | null;
   revenue_account_code: string;
   revenue_account_name: string;
   created_at: string;
@@ -530,6 +532,8 @@ export interface BillLine {
   line_subtotal: string;
   line_total: string;
   expense_account_id: string;
+  tax_code_id?: string | null;
+  inventory_item_id?: string | null;
   expense_account_code: string;
   expense_account_name: string;
   created_at: string;

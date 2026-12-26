@@ -410,9 +410,9 @@ impl CommercialService {
                 INSERT INTO invoice_lines (
                     tenant_id, organization_id, invoice_id, line_number, description,
                     quantity, unit_price, tax_rate, tax_code_id, line_subtotal,
-                    tax_amount, line_total, revenue_account_id
+                    tax_amount, line_total, revenue_account_id, inventory_item_id
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 "#,
             )
             .bind(ctx.tenant_id)
@@ -428,6 +428,7 @@ impl CommercialService {
             .bind(l.tax_amount)
             .bind(l.line_total)
             .bind(l.revenue_account_id)
+            .bind(l.inventory_item_id)
             .execute(&mut *tx)
             .await?;
         }
@@ -867,9 +868,9 @@ impl CommercialService {
                 INSERT INTO bill_lines (
                     tenant_id, organization_id, bill_id, line_number, description,
                     quantity, unit_price, tax_rate, tax_code_id, line_subtotal,
-                    tax_amount, line_total, expense_account_id
+                    tax_amount, line_total, expense_account_id, inventory_item_id
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 "#,
             )
             .bind(ctx.tenant_id)
@@ -885,6 +886,7 @@ impl CommercialService {
             .bind(l.tax_amount)
             .bind(l.line_total)
             .bind(l.expense_account_id)
+            .bind(l.inventory_item_id)
             .execute(&mut *tx)
             .await?;
         }

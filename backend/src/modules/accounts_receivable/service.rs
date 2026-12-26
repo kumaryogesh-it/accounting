@@ -13,6 +13,7 @@ use crate::common::{
     },
     context::AuthContext,
     error::AppError,
+    export::{render_pdf, ExportTable},
     pagination::{PaginatedResponse, PaginationParams},
 };
 use crate::modules::{
@@ -22,6 +23,7 @@ use crate::modules::{
         RecordInvoicePaymentRequest, UpdateCustomerRequest, UpdateInvoiceRequest,
     },
     audit::{model::AuditEvent, service::AuditService},
+    inventory::{model::RecordStockMovementRequest, service::InventoryService},
     journal_entries::{
         model::{JournalLineInput, ReverseJournalRequest},
         service::{JournalService, SystemJournalParams},
@@ -396,7 +398,7 @@ impl AccountsReceivableService {
             } else {
                 l.tax_rate
             };
-            resolved_lines.push(l.tax_code_id);
+            resolved_lines.push((l.tax_code_id, l.inventory_item_id));
             billing_inputs.push(BillingLineInput {
                 description: l.description.clone(),
                 quantity: l.quantity,
@@ -538,6 +540,7 @@ impl AccountsReceivableService {
                     unit_price: l.unit_price,
                     tax_rate: l.tax_rate,
                     tax_code_id: l.tax_code_id,
+                    inventory_item_id: l.inventory_item_id,
                     revenue_account_id: l.revenue_account_id,
                 })
                 .collect(),
@@ -573,7 +576,7 @@ impl AccountsReceivableService {
             } else {
                 l.tax_rate
             };
-            resolved_lines.push(l.tax_code_id);
+            resolved_lines.push((l.tax_code_id, l.inventory_item_id));
             billing_inputs.push(BillingLineInput {
                 description: l.description.clone(),
                 quantity: l.quantity,
@@ -768,6 +771,27 @@ impl AccountsReceivableService {
         .bind(ctx.user_id)
         .execute(&mut *tx)
         .await?;
+
+        for l in &lines {
+            if let Some(item_id) = l.inventory_item_id {
+                InventoryService::record_movement_tx(
+                    &mut tx,
+                    ctx,
+                    org_id,
+                    item_id,
+                    RecordStockMovementRequest {
+                        movement_type: "sale_issue".to_string(),
+                        movement_date: inv.issue_date,
+                        quantity: l.quantity,
+                        unit_cost: None,
+                        reference: Some(inv.invoice_number.clone()),
+                        notes: Some(format!("Sold via Invoice {}", inv.invoice_number)),
+                        offset_account_id: None,
+                    },
+                )
+                .await?;
+            }
+        }
 
         AuditService::record(
             &mut *tx,
@@ -1193,6 +1217,7 @@ impl AccountsReceivableService {
             SELECT il.id, il.tenant_id, il.organization_id, il.invoice_id, il.line_number,
                    il.description, il.quantity, il.unit_price, il.tax_rate, il.tax_amount,
                    il.line_subtotal, il.line_total, il.revenue_account_id, il.tax_code_id,
+                   il.inventory_item_id,
                    coa.code AS revenue_account_code, coa.name AS revenue_account_name,
                    il.created_at
             FROM invoice_lines il
@@ -1216,6 +1241,7 @@ impl AccountsReceivableService {
             SELECT il.id, il.tenant_id, il.organization_id, il.invoice_id, il.line_number,
                    il.description, il.quantity, il.unit_price, il.tax_rate, il.tax_amount,
                    il.line_subtotal, il.line_total, il.revenue_account_id, il.tax_code_id,
+                   il.inventory_item_id,
                    coa.code AS revenue_account_code, coa.name AS revenue_account_name,
                    il.created_at
             FROM invoice_lines il
@@ -1236,18 +1262,34 @@ impl AccountsReceivableService {
         org_id: Uuid,
         invoice_id: Uuid,
         lines: &[crate::common::billing::ComputedBillingLine],
-        tax_code_ids: &[Option<Uuid>],
+        line_meta: &[(Option<Uuid>, Option<Uuid>)],
     ) -> Result<(), AppError> {
         for (idx, l) in lines.iter().enumerate() {
-            let tax_code_id = tax_code_ids.get(idx).copied().flatten();
+            let (tax_code_id, inv_item_id) = line_meta.get(idx).copied().unwrap_or((None, None));
+            if let Some(item_id) = inv_item_id {
+                let exists: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM inventory_items WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 AND is_active = TRUE",
+                )
+                .bind(item_id)
+                .bind(tenant_id)
+                .bind(org_id)
+                .fetch_optional(&mut **tx)
+                .await?;
+                if exists.is_none() {
+                    return Err(AppError::Validation(format!(
+                        "Line {}: Inventory item not found or inactive",
+                        l.line_number
+                    )));
+                }
+            }
             sqlx::query(
                 r#"
                 INSERT INTO invoice_lines (
                     tenant_id, organization_id, invoice_id, line_number, description,
                     quantity, unit_price, tax_rate, tax_amount, line_subtotal, line_total,
-                    revenue_account_id, tax_code_id
+                    revenue_account_id, tax_code_id, inventory_item_id
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 "#,
             )
             .bind(tenant_id)
@@ -1263,10 +1305,130 @@ impl AccountsReceivableService {
             .bind(l.line_total)
             .bind(l.account_id)
             .bind(tax_code_id)
+            .bind(inv_item_id)
             .execute(&mut **tx)
             .await?;
         }
         Ok(())
+    }
+
+    /// Exports a branded tax invoice as an itemized PDF file.
+    pub async fn export_invoice_pdf(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        invoice_id: Uuid,
+    ) -> Result<(String, Vec<u8>), AppError> {
+        let detail = Self::get_invoice(pool, ctx, org_id, invoice_id).await?;
+        let inv = &detail.invoice;
+        let org_info: (String, Option<String>) = sqlx::query_as(
+            "SELECT legal_name, tax_id FROM organizations WHERE id = $1 AND tenant_id = $2",
+        )
+        .bind(org_id)
+        .bind(ctx.tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+        let cust = Self::fetch_customer(pool, ctx.tenant_id, org_id, inv.customer_id).await?;
+
+        let mut rows = vec![
+            vec![
+                format!("BILL TO: {}", cust.name),
+                cust.tax_id
+                    .as_deref()
+                    .map(|t| format!("Tax ID: {}", t))
+                    .unwrap_or_default(),
+                format!("Issued: {}", inv.issue_date),
+                format!("Due: {}", inv.due_date),
+                inv.status.to_uppercase(),
+            ],
+            vec![
+                cust.email.unwrap_or_default(),
+                cust.billing_address,
+                inv.reference_number.clone().unwrap_or_default(),
+                "".to_string(),
+                "".to_string(),
+            ],
+        ];
+        for l in &detail.lines {
+            rows.push(vec![
+                format!("{}. {}", l.line_number, l.description),
+                l.quantity.round_dp(2).to_string(),
+                l.unit_price.round_dp(2).to_string(),
+                format!("{}%", l.tax_rate.round_dp(2)),
+                l.line_total.round_dp(2).to_string(),
+            ]);
+        }
+        let balance_due = (inv.total_amount - inv.amount_paid).max(Decimal::ZERO);
+        rows.push(vec![
+            "Subtotal".to_string(),
+            "".to_string(),
+            "".to_string(),
+            "".to_string(),
+            inv.subtotal.round_dp(2).to_string(),
+        ]);
+        rows.push(vec![
+            "Tax / GST / VAT Total".to_string(),
+            "".to_string(),
+            "".to_string(),
+            "".to_string(),
+            inv.tax_total.round_dp(2).to_string(),
+        ]);
+        rows.push(vec![
+            "INVOICE TOTAL".to_string(),
+            "".to_string(),
+            "".to_string(),
+            inv.currency_code.clone(),
+            inv.total_amount.round_dp(2).to_string(),
+        ]);
+        rows.push(vec![
+            "Amount Paid".to_string(),
+            "".to_string(),
+            "".to_string(),
+            "".to_string(),
+            inv.amount_paid.round_dp(2).to_string(),
+        ]);
+        rows.push(vec![
+            "BALANCE DUE".to_string(),
+            "".to_string(),
+            "".to_string(),
+            inv.currency_code.clone(),
+            balance_due.round_dp(2).to_string(),
+        ]);
+        if !inv.notes.is_empty() {
+            rows.push(vec![
+                format!("Notes: {}", inv.notes),
+                "".to_string(),
+                "".to_string(),
+                "".to_string(),
+                "".to_string(),
+            ]);
+        }
+
+        let tax_label = org_info
+            .1
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map(|t| format!("{} (Tax ID: {})", org_info.0, t))
+            .unwrap_or(org_info.0);
+
+        let pdf_bytes = render_pdf(&ExportTable {
+            title: format!("TAX INVOICE — {}", inv.invoice_number),
+            organization_label: tax_label,
+            period_label: format!("Issue {} / Due {}", inv.issue_date, inv.due_date),
+            currency_code: inv.currency_code.clone(),
+            generated_at: Utc::now().format("%Y-%m-%d %H:%M UTC").to_string(),
+            headers: vec![
+                "Description / Item".to_string(),
+                "Qty".to_string(),
+                "Unit Price".to_string(),
+                "Tax".to_string(),
+                "Line Total".to_string(),
+            ],
+            rows,
+        });
+
+        Ok((format!("{}.pdf", inv.invoice_number), pdf_bytes))
     }
 
     pub async fn get_aging(

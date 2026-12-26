@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0] - Inventory-Linked Invoices/Bills, Line Tax Code UI & Branded Invoice PDF (2026-12-26)
+
+### Added
+- Created PostgreSQL migration `migrations/0017_invoice_bill_inventory_links.sql` adding `inventory_item_id` links to `invoice_lines` and `bill_lines`.
+- Refactored `InventoryService::record_movement_internal_tx` to share atomic stock updates cleanly across `approve_invoice` (auto `sale_issue` + `DR COGS / CR 1200 Inventory`) and `approve_bill` (auto `purchase_receipt` updating weighted-average valuation without double-counting AP).
+- Added Branded Tax Invoice PDF export (`AccountsReceivableService::export_invoice_pdf`, `GET /api/v1/organizations/{org_id}/invoices/{invoice_id}/pdf`, and `invoice_pdf_export` MCP tool).
+- Wired Inventory SKU auto-fill dropdowns, Country Tax Code selectors (`tax_code_id`), and 1-click **Download PDF** into `InvoicesPage.tsx` and `BillsPage.tsx`.
+
 ## [0.10.0] - Sales Quotes, Purchase Orders & Sales/Vendor Credit Notes (2026-12-26)
 
 ### Added

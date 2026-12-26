@@ -11,6 +11,8 @@ interface DraftBillLine {
   quantity: string;
   unit_price: string;
   tax_rate: string;
+  tax_code_id: string;
+  inventory_item_id: string;
   expense_account_id: string;
 }
 
@@ -43,7 +45,15 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
   const [exchangeRate, setExchangeRate] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftBillLine[]>([
-    { description: "", quantity: "1", unit_price: "0.00", tax_rate: "0", expense_account_id: "" },
+    {
+      description: "",
+      quantity: "1",
+      unit_price: "0.00",
+      tax_rate: "0",
+      tax_code_id: "",
+      inventory_item_id: "",
+      expense_account_id: "",
+    },
   ]);
 
   // Payment form
@@ -74,6 +84,18 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
   const { data: currencies } = useQuery({
     queryKey: ["currencies"],
     queryFn: api.listCurrencies,
+  });
+
+  const { data: taxCodes } = useQuery({
+    queryKey: ["tax-codes", activeOrgId],
+    queryFn: () => api.listTaxCodes(activeOrgId!, { active_only: true }),
+    enabled: Boolean(activeOrgId) && hasPermission("tax:read"),
+  });
+
+  const { data: inventoryItems } = useQuery({
+    queryKey: ["inventory-items", activeOrgId],
+    queryFn: () => api.listInventoryItems(activeOrgId!, { active_only: true }),
+    enabled: Boolean(activeOrgId) && hasPermission("inventory:read"),
   });
 
   const expenseAccounts = (accounts?.items ?? []).filter((a) =>
@@ -123,7 +145,15 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
         currency_code: currencyCode || activeOrg?.functional_currency,
         exchange_rate: exchangeRate.trim() || undefined,
         notes: notes || undefined,
-        lines,
+        lines: lines.map((l) => ({
+          description: l.description,
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+          tax_rate: l.tax_rate,
+          tax_code_id: l.tax_code_id || undefined,
+          inventory_item_id: l.inventory_item_id || undefined,
+          expense_account_id: l.expense_account_id,
+        })),
       }),
     onSuccess: (created) => {
       setErrorMsg(null);
@@ -132,7 +162,15 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
       setSelectedDetail(created);
       setPayAmount((Number(created.total_amount) - Number(created.amount_paid)).toFixed(2));
       setLines([
-        { description: "", quantity: "1", unit_price: "0.00", tax_rate: "0", expense_account_id: "" },
+        {
+          description: "",
+          quantity: "1",
+          unit_price: "0.00",
+          tax_rate: "0",
+          tax_code_id: "",
+          inventory_item_id: "",
+          expense_account_id: "",
+        },
       ]);
       invalidateAll();
     },
@@ -395,6 +433,8 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
                       quantity: "1",
                       unit_price: "0.00",
                       tax_rate: "0",
+                      tax_code_id: "",
+                      inventory_item_id: "",
                       expense_account_id: expenseAccounts[0]?.id ?? "",
                     },
                   ])
@@ -407,6 +447,35 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
 
             {lines.map((line, idx) => (
               <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                <select
+                  aria-label="Inventory SKU"
+                  value={line.inventory_item_id}
+                  onChange={(e) => {
+                    const item = (inventoryItems ?? []).find((x) => x.id === e.target.value);
+                    const invAcct = expenseAccounts.find((a) => a.code === "1200");
+                    setLines((prev) =>
+                      prev.map((l, i) =>
+                        i === idx
+                          ? {
+                              ...l,
+                              inventory_item_id: e.target.value,
+                              description: item ? `${item.sku} — ${item.name}` : l.description,
+                              unit_price: item && Number(item.unit_cost) > 0 ? item.unit_cost : l.unit_price,
+                              expense_account_id: item?.inventory_account_id || invAcct?.id || l.expense_account_id,
+                            }
+                          : l
+                      )
+                    );
+                  }}
+                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="">Expense / Non-stock</option>
+                  {(inventoryItems ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.sku} — {item.name}
+                    </option>
+                  ))}
+                </select>
                 <input
                   placeholder="Expense / asset description"
                   value={line.description}
@@ -415,7 +484,7 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-4 px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  className="md:col-span-3 px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
                 <select
                   value={line.expense_account_id}
@@ -426,7 +495,7 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
                       )
                     )
                   }
-                  className="md:col-span-3 px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
                 >
                   <option value="">Expense / Asset account...</option>
                   {expenseAccounts.map((a) => (
@@ -443,7 +512,7 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-1 px-2.5 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
+                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
                 />
                 <input
                   placeholder="Unit Cost"
@@ -453,8 +522,34 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, unit_price: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-2 px-2.5 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
+                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
                 />
+                <select
+                  aria-label="Tax Code"
+                  value={line.tax_code_id}
+                  onChange={(e) => {
+                    const tc = (taxCodes ?? []).find((t) => t.id === e.target.value);
+                    setLines((prev) =>
+                      prev.map((l, i) =>
+                        i === idx
+                          ? {
+                              ...l,
+                              tax_code_id: e.target.value,
+                              tax_rate: tc?.current_rate ?? l.tax_rate,
+                            }
+                          : l
+                      )
+                    );
+                  }}
+                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="">Manual ({line.tax_rate}%)</option>
+                  {(taxCodes ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.code} ({t.current_rate ?? "0"}%)
+                    </option>
+                  ))}
+                </select>
                 <input
                   placeholder="Tax %"
                   value={line.tax_rate}
@@ -463,7 +558,7 @@ export function BillsPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, tax_rate: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-1 px-2.5 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
+                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
                 />
                 {lines.length > 1 && (
                   <button

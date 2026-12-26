@@ -22,6 +22,7 @@ use crate::modules::{
     },
     accounts_receivable::model::{CancelDocumentRequest, PartyFilter, PaymentRecord},
     audit::{model::AuditEvent, service::AuditService},
+    inventory::{model::RecordStockMovementRequest, service::InventoryService},
     journal_entries::{
         model::{JournalLineInput, ReverseJournalRequest},
         service::{JournalService, SystemJournalParams},
@@ -433,7 +434,7 @@ impl AccountsPayableService {
             } else {
                 l.tax_rate
             };
-            resolved_lines.push(l.tax_code_id);
+            resolved_lines.push((l.tax_code_id, l.inventory_item_id));
             billing_inputs.push(BillingLineInput {
                 description: l.description.clone(),
                 quantity: l.quantity,
@@ -574,6 +575,7 @@ impl AccountsPayableService {
                     unit_price: l.unit_price,
                     tax_rate: l.tax_rate,
                     tax_code_id: l.tax_code_id,
+                    inventory_item_id: l.inventory_item_id,
                     expense_account_id: l.expense_account_id,
                 })
                 .collect(),
@@ -609,7 +611,7 @@ impl AccountsPayableService {
             } else {
                 l.tax_rate
             };
-            resolved_lines.push(l.tax_code_id);
+            resolved_lines.push((l.tax_code_id, l.inventory_item_id));
             billing_inputs.push(BillingLineInput {
                 description: l.description.clone(),
                 quantity: l.quantity,
@@ -807,6 +809,47 @@ impl AccountsPayableService {
         .bind(ctx.user_id)
         .execute(&mut *tx)
         .await?;
+
+        for l in &lines {
+            if let Some(item_id) = l.inventory_item_id {
+                let item_inv_acc: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT inventory_account_id FROM inventory_items WHERE id = $1 AND tenant_id = $2 AND organization_id = $3",
+                )
+                .bind(item_id)
+                .bind(ctx.tenant_id)
+                .bind(org_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .flatten();
+
+                let already_debited_inventory =
+                    item_inv_acc == Some(l.expense_account_id) || l.expense_account_code == "1200";
+                let unit_cost = ((l.line_subtotal * bill.exchange_rate) / l.quantity).round_dp(4);
+
+                InventoryService::record_movement_internal_tx(
+                    &mut tx,
+                    ctx,
+                    org_id,
+                    item_id,
+                    RecordStockMovementRequest {
+                        movement_type: "purchase_receipt".to_string(),
+                        movement_date: bill.issue_date,
+                        quantity: l.quantity,
+                        unit_cost: Some(unit_cost),
+                        reference: Some(bill.bill_number.clone()),
+                        notes: Some(format!("Received via Bill {}", bill.bill_number)),
+                        offset_account_id: if already_debited_inventory {
+                            None
+                        } else {
+                            Some(l.expense_account_id)
+                        },
+                    },
+                    !already_debited_inventory,
+                    Some(journal_id),
+                )
+                .await?;
+            }
+        }
 
         AuditService::record(
             &mut *tx,
@@ -1180,6 +1223,7 @@ impl AccountsPayableService {
             SELECT bl.id, bl.tenant_id, bl.organization_id, bl.bill_id, bl.line_number,
                    bl.description, bl.quantity, bl.unit_price, bl.tax_rate, bl.tax_amount,
                    bl.line_subtotal, bl.line_total, bl.expense_account_id, bl.tax_code_id,
+                   bl.inventory_item_id,
                    coa.code AS expense_account_code, coa.name AS expense_account_name,
                    bl.created_at
             FROM bill_lines bl
@@ -1203,6 +1247,7 @@ impl AccountsPayableService {
             SELECT bl.id, bl.tenant_id, bl.organization_id, bl.bill_id, bl.line_number,
                    bl.description, bl.quantity, bl.unit_price, bl.tax_rate, bl.tax_amount,
                    bl.line_subtotal, bl.line_total, bl.expense_account_id, bl.tax_code_id,
+                   bl.inventory_item_id,
                    coa.code AS expense_account_code, coa.name AS expense_account_name,
                    bl.created_at
             FROM bill_lines bl
@@ -1223,18 +1268,34 @@ impl AccountsPayableService {
         org_id: Uuid,
         bill_id: Uuid,
         lines: &[crate::common::billing::ComputedBillingLine],
-        tax_code_ids: &[Option<Uuid>],
+        line_meta: &[(Option<Uuid>, Option<Uuid>)],
     ) -> Result<(), AppError> {
         for (idx, l) in lines.iter().enumerate() {
-            let tax_code_id = tax_code_ids.get(idx).copied().flatten();
+            let (tax_code_id, inv_item_id) = line_meta.get(idx).copied().unwrap_or((None, None));
+            if let Some(item_id) = inv_item_id {
+                let exists: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM inventory_items WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 AND is_active = TRUE",
+                )
+                .bind(item_id)
+                .bind(tenant_id)
+                .bind(org_id)
+                .fetch_optional(&mut **tx)
+                .await?;
+                if exists.is_none() {
+                    return Err(AppError::Validation(format!(
+                        "Line {}: Inventory item not found or inactive",
+                        l.line_number
+                    )));
+                }
+            }
             sqlx::query(
                 r#"
                 INSERT INTO bill_lines (
                     tenant_id, organization_id, bill_id, line_number, description,
                     quantity, unit_price, tax_rate, tax_amount, line_subtotal, line_total,
-                    expense_account_id, tax_code_id
+                    expense_account_id, tax_code_id, inventory_item_id
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                 "#,
             )
             .bind(tenant_id)
@@ -1250,6 +1311,7 @@ impl AccountsPayableService {
             .bind(l.line_total)
             .bind(l.account_id)
             .bind(tax_code_id)
+            .bind(inv_item_id)
             .execute(&mut **tx)
             .await?;
         }

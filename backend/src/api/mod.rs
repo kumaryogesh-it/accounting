@@ -247,6 +247,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             post(receivables::cancel_invoice),
         )
         .route(
+            "/organizations/{org_id}/invoices/{invoice_id}/pdf",
+            get(receivables::export_invoice_pdf),
+        )
+        .route(
             "/organizations/{org_id}/receivables/aging",
             get(receivables::get_ar_aging),
         )

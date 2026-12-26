@@ -4,7 +4,9 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::common::{context::AuthContext, error::AppError, pagination::PaginationParams};
+use crate::common::{
+    context::AuthContext, error::AppError, export::encode_base64, pagination::PaginationParams,
+};
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::{
     accounts_payable::{
@@ -233,6 +235,19 @@ pub fn billing_tool_definitions() -> Vec<McpToolDefinition> {
                     "organization_id": org_prop(),
                     "invoice_id": { "type": "string", "format": "uuid" },
                     "reason": { "type": "string" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "invoice_pdf_export",
+            description: "Export a branded Tax Invoice as a Base64-encoded PDF document.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "invoice_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "invoice_id": { "type": "string", "format": "uuid" }
                 },
                 "additionalProperties": false
             }),
@@ -842,6 +857,25 @@ pub async fn call_billing_tool(
                 )
                 .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "invoice_pdf_export" => Some(
+            async {
+                let a: InvoiceIdArg = parse(arguments)?;
+                let (filename, pdf_bytes) = AccountsReceivableService::export_invoice_pdf(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.invoice_id,
+                )
+                .await?;
+                Ok(json!({
+                    "filename": filename,
+                    "content_type": "application/pdf",
+                    "encoding": "base64",
+                    "content": encode_base64(&pdf_bytes)
+                }))
             }
             .await,
         ),

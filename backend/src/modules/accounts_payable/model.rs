@@ -113,6 +113,7 @@ pub struct BillLine {
     pub line_total: Decimal,
     pub expense_account_id: Uuid,
     pub tax_code_id: Option<Uuid>,
+    pub inventory_item_id: Option<Uuid>,
     pub expense_account_code: String,
     pub expense_account_name: String,
     pub created_at: DateTime<Utc>,
@@ -135,6 +136,8 @@ pub struct BillLineInput {
     pub tax_rate: Decimal,
     #[serde(default)]
     pub tax_code_id: Option<Uuid>,
+    #[serde(default)]
+    pub inventory_item_id: Option<Uuid>,
     pub expense_account_id: Uuid,
 }
 

@@ -440,3 +440,248 @@ async fn test_inventory_payroll_gl_posting_isolation_and_mcp_parity() {
     let mcp_runs_data = mcp_data(&mcp_runs);
     assert_eq!(mcp_runs_data["runs"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn test_inventory_on_bills_invoices_and_invoice_pdf_export() {
+    let (app, _pool) = setup_test_app().await;
+    let (token, _, _) = register_tenant_admin(&app, "inv_billing", "StockFlow Co").await;
+
+    let (st, org) = send_json(
+        &app,
+        "POST",
+        "/api/v1/organizations",
+        Some(&token),
+        Some(json!({
+            "name": "StockFlow Hardware Inc",
+            "code": "SF-US",
+            "legal_name": "StockFlow Hardware Inc",
+            "tax_id": "US-99-887766",
+            "country_code": "US",
+            "functional_currency": "USD",
+            "coa_template": "ifrs_standard",
+            "generate_fiscal_year": 2026
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let org_id = org["id"].as_str().unwrap();
+
+    let (_, accounts) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/accounts?per_page=100", org_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    let find_acct = |code: &str| {
+        accounts["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["code"].as_str() == Some(code))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let inv_acct = find_acct("1200");
+    let rev_acct = find_acct("4010");
+
+    let (st, sku) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/inventory/items", org_id),
+        Some(&token),
+        Some(json!({
+            "sku": "HW-ROUTER-X",
+            "name": "Enterprise SD-WAN Router",
+            "sale_price": "400.00"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let sku_id = sku["id"].as_str().unwrap();
+
+    let (st, sup) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/suppliers", org_id),
+        Some(&token),
+        Some(json!({ "code": "SUP-HW", "name": "NetGear Wholesale" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let sup_id = sup["id"].as_str().unwrap();
+
+    let (st, cust) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/customers", org_id),
+        Some(&token),
+        Some(json!({ "code": "CUST-NW", "name": "Metro ISP LLC" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let cust_id = cust["id"].as_str().unwrap();
+
+    // 1. Purchase 10 units via Supplier Bill ($150 each = $1,500)
+    let (st, bill) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/bills", org_id),
+        Some(&token),
+        Some(json!({
+            "supplier_id": sup_id,
+            "issue_date": "2026-12-05",
+            "lines": [
+                {
+                    "description": "HW-ROUTER-X Stock Replenishment",
+                    "quantity": "10",
+                    "unit_price": "150.00",
+                    "tax_rate": "0",
+                    "expense_account_id": inv_acct,
+                    "inventory_item_id": sku_id
+                }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let bill_id = bill["id"].as_str().unwrap();
+
+    let (st, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/bills/{}/approve", org_id, bill_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // Check QOH is now 10 and average cost is $150.00
+    let (st, val_after_bill) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/inventory/valuation", org_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(dec(&val_after_bill["total_units"]), Decimal::from(10));
+    assert_eq!(
+        dec(&val_after_bill["total_valuation"]),
+        Decimal::new(150000, 2)
+    );
+
+    // 2. Sell 4 units via Sales Invoice ($400 each + 10% tax = $1,760)
+    let (st, inv) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/invoices", org_id),
+        Some(&token),
+        Some(json!({
+            "customer_id": cust_id,
+            "issue_date": "2026-12-10",
+            "lines": [
+                {
+                    "description": "HW-ROUTER-X Enterprise Bundle",
+                    "quantity": "4",
+                    "unit_price": "400.00",
+                    "tax_rate": "10",
+                    "revenue_account_id": rev_acct,
+                    "inventory_item_id": sku_id
+                }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let inv_id = inv["id"].as_str().unwrap();
+
+    let (st, _) = send_json(
+        &app,
+        "POST",
+        &format!(
+            "/api/v1/organizations/{}/invoices/{}/approve",
+            org_id, inv_id
+        ),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // QOH should automatically drop to 6 units ($900 valuation) and COGS posted for $600!
+    let (st, val_after_inv) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/inventory/valuation", org_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(dec(&val_after_inv["total_units"]), Decimal::from(6));
+    assert_eq!(
+        dec(&val_after_inv["total_valuation"]),
+        Decimal::new(90000, 2)
+    );
+
+    // Trial balance must remain 100% balanced
+    let (st, tb) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/ledger/trial-balance", org_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tb["is_balanced"], true);
+
+    // 3. Export branded Invoice PDF via REST & MCP
+    use axum::{
+        body::Body,
+        http::{header, Request},
+    };
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!(
+            "/api/v1/organizations/{}/invoices/{}/pdf",
+            org_id, inv_id
+        ))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(
+        resp.headers()
+            .get(header::CONTENT_TYPE)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "application/pdf"
+    );
+    let pdf_bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    assert!(pdf_bytes.starts_with(b"%PDF-1.4"));
+
+    let (st, mcp_pdf) = mcp_call(
+        &app,
+        &token,
+        201,
+        "invoice_pdf_export",
+        json!({ "organization_id": org_id, "invoice_id": inv_id }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let pdf_meta = mcp_data(&mcp_pdf);
+    assert_eq!(pdf_meta["content_type"], "application/pdf");
+    assert_eq!(pdf_meta["encoding"], "base64");
+}

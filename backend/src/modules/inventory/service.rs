@@ -291,6 +291,33 @@ impl InventoryService {
         req: RecordStockMovementRequest,
     ) -> Result<InventoryMovement, AppError> {
         RbacService::require_permission(pool, ctx, Some(org_id), "inventory:adjust").await?;
+        let mut tx = pool.begin().await?;
+        let movement =
+            Self::record_movement_internal_tx(&mut tx, ctx, org_id, item_id, req, true, None)
+                .await?;
+        tx.commit().await?;
+        Ok(movement)
+    }
+
+    pub async fn record_movement_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        item_id: Uuid,
+        req: RecordStockMovementRequest,
+    ) -> Result<InventoryMovement, AppError> {
+        Self::record_movement_internal_tx(tx, ctx, org_id, item_id, req, true, None).await
+    }
+
+    pub async fn record_movement_internal_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        item_id: Uuid,
+        req: RecordStockMovementRequest,
+        post_gl: bool,
+        existing_journal_id: Option<Uuid>,
+    ) -> Result<InventoryMovement, AppError> {
         let mtype = req.movement_type.trim().to_ascii_lowercase();
         let is_inbound = match mtype.as_str() {
             "purchase_receipt" | "adjustment_in" | "opening_balance" => true,
@@ -303,7 +330,6 @@ impl InventoryService {
             }
         };
 
-        let mut tx = pool.begin().await?;
         let item = sqlx::query_as::<_, InventoryItem>(
             r#"
             SELECT id, tenant_id, organization_id, sku, name, description, unit_of_measure,
@@ -318,7 +344,7 @@ impl InventoryService {
         .bind(item_id)
         .bind(ctx.tenant_id)
         .bind(org_id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?
         .ok_or_else(|| AppError::NotFound("Inventory item not found".into()))?;
 
@@ -333,7 +359,7 @@ impl InventoryService {
         let effective_unit_cost = (move_cost / req.quantity).round_dp(4);
 
         let inv_acc = resolve_org_account_codes_tx(
-            &mut tx,
+            tx,
             ctx.tenant_id,
             org_id,
             item.inventory_account_id,
@@ -349,7 +375,7 @@ impl InventoryService {
                 &["2010", "2100", "1010"]
             };
             resolve_org_account_codes_tx(
-                &mut tx,
+                tx,
                 ctx.tenant_id,
                 org_id,
                 req.offset_account_id,
@@ -359,7 +385,7 @@ impl InventoryService {
             .await?
         } else {
             resolve_org_account_codes_tx(
-                &mut tx,
+                tx,
                 ctx.tenant_id,
                 org_id,
                 req.offset_account_id.or(item.cogs_account_id),
@@ -374,14 +400,16 @@ impl InventoryService {
         )
         .bind(org_id)
         .bind(ctx.tenant_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
 
         let movement_num =
-            Self::next_movement_number_tx(&mut tx, org_id, req.movement_date.year()).await?;
+            Self::next_movement_number_tx(tx, org_id, req.movement_date.year()).await?;
         let movement_id = Uuid::new_v4();
 
-        let journal_id = if move_cost > Decimal::ZERO {
+        let journal_id = if !post_gl {
+            existing_journal_id
+        } else if move_cost > Decimal::ZERO {
             let (debit_acc, credit_acc) = if is_inbound {
                 (inv_acc, offset_acc)
             } else {
@@ -390,7 +418,7 @@ impl InventoryService {
             let je_amt = move_cost.round_dp(2);
             if je_amt > Decimal::ZERO {
                 let je_id = JournalService::post_system_journal_tx(
-                    &mut tx,
+                    tx,
                     ctx,
                     org_id,
                     SystemJournalParams {
@@ -462,7 +490,7 @@ impl InventoryService {
         .bind(offset_acc)
         .bind(journal_id)
         .bind(ctx.user_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
 
         sqlx::query(
@@ -476,11 +504,11 @@ impl InventoryService {
         .bind(new_avg)
         .bind(new_val)
         .bind(item_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
         AuditService::record(
-            &mut *tx,
+            &mut **tx,
             ctx,
             AuditEvent {
                 organization_id: Some(org_id),
@@ -501,7 +529,6 @@ impl InventoryService {
         )
         .await?;
 
-        tx.commit().await?;
         Ok(movement)
     }
 }

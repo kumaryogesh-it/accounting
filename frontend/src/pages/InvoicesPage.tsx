@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CreditCard, Plus, Receipt, Send, Trash2, UserPlus, XCircle } from "lucide-react";
+import { CheckCircle2, CreditCard, Download, Plus, Receipt, Send, Trash2, UserPlus, XCircle } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
@@ -11,6 +11,8 @@ interface DraftInvoiceLine {
   quantity: string;
   unit_price: string;
   tax_rate: string;
+  tax_code_id: string;
+  inventory_item_id: string;
   revenue_account_id: string;
 }
 
@@ -43,7 +45,15 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftInvoiceLine[]>([
-    { description: "", quantity: "1", unit_price: "0.00", tax_rate: "0", revenue_account_id: "" },
+    {
+      description: "",
+      quantity: "1",
+      unit_price: "0.00",
+      tax_rate: "0",
+      tax_code_id: "",
+      inventory_item_id: "",
+      revenue_account_id: "",
+    },
   ]);
 
   // Payment form
@@ -74,6 +84,18 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
   const { data: currencies } = useQuery({
     queryKey: ["currencies"],
     queryFn: api.listCurrencies,
+  });
+
+  const { data: taxCodes } = useQuery({
+    queryKey: ["tax-codes", activeOrgId],
+    queryFn: () => api.listTaxCodes(activeOrgId!, { active_only: true }),
+    enabled: Boolean(activeOrgId) && hasPermission("tax:read"),
+  });
+
+  const { data: inventoryItems } = useQuery({
+    queryKey: ["inventory-items", activeOrgId],
+    queryFn: () => api.listInventoryItems(activeOrgId!, { active_only: true }),
+    enabled: Boolean(activeOrgId) && hasPermission("inventory:read"),
   });
 
   const revenueAccounts = (accounts?.items ?? []).filter(
@@ -123,7 +145,15 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
         exchange_rate: exchangeRate.trim() || undefined,
         reference_number: referenceNumber || undefined,
         notes: notes || undefined,
-        lines,
+        lines: lines.map((l) => ({
+          description: l.description,
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+          tax_rate: l.tax_rate,
+          tax_code_id: l.tax_code_id || undefined,
+          inventory_item_id: l.inventory_item_id || undefined,
+          revenue_account_id: l.revenue_account_id,
+        })),
       }),
     onSuccess: (created) => {
       setErrorMsg(null);
@@ -132,7 +162,15 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
       setSelectedDetail(created);
       setPayAmount((Number(created.total_amount) - Number(created.amount_paid)).toFixed(2));
       setLines([
-        { description: "", quantity: "1", unit_price: "0.00", tax_rate: "0", revenue_account_id: "" },
+        {
+          description: "",
+          quantity: "1",
+          unit_price: "0.00",
+          tax_rate: "0",
+          tax_code_id: "",
+          inventory_item_id: "",
+          revenue_account_id: "",
+        },
       ]);
       invalidateAll();
     },
@@ -402,6 +440,8 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
                       quantity: "1",
                       unit_price: "0.00",
                       tax_rate: "0",
+                      tax_code_id: "",
+                      inventory_item_id: "",
                       revenue_account_id: revenueAccounts[0]?.id ?? "",
                     },
                   ])
@@ -414,6 +454,33 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
 
             {lines.map((line, idx) => (
               <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                <select
+                  aria-label="Inventory SKU"
+                  value={line.inventory_item_id}
+                  onChange={(e) => {
+                    const item = (inventoryItems ?? []).find((x) => x.id === e.target.value);
+                    setLines((prev) =>
+                      prev.map((l, i) =>
+                        i === idx
+                          ? {
+                              ...l,
+                              inventory_item_id: e.target.value,
+                              description: item ? `${item.sku} — ${item.name}` : l.description,
+                              unit_price: item && Number(item.sale_price) > 0 ? item.sale_price : l.unit_price,
+                            }
+                          : l
+                      )
+                    );
+                  }}
+                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="">Service / Freeform</option>
+                  {(inventoryItems ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.sku} ({item.quantity_on_hand} on hand)
+                    </option>
+                  ))}
+                </select>
                 <input
                   placeholder="Item or service description"
                   value={line.description}
@@ -422,7 +489,7 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-4 px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  className="md:col-span-3 px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
                 />
                 <select
                   value={line.revenue_account_id}
@@ -433,7 +500,7 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
                       )
                     )
                   }
-                  className="md:col-span-3 px-2.5 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
                 >
                   <option value="">Revenue account...</option>
                   {revenueAccounts.map((a) => (
@@ -450,7 +517,7 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-1 px-2.5 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
+                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
                 />
                 <input
                   placeholder="Unit Price"
@@ -460,8 +527,34 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, unit_price: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-2 px-2.5 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
+                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
                 />
+                <select
+                  aria-label="Tax Code"
+                  value={line.tax_code_id}
+                  onChange={(e) => {
+                    const tc = (taxCodes ?? []).find((t) => t.id === e.target.value);
+                    setLines((prev) =>
+                      prev.map((l, i) =>
+                        i === idx
+                          ? {
+                              ...l,
+                              tax_code_id: e.target.value,
+                              tax_rate: tc?.current_rate ?? l.tax_rate,
+                            }
+                          : l
+                      )
+                    );
+                  }}
+                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  <option value="">Manual ({line.tax_rate}%)</option>
+                  {(taxCodes ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.code} ({t.current_rate ?? "0"}%)
+                    </option>
+                  ))}
+                </select>
                 <input
                   placeholder="Tax %"
                   value={line.tax_rate}
@@ -470,7 +563,7 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
                       prev.map((l, i) => (i === idx ? { ...l, tax_rate: e.target.value } : l))
                     )
                   }
-                  className="md:col-span-1 px-2.5 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
+                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
                 />
                 {lines.length > 1 && (
                   <button
@@ -659,6 +752,20 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
               )}
 
               <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    api.downloadInvoicePdf(
+                      activeOrgId,
+                      selectedDetail.id,
+                      selectedDetail.invoice_number
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download PDF
+                </button>
                 {selectedDetail.status === "draft" && hasPermission("invoice:approve") && (
                   <button
                     type="button"

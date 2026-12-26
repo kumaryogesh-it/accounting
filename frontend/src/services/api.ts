@@ -719,6 +719,8 @@ export const api = {
         quantity: string;
         unit_price: string;
         tax_rate: string;
+        tax_code_id?: string;
+        inventory_item_id?: string;
         revenue_account_id: string;
       }>;
     }
@@ -727,6 +729,31 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  downloadInvoicePdf: async (
+    orgId: string,
+    invoiceId: string,
+    invoiceNumber: string
+  ): Promise<void> => {
+    const token = getStoredAccessToken();
+    const res = await fetch(
+      `${API_BASE}/api/v1/organizations/${orgId}/invoices/${invoiceId}/pdf`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Invoice PDF export failed with status ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${invoiceNumber}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   getInvoice: (orgId: string, invoiceId: string) =>
     request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}`),
@@ -815,6 +842,8 @@ export const api = {
         quantity: string;
         unit_price: string;
         tax_rate: string;
+        tax_code_id?: string;
+        inventory_item_id?: string;
         expense_account_id: string;
       }>;
     }

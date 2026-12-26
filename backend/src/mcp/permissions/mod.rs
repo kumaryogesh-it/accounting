@@ -49,7 +49,7 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         // Phase 4: Accounts Receivable & Accounts Payable
         "customer_list" | "customer_get" => Some("customer:read"),
         "customer_create" | "customer_update" => Some("customer:manage"),
-        "invoice_list" | "invoice_get" => Some("invoice:read"),
+        "invoice_list" | "invoice_get" | "invoice_pdf_export" => Some("invoice:read"),
         "invoice_create" | "invoice_update" => Some("invoice:create"),
         "invoice_approve" => Some("invoice:approve"),
         "invoice_send" => Some("invoice:send"),
