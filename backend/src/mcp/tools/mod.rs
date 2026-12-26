@@ -7,6 +7,7 @@ use crate::common::{context::AuthContext, error::AppError, pagination::Paginatio
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::{
     audit::{model::AuditLogFilter, service::AuditService},
+    error_logs::{model::ErrorLogFilter, service::ErrorLogService},
     organizations::{
         model::{
             CreateOrganizationRequest, OrganizationFilter, UpdateOrganizationRequest,
@@ -175,6 +176,34 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "error_log_list",
+            description: "Query persistent system and application error logs for the current tenant.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "severity": { "type": "string", "enum": ["warn", "error", "critical"] },
+                    "source": { "type": "string" },
+                    "resolved": { "type": "boolean" },
+                    "search": { "type": "string" },
+                    "page": { "type": "integer", "minimum": 1, "default": 1 },
+                    "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "error_log_resolve",
+            description: "Mark a persistent error log entry as resolved.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["error_log_id"],
+                "properties": {
+                    "error_log_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
 }
 
@@ -217,6 +246,23 @@ struct AuditListArgs {
     page: i64,
     #[serde(default = "default_per_page")]
     per_page: i64,
+}
+
+#[derive(Deserialize)]
+struct ErrorListArgs {
+    severity: Option<String>,
+    source: Option<String>,
+    resolved: Option<bool>,
+    search: Option<String>,
+    #[serde(default = "default_page")]
+    page: i64,
+    #[serde(default = "default_per_page")]
+    per_page: i64,
+}
+
+#[derive(Deserialize)]
+struct ErrorResolveArg {
+    error_log_id: Uuid,
 }
 
 fn default_page() -> i64 {
@@ -332,6 +378,30 @@ pub async fn call_tool(
                 },
             )
             .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "error_log_list" => {
+            let args: ErrorListArgs = parse_args(arguments)?;
+            let res = ErrorLogService::list(
+                pool,
+                ctx,
+                ErrorLogFilter {
+                    severity: args.severity,
+                    source: args.source,
+                    resolved: args.resolved,
+                    search: args.search,
+                },
+                PaginationParams {
+                    page: args.page,
+                    per_page: args.per_page,
+                },
+            )
+            .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "error_log_resolve" => {
+            let args: ErrorResolveArg = parse_args(arguments)?;
+            let res = ErrorLogService::resolve(pool, ctx, args.error_log_id).await?;
             Ok(serde_json::to_value(res).unwrap_or(Value::Null))
         }
         _ => Err(AppError::NotFound(format!("Unknown MCP tool '{}'", name))),

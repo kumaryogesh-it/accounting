@@ -161,3 +161,24 @@ export interface AuditLog {
   mcp_token_id: string | null;
   created_at: string;
 }
+
+export interface ErrorLog {
+  id: string;
+  tenant_id: string | null;
+  organization_id: string | null;
+  user_id: string | null;
+  severity: "warn" | "error" | "critical";
+  source: string;
+  error_code: string;
+  http_status: number | null;
+  method: string | null;
+  path: string | null;
+  request_id: string | null;
+  message: string;
+  details: Record<string, unknown>;
+  user_agent: string | null;
+  ip_address: string | null;
+  resolved: boolean;
+  resolved_at: string | null;
+  created_at: string;
+}

@@ -21,6 +21,7 @@ use crate::mcp::{
     resources, tools,
 };
 use crate::middleware::auth::AppState;
+use crate::modules::error_logs::{model::NewErrorLog, service::ErrorLogService};
 
 /// Handles Streamable HTTP MCP requests at `POST /mcp`.
 pub async fn handle_http_mcp(
@@ -143,8 +144,47 @@ struct PromptGetParams {
     arguments: Option<Value>,
 }
 
-/// Dispatches a JSON-RPC 2.0 MCP request against the shared application services.
+/// Dispatches a JSON-RPC 2.0 MCP request against the shared application services,
+/// persisting any JSON-RPC/tool errors into `error_logs`.
 pub async fn dispatch_rpc(
+    pool: &PgPool,
+    ctx: Option<&AuthContext>,
+    req: JsonRpcRequest,
+) -> JsonRpcResponse {
+    let method = req.method.clone();
+    let response = dispatch_rpc_inner(pool, ctx, req).await;
+
+    if let Some(ref err) = response.error {
+        let severity = if err.code == -32603 { "error" } else { "warn" };
+        let _ = ErrorLogService::record(
+            pool,
+            NewErrorLog {
+                tenant_id: ctx.map(|c| c.tenant_id),
+                organization_id: None,
+                user_id: ctx.map(|c| c.user_id),
+                severity,
+                source: "backend_mcp",
+                error_code: format!("MCP_{}", err.code),
+                http_status: None,
+                method: Some("MCP".to_string()),
+                path: Some(method),
+                request_id: ctx.and_then(|c| c.request_id.clone()),
+                message: err.message.clone(),
+                details: json!({
+                    "mcp_client_name": ctx.and_then(|c| c.mcp_client_name.clone()),
+                    "rpc_code": err.code
+                }),
+                user_agent: None,
+                ip_address: ctx.and_then(|c| c.ip_address.clone()),
+            },
+        )
+        .await;
+    }
+
+    response
+}
+
+async fn dispatch_rpc_inner(
     pool: &PgPool,
     ctx: Option<&AuthContext>,
     req: JsonRpcRequest,

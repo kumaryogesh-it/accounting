@@ -36,6 +36,9 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `POST /api/v1/mcp-tokens` — Creates a scoped MCP token and returns the plaintext token once (`mcp_token:manage`).
 - `POST /api/v1/mcp-tokens/:id/revoke` — Revokes an MCP token (`mcp_token:manage`).
 - `GET /api/v1/audit-logs` — Paginated immutable audit log query (`audit:read`).
+- `GET /api/v1/error-logs` — Paginated persistent error log query (`error_log:read`).
+- `POST /api/v1/error-logs/{id}/resolve` — Marks an error log resolved (`error_log:manage`).
+- `POST /api/v1/error-logs/client` — Ingests frontend/proxy runtime and 5xx error diagnostics.
 
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

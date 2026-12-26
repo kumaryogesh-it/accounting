@@ -78,28 +78,58 @@ impl AppError {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct CapturedErrorInfo {
+    pub code: &'static str,
+    pub severity: &'static str,
+    pub source: &'static str,
+    pub internal_detail: String,
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let status = self.status_code();
-        let message = match &self {
+        let code = self.code();
+        let (severity, source, internal_detail, message) = match &self {
             AppError::Database(e) => {
-                tracing::error!(error = %e, "Database error");
-                "A database error occurred".to_string()
+                let detail = e.to_string();
+                tracing::error!(error = %detail, "Database error");
+                (
+                    "error",
+                    "backend_db",
+                    detail,
+                    "A database error occurred".to_string(),
+                )
             }
             AppError::Internal(msg) => {
                 tracing::error!(error = %msg, "Internal server error");
-                "An internal server error occurred".to_string()
+                (
+                    "error",
+                    "backend_internal",
+                    msg.clone(),
+                    "An internal server error occurred".to_string(),
+                )
             }
-            other => other.to_string(),
+            other => {
+                let msg = other.to_string();
+                ("warn", "backend_http", msg.clone(), msg)
+            }
         };
 
         let body = ErrorResponse {
             error: ErrorBody {
-                code: self.code().to_string(),
+                code: code.to_string(),
                 message,
             },
         };
-        (status, Json(body)).into_response()
+        let mut resp = (status, Json(body)).into_response();
+        resp.extensions_mut().insert(CapturedErrorInfo {
+            code,
+            severity,
+            source,
+            internal_detail,
+        });
+        resp
     }
 }
 

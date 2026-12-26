@@ -25,4 +25,5 @@
 
 # Logs & Artifacts
 *.log
+/logs/
 /storage/

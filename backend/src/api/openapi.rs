@@ -13,6 +13,7 @@ use crate::common::{
 };
 use crate::modules::{
     audit::model::AuditLog,
+    error_logs::model::{ClientErrorReportRequest, ErrorLog},
     organizations::model::{
         CreateOrganizationRequest, Currency, Organization, OrganizationDetail,
         OrganizationSettings, UpdateOrganizationRequest, UpdateOrganizationSettingsRequest,
@@ -74,10 +75,14 @@ impl Modify for BearerSecurityAddon {
         crate::api::mcp_tokens::create,
         crate::api::mcp_tokens::revoke,
         crate::api::audit::list,
+        crate::api::error_logs::list,
+        crate::api::error_logs::resolve,
+        crate::api::error_logs::ingest_client,
     ),
     components(
         schemas(
             crate::api::health::HealthResponse,
+            crate::api::error_logs::ClientErrorAccepted,
             ErrorResponse,
             ErrorBody,
             RegisterRequest,
@@ -108,6 +113,9 @@ impl Modify for BearerSecurityAddon {
             CreateMcpTokenResponse,
             AuditLog,
             PaginatedResponse<AuditLog>,
+            ErrorLog,
+            ClientErrorReportRequest,
+            PaginatedResponse<ErrorLog>,
         )
     )
 )]

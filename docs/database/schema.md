@@ -17,3 +17,4 @@
 | `0003` | `migrations/0003_create_users_and_rbac.sql` | Creates `users`, `roles`, `permissions`, `role_permissions`, `tenant_users`, `refresh_tokens`, `mcp_tokens`, and seeds system roles & permissions. |
 | `0004` | `migrations/0004_create_organizations.sql` | Creates and seeds `currencies`, plus `organizations`, `organization_settings`, and `user_organization_roles`. |
 | `0005` | `migrations/0005_create_audit_logs.sql` | Creates `audit_logs` with immutability triggers and tenant/organization/resource indexes. |
+| `0006` | `migrations/0006_create_error_logs.sql` | Creates `error_logs` for persistent HTTP, MCP, DB, proxy, and frontend diagnostics plus `error_log:read` and `error_log:manage` permissions. |

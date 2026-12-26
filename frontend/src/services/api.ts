@@ -3,6 +3,7 @@ import type {
   AuditLog,
   CreateMcpTokenResponse,
   Currency,
+  ErrorLog,
   McpTokenRecord,
   MeResponse,
   Organization,
@@ -44,6 +45,31 @@ export class ApiError extends Error {
   }
 }
 
+export function reportClientError(payload: {
+  severity?: "warn" | "error" | "critical";
+  source?: "frontend" | "proxy";
+  error_code: string;
+  http_status?: number;
+  method?: string;
+  path?: string;
+  message: string;
+  details?: Record<string, unknown>;
+}): void {
+  const token = getStoredAccessToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-source-interface": "web",
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  fetch(`${API_BASE}/api/v1/error-logs/client`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  }).catch(() => undefined);
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getStoredAccessToken();
   const headers = new Headers(init.headers);
@@ -53,24 +79,63 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers,
+    });
+  } catch (networkErr) {
+    const message =
+      networkErr instanceof Error ? networkErr.message : "Network connection failed";
+    if (!path.startsWith("/api/v1/error-logs/client")) {
+      reportClientError({
+        severity: "error",
+        source: "frontend",
+        error_code: "NETWORK_ERROR",
+        method: init.method ?? "GET",
+        path,
+        message,
+      });
+    }
+    throw new ApiError(0, "NETWORK_ERROR", message);
+  }
 
   if (res.status === 204) {
     return undefined as T;
   }
 
-  const data = await res.json().catch(() => null);
+  const rawText = await res.text().catch(() => "");
+  let data: { error?: { code?: string; message?: string } } | null = null;
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      data = null;
+    }
+  }
 
   if (!res.ok) {
-    const code = data?.error?.code ?? "API_ERROR";
-    const message = data?.error?.message ?? `Request failed (${res.status})`;
+    const code = data?.error?.code ?? `HTTP_${res.status}`;
+    const message =
+      data?.error?.message ??
+      (rawText && rawText.length < 300 ? rawText : `Request failed (${res.status})`);
+    if (res.status >= 500 && !path.startsWith("/api/v1/error-logs/client")) {
+      reportClientError({
+        severity: "error",
+        source: data ? "frontend" : "proxy",
+        error_code: code,
+        http_status: res.status,
+        method: init.method ?? "GET",
+        path,
+        message,
+        details: { rawText: rawText.slice(0, 500) },
+      });
+    }
     throw new ApiError(res.status, code, message);
   }
 
-  return data as T;
+  return (data ?? null) as T;
 }
 
 export const api = {
@@ -212,4 +277,26 @@ export const api = {
       `/api/v1/audit-logs${query ? `?${query}` : ""}`
     );
   },
+
+  listErrorLogs: (params?: {
+    severity?: string;
+    source?: string;
+    resolved?: boolean;
+    search?: string;
+    page?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.severity) qs.set("severity", params.severity);
+    if (params?.source) qs.set("source", params.source);
+    if (params?.resolved !== undefined) qs.set("resolved", String(params.resolved));
+    if (params?.search) qs.set("search", params.search);
+    if (params?.page) qs.set("page", String(params.page));
+    const query = qs.toString();
+    return request<PaginatedResponse<ErrorLog>>(
+      `/api/v1/error-logs${query ? `?${query}` : ""}`
+    );
+  },
+
+  resolveErrorLog: (id: string) =>
+    request<ErrorLog>(`/api/v1/error-logs/${id}/resolve`, { method: "POST" }),
 };

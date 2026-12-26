@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   Building2,
   Bot,
   FileSearch,
@@ -47,6 +48,12 @@ export function AppShell() {
       label: t.nav.audit,
       icon: FileSearch,
       show: hasPermission("audit:read"),
+    },
+    {
+      to: "/errors",
+      label: t.nav.errors,
+      icon: AlertTriangle,
+      show: hasPermission("error_log:read"),
     },
   ].filter((item) => item.show);
 

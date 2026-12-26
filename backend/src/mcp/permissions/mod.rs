@@ -10,6 +10,8 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "organization_archive" => Some("organization:archive"),
         "currency_list" => Some("organization:list"),
         "audit_log_list" => Some("audit:read"),
+        "error_log_list" => Some("error_log:read"),
+        "error_log_resolve" => Some("error_log:manage"),
         _ => None,
     }
 }

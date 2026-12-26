@@ -37,6 +37,8 @@ Every `tools/call` checks:
 | `organization_settings_update` | `organization:update` | Update organization accounting & localization settings |
 | `currency_list` | `organization:list` | List supported ISO 4217 currencies |
 | `audit_log_list` | `audit:read` | Query immutable audit logs for the tenant/organization |
+| `error_log_list` | `error_log:read` | Query persistent error logs for the tenant |
+| `error_log_resolve` | `error_log:manage` | Mark an error log entry as resolved |
 
 ## Implemented MCP Resources & Prompts
 

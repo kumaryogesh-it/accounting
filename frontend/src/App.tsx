@@ -10,6 +10,8 @@ import { OrganizationDetailPage } from "./pages/OrganizationDetailPage";
 import { TeamPage } from "./pages/TeamPage";
 import { McpPage } from "./pages/McpPage";
 import { AuditPage } from "./pages/AuditPage";
+import { ErrorLogsPage } from "./pages/ErrorLogsPage";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 
 const queryClient = new QueryClient();
 
@@ -50,6 +52,7 @@ export function App() {
                 <Route path="team" element={<TeamPage />} />
                 <Route path="mcp" element={<McpPage />} />
                 <Route path="audit" element={<AuditPage />} />
+                <Route path="errors" element={<ErrorLogsPage />} />
               </Route>
             </Routes>
           </BrowserRouter>
@@ -59,4 +62,12 @@ export function App() {
   );
 }
 
-export default App;
+export function RootApp() {
+  return (
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  );
+}
+
+export default RootApp;

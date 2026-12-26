@@ -1,5 +1,6 @@
 pub mod audit;
 pub mod auth;
+pub mod error_logs;
 pub mod health;
 pub mod mcp_tokens;
 pub mod openapi;
@@ -9,6 +10,7 @@ pub mod tenants;
 
 use axum::{
     http::{header, HeaderValue, Method},
+    middleware,
     routing::{get, post},
     Router,
 };
@@ -22,7 +24,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::config::AppConfig;
 use crate::mcp::server::handle_http_mcp;
-use crate::middleware::auth::AppState;
+use crate::middleware::{auth::AppState, error_log::error_capture_middleware};
 
 /// Builds the full Axum application router (shared between main server and integration tests).
 pub fn build_router(state: AppState, config: &AppConfig) -> Router {
@@ -96,7 +98,11 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         )
         .route("/mcp-tokens/{id}/revoke", post(mcp_tokens::revoke))
         // Audit Logs
-        .route("/audit-logs", get(audit::list));
+        .route("/audit-logs", get(audit::list))
+        // Error Logs
+        .route("/error-logs", get(error_logs::list))
+        .route("/error-logs/client", post(error_logs::ingest_client))
+        .route("/error-logs/{id}/resolve", post(error_logs::resolve));
 
     Router::new()
         .route("/health", get(health::liveness))
@@ -104,6 +110,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route("/mcp", post(handle_http_mcp))
         .nest("/api/v1", api_v1)
         .merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", openapi::ApiDoc::openapi()))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            error_capture_middleware,
+        ))
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http())

@@ -7,6 +7,7 @@ export const en = {
     team: "Team & Roles",
     mcp: "MCP & AI Agents",
     audit: "Audit Trail",
+    errors: "Error Logs",
     logout: "Sign Out",
   },
   dashboard: {
@@ -37,6 +38,7 @@ export const ar = {
     team: "الفريق والصلاحيات",
     mcp: "خادم MCP والوكلاء",
     audit: "سجل التدقيق",
+    errors: "سجل الأخطاء",
     logout: "تسجيل الخروج",
   },
   dashboard: {
