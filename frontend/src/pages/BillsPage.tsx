@@ -14,7 +14,7 @@ interface DraftBillLine {
   expense_account_id: string;
 }
 
-export function BillsPage() {
+export function BillsPage({ embedded = false }: { embedded?: boolean }) {
   const activeOrgCtx = useOptionalActiveOrg();
   const activeOrg = activeOrgCtx?.activeOrg ?? null;
   const activeOrgId = activeOrgCtx?.activeOrgId ?? null;
@@ -84,6 +84,8 @@ export function BillsPage() {
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["suppliers", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["bills", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["ap-aging", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["supplier-statement", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["journals", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["ledger", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["trial-balance", activeOrgId] });
@@ -193,13 +195,17 @@ export function BillsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Purchases & Bills (AP)</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} ({activeOrg?.functional_currency}) — Enter supplier bills, approve and
-            post Expense/Tax/AP journals, and process vendor payments
-          </p>
-        </div>
+        {!embedded ? (
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Purchases & Bills (AP)</h1>
+            <p className="text-sm text-slate-500 mt-1">
+              {activeOrg?.name} ({activeOrg?.functional_currency}) — Enter supplier bills, approve
+              and post Expense/Tax/AP journals, and process vendor payments
+            </p>
+          </div>
+        ) : (
+          <div className="text-sm font-medium text-slate-600">Supplier Bills & Payments</div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {hasPermission("supplier:manage") && (

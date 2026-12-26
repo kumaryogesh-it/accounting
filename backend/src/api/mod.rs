@@ -240,6 +240,14 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             "/organizations/{org_id}/invoices/{invoice_id}/cancel",
             post(receivables::cancel_invoice),
         )
+        .route(
+            "/organizations/{org_id}/receivables/aging",
+            get(receivables::get_ar_aging),
+        )
+        .route(
+            "/organizations/{org_id}/customers/{customer_id}/statement",
+            get(receivables::get_customer_statement),
+        )
         // Accounts Payable: Suppliers & Bills (Phase 4)
         .route(
             "/organizations/{org_id}/suppliers",
@@ -268,6 +276,14 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/bills/{bill_id}/cancel",
             post(payables::cancel_bill),
+        )
+        .route(
+            "/organizations/{org_id}/payables/aging",
+            get(payables::get_ap_aging),
+        )
+        .route(
+            "/organizations/{org_id}/suppliers/{supplier_id}/statement",
+            get(payables::get_supplier_statement),
         )
         // Banking & Reconciliation (Phase 4)
         .route(

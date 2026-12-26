@@ -1,4 +1,4 @@
-use chrono::Duration;
+use chrono::{Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde_json::json;
 use sqlx::PgPool;
@@ -7,8 +7,9 @@ use validator::Validate;
 
 use crate::common::{
     billing::{
-        compute_billing_totals, next_document_number_tx, resolve_org_account_tx, resolve_org_fx,
-        BillingLineInput, SequenceKind,
+        build_aging_report, compute_billing_totals, next_document_number_tx,
+        resolve_org_account_tx, resolve_org_fx, AgingReport, BillingLineInput, OpenAgingRow,
+        PartyStatement, SequenceKind, StatementEntry,
     },
     context::AuthContext,
     error::AppError,
@@ -1202,5 +1203,156 @@ impl AccountsPayableService {
             .await?;
         }
         Ok(())
+    }
+
+    pub async fn get_aging(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        as_of_date: Option<NaiveDate>,
+    ) -> Result<AgingReport, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "bill:read").await?;
+        let as_of = as_of_date.unwrap_or_else(|| Utc::now().date_naive());
+
+        let (fn_ccy, fn_dp): (String, i16) = sqlx::query_as(
+            r#"
+            SELECT o.functional_currency, c.decimal_places
+            FROM organizations o
+            JOIN currencies c ON c.code = o.functional_currency
+            WHERE o.id = $1 AND o.tenant_id = $2
+            "#,
+        )
+        .bind(org_id)
+        .bind(ctx.tenant_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Organization not found".to_string()))?;
+
+        let rows = sqlx::query_as::<_, OpenAgingRow>(
+            r#"
+            SELECT b.id AS document_id, b.bill_number AS document_number,
+                   b.supplier_id AS party_id, s.code AS party_code, s.name AS party_name,
+                   b.issue_date, b.due_date, b.currency_code, b.exchange_rate,
+                   b.total_amount, b.amount_paid, b.status
+            FROM bills b
+            JOIN suppliers s ON s.id = b.supplier_id
+            WHERE b.tenant_id = $1 AND b.organization_id = $2
+              AND b.status IN ('approved', 'partially_paid')
+              AND b.issue_date <= $3
+            ORDER BY b.due_date ASC, b.bill_number ASC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(as_of)
+        .fetch_all(pool)
+        .await?;
+
+        Ok(build_aging_report(
+            org_id,
+            fn_ccy,
+            fn_dp as u32,
+            as_of,
+            rows,
+        ))
+    }
+
+    pub async fn get_supplier_statement(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        supplier_id: Uuid,
+        start_date: Option<NaiveDate>,
+        end_date: Option<NaiveDate>,
+    ) -> Result<PartyStatement, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "supplier:read").await?;
+        let supplier = Self::fetch_supplier(pool, ctx.tenant_id, org_id, supplier_id).await?;
+        let org_ccy: String =
+            sqlx::query_scalar("SELECT functional_currency FROM organizations WHERE id = $1")
+                .bind(org_id)
+                .fetch_one(pool)
+                .await?;
+        let ccy = supplier.currency_code.clone().unwrap_or(org_ccy);
+
+        #[derive(sqlx::FromRow)]
+        struct RawStmtRow {
+            entry_date: NaiveDate,
+            entry_type: String,
+            reference: String,
+            description: String,
+            currency_code: String,
+            debit_amount: Decimal,
+            credit_amount: Decimal,
+            status: String,
+        }
+
+        let rows = sqlx::query_as::<_, RawStmtRow>(
+            r#"
+            SELECT issue_date AS entry_date, 'bill' AS entry_type, bill_number AS reference,
+                   COALESCE(NULLIF(notes, ''), COALESCE(supplier_invoice_number, 'Supplier Bill')) AS description,
+                   currency_code, 0::NUMERIC(19, 4) AS debit_amount, total_amount AS credit_amount,
+                   status
+            FROM bills
+            WHERE tenant_id = $1 AND organization_id = $2 AND supplier_id = $3
+              AND status NOT IN ('draft', 'cancelled')
+              AND ($4::date IS NULL OR issue_date >= $4)
+              AND ($5::date IS NULL OR issue_date <= $5)
+            UNION ALL
+            SELECT p.payment_date AS entry_date, 'payment' AS entry_type, p.payment_number AS reference,
+                   COALESCE(NULLIF(p.reference, ''), 'Payment for ' || b.bill_number) AS description,
+                   p.currency_code, p.amount AS debit_amount, 0::NUMERIC(19, 4) AS credit_amount,
+                   'posted' AS status
+            FROM payments p
+            JOIN bills b ON b.id = p.bill_id
+            WHERE p.tenant_id = $1 AND p.organization_id = $2 AND b.supplier_id = $3
+              AND ($4::date IS NULL OR p.payment_date >= $4)
+              AND ($5::date IS NULL OR p.payment_date <= $5)
+            ORDER BY entry_date ASC, entry_type ASC, reference ASC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(supplier_id)
+        .bind(start_date)
+        .bind(end_date)
+        .fetch_all(pool)
+        .await?;
+
+        // AP balance (credits = bills owed, debits = vendor payments made)
+        let mut running = Decimal::ZERO;
+        let mut total_billed = Decimal::ZERO;
+        let mut total_paid = Decimal::ZERO;
+        let mut entries = Vec::with_capacity(rows.len());
+
+        for r in rows {
+            running += r.credit_amount - r.debit_amount;
+            total_billed += r.credit_amount;
+            total_paid += r.debit_amount;
+            entries.push(StatementEntry {
+                entry_date: r.entry_date,
+                entry_type: r.entry_type,
+                reference: r.reference,
+                description: r.description,
+                currency_code: r.currency_code,
+                debit_amount: r.debit_amount,
+                credit_amount: r.credit_amount,
+                running_balance: running,
+                status: r.status,
+            });
+        }
+
+        Ok(PartyStatement {
+            organization_id: org_id,
+            party_id: supplier.id,
+            party_code: supplier.code,
+            party_name: supplier.name,
+            currency_code: ccy,
+            start_date,
+            end_date,
+            total_invoiced: total_billed,
+            total_paid,
+            closing_balance: running,
+            entries,
+        })
     }
 }

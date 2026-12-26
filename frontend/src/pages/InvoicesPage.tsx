@@ -14,7 +14,7 @@ interface DraftInvoiceLine {
   revenue_account_id: string;
 }
 
-export function InvoicesPage() {
+export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
   const activeOrgCtx = useOptionalActiveOrg();
   const activeOrg = activeOrgCtx?.activeOrg ?? null;
   const activeOrgId = activeOrgCtx?.activeOrgId ?? null;
@@ -84,6 +84,8 @@ export function InvoicesPage() {
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["customers", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["invoices", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["ar-aging", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["customer-statement", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["journals", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["ledger", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["trial-balance", activeOrgId] });
@@ -200,13 +202,17 @@ export function InvoicesPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Sales & Invoices (AR)</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} ({activeOrg?.functional_currency}) — Create customer invoices, post
-            double-entry AR/Revenue journals, and record payments
-          </p>
-        </div>
+        {!embedded ? (
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Sales & Invoices (AR)</h1>
+            <p className="text-sm text-slate-500 mt-1">
+              {activeOrg?.name} ({activeOrg?.functional_currency}) — Create customer invoices, post
+              double-entry AR/Revenue journals, and record payments
+            </p>
+          </div>
+        ) : (
+          <div className="text-sm font-medium text-slate-600">Customer Invoices & Receipts</div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {hasPermission("customer:manage") && (

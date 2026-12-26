@@ -1,6 +1,10 @@
+use std::collections::BTreeMap;
+
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::common::error::AppError;
@@ -325,6 +329,206 @@ pub async fn next_document_number_tx(
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+pub struct AgingBuckets {
+    pub current: Decimal,
+    pub days_1_30: Decimal,
+    pub days_31_60: Decimal,
+    pub days_61_90: Decimal,
+    pub days_90_plus: Decimal,
+    pub total: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AgingPartySummary {
+    pub party_id: Uuid,
+    pub party_code: String,
+    pub party_name: String,
+    pub document_count: usize,
+    pub buckets: AgingBuckets,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AgingDocumentItem {
+    pub document_id: Uuid,
+    pub document_number: String,
+    pub party_id: Uuid,
+    pub party_name: String,
+    pub issue_date: NaiveDate,
+    pub due_date: NaiveDate,
+    pub days_overdue: i64,
+    pub bucket: String,
+    pub currency_code: String,
+    pub total_amount: Decimal,
+    pub amount_paid: Decimal,
+    pub outstanding_amount: Decimal,
+    pub functional_outstanding: Decimal,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AgingReport {
+    pub organization_id: Uuid,
+    pub functional_currency: String,
+    pub as_of_date: NaiveDate,
+    pub summary: AgingBuckets,
+    pub parties: Vec<AgingPartySummary>,
+    pub documents: Vec<AgingDocumentItem>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct StatementEntry {
+    pub entry_date: NaiveDate,
+    pub entry_type: String,
+    pub reference: String,
+    pub description: String,
+    pub currency_code: String,
+    pub debit_amount: Decimal,
+    pub credit_amount: Decimal,
+    pub running_balance: Decimal,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PartyStatement {
+    pub organization_id: Uuid,
+    pub party_id: Uuid,
+    pub party_code: String,
+    pub party_name: String,
+    pub currency_code: String,
+    pub start_date: Option<NaiveDate>,
+    pub end_date: Option<NaiveDate>,
+    pub total_invoiced: Decimal,
+    pub total_paid: Decimal,
+    pub closing_balance: Decimal,
+    pub entries: Vec<StatementEntry>,
+}
+
+#[derive(Debug, Clone, Deserialize, IntoParams)]
+pub struct AgingQuery {
+    pub as_of_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Deserialize, IntoParams)]
+pub struct StatementQuery {
+    pub start_date: Option<NaiveDate>,
+    pub end_date: Option<NaiveDate>,
+}
+
+#[derive(sqlx::FromRow)]
+pub struct OpenAgingRow {
+    pub document_id: Uuid,
+    pub document_number: String,
+    pub party_id: Uuid,
+    pub party_code: String,
+    pub party_name: String,
+    pub issue_date: NaiveDate,
+    pub due_date: NaiveDate,
+    pub currency_code: String,
+    pub exchange_rate: Decimal,
+    pub total_amount: Decimal,
+    pub amount_paid: Decimal,
+    pub status: String,
+}
+
+/// Classifies an amount into standard 30/60/90+ day aging buckets.
+pub fn classify_aging_bucket(
+    as_of_date: NaiveDate,
+    due_date: NaiveDate,
+    amount: Decimal,
+    buckets: &mut AgingBuckets,
+) -> (i64, &'static str) {
+    let days_overdue = (as_of_date - due_date).num_days().max(0);
+    let label = if days_overdue <= 0 {
+        buckets.current += amount;
+        "current"
+    } else if days_overdue <= 30 {
+        buckets.days_1_30 += amount;
+        "1_30"
+    } else if days_overdue <= 60 {
+        buckets.days_31_60 += amount;
+        "31_60"
+    } else if days_overdue <= 90 {
+        buckets.days_61_90 += amount;
+        "61_90"
+    } else {
+        buckets.days_90_plus += amount;
+        "90_plus"
+    };
+    buckets.total += amount;
+    (days_overdue, label)
+}
+
+/// Shared pure builder for AR and AP aging schedules in functional currency.
+pub fn build_aging_report(
+    organization_id: Uuid,
+    functional_currency: String,
+    fn_dp: u32,
+    as_of_date: NaiveDate,
+    rows: Vec<OpenAgingRow>,
+) -> AgingReport {
+    let mut summary = AgingBuckets::default();
+    let mut by_party: BTreeMap<(String, Uuid), AgingPartySummary> = BTreeMap::new();
+    let mut documents = Vec::with_capacity(rows.len());
+
+    for row in rows {
+        let outstanding = row.total_amount - row.amount_paid;
+        if outstanding <= Decimal::ZERO {
+            continue;
+        }
+        let functional_outstanding = (outstanding * row.exchange_rate).round_dp(fn_dp);
+        let (days_overdue, bucket) = classify_aging_bucket(
+            as_of_date,
+            row.due_date,
+            functional_outstanding,
+            &mut summary,
+        );
+
+        let party_entry = by_party
+            .entry((row.party_name.clone(), row.party_id))
+            .or_insert_with(|| AgingPartySummary {
+                party_id: row.party_id,
+                party_code: row.party_code.clone(),
+                party_name: row.party_name.clone(),
+                document_count: 0,
+                buckets: AgingBuckets::default(),
+            });
+        party_entry.document_count += 1;
+        classify_aging_bucket(
+            as_of_date,
+            row.due_date,
+            functional_outstanding,
+            &mut party_entry.buckets,
+        );
+
+        documents.push(AgingDocumentItem {
+            document_id: row.document_id,
+            document_number: row.document_number,
+            party_id: row.party_id,
+            party_name: row.party_name,
+            issue_date: row.issue_date,
+            due_date: row.due_date,
+            days_overdue,
+            bucket: bucket.to_string(),
+            currency_code: row.currency_code,
+            total_amount: row.total_amount,
+            amount_paid: row.amount_paid,
+            outstanding_amount: outstanding,
+            functional_outstanding,
+            status: row.status,
+        });
+    }
+
+    AgingReport {
+        organization_id,
+        functional_currency,
+        as_of_date,
+        summary,
+        parties: by_party.into_values().collect(),
+        documents,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,5 +563,49 @@ mod tests {
         assert_eq!(res.tax_total, Decimal::new(15000, 2)); // 150.00
         assert_eq!(res.total_amount, Decimal::new(190050, 2)); // 1900.50
         assert_eq!(res.functional_total, Decimal::new(209055, 2)); // 2090.55
+    }
+
+    #[test]
+    fn builds_aging_buckets_and_totals_accurately() {
+        let org_id = Uuid::new_v4();
+        let cust_id = Uuid::new_v4();
+        let as_of = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let rows = vec![
+            OpenAgingRow {
+                document_id: Uuid::new_v4(),
+                document_number: "INV-1".to_string(),
+                party_id: cust_id,
+                party_code: "C1".to_string(),
+                party_name: "Alpha".to_string(),
+                issue_date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+                due_date: NaiveDate::from_ymd_opt(2027, 1, 15).unwrap(),
+                currency_code: "USD".to_string(),
+                exchange_rate: Decimal::ONE,
+                total_amount: Decimal::new(100000, 2),
+                amount_paid: Decimal::ZERO,
+                status: "sent".to_string(),
+            },
+            OpenAgingRow {
+                document_id: Uuid::new_v4(),
+                document_number: "INV-2".to_string(),
+                party_id: cust_id,
+                party_code: "C1".to_string(),
+                party_name: "Alpha".to_string(),
+                issue_date: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+                due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(), // 46 days overdue
+                currency_code: "USD".to_string(),
+                exchange_rate: Decimal::ONE,
+                total_amount: Decimal::new(50000, 2),
+                amount_paid: Decimal::new(10000, 2),
+                status: "partially_paid".to_string(),
+            },
+        ];
+
+        let report = build_aging_report(org_id, "USD".to_string(), 2, as_of, rows);
+        assert_eq!(report.summary.current, Decimal::new(100000, 2));
+        assert_eq!(report.summary.days_31_60, Decimal::new(40000, 2));
+        assert_eq!(report.summary.total, Decimal::new(140000, 2));
+        assert_eq!(report.parties.len(), 1);
+        assert_eq!(report.parties[0].document_count, 2);
     }
 }

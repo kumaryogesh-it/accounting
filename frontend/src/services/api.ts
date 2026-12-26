@@ -3,6 +3,7 @@ import type {
   AccountBalance,
   AccountingPeriod,
   AccountingSummary,
+  AgingReport,
   AuthResponse,
   AuditLog,
   BankAccount,
@@ -29,6 +30,7 @@ import type {
   OrganizationDetail,
   OrganizationSettings,
   PaginatedResponse,
+  PartyStatement,
   Permission,
   ReconciliationDetail,
   ResolvedExchangeRate,
@@ -886,5 +888,25 @@ export const api = {
     request<ReconciliationDetail>(
       `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}/complete`,
       { method: "POST" }
+    ),
+
+  getArAging: (orgId: string, asOfDate?: string) => {
+    const qs = asOfDate ? `?as_of_date=${encodeURIComponent(asOfDate)}` : "";
+    return request<AgingReport>(`/api/v1/organizations/${orgId}/receivables/aging${qs}`);
+  },
+
+  getCustomerStatement: (orgId: string, customerId: string) =>
+    request<PartyStatement>(
+      `/api/v1/organizations/${orgId}/customers/${customerId}/statement`
+    ),
+
+  getApAging: (orgId: string, asOfDate?: string) => {
+    const qs = asOfDate ? `?as_of_date=${encodeURIComponent(asOfDate)}` : "";
+    return request<AgingReport>(`/api/v1/organizations/${orgId}/payables/aging${qs}`);
+  },
+
+  getSupplierStatement: (orgId: string, supplierId: string) =>
+    request<PartyStatement>(
+      `/api/v1/organizations/${orgId}/suppliers/${supplierId}/statement`
     ),
 };

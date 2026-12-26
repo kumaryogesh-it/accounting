@@ -7,6 +7,7 @@ use axum::{
 use uuid::Uuid;
 
 use crate::common::{
+    billing::{AgingQuery, AgingReport, PartyStatement, StatementQuery},
     error::AppError,
     pagination::{PaginatedResponse, PaginationParams},
 };
@@ -255,5 +256,50 @@ pub async fn cancel_invoice(
     };
     let res = AccountsReceivableService::cancel_invoice(&state.pool, &ctx, org_id, invoice_id, req)
         .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/receivables/aging",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), AgingQuery),
+    responses((status = 200, description = "Accounts Receivable Aging Report", body = AgingReport))
+)]
+pub async fn get_ar_aging(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(query): Query<AgingQuery>,
+) -> Result<Json<AgingReport>, AppError> {
+    let res =
+        AccountsReceivableService::get_aging(&state.pool, &ctx, org_id, query.as_of_date).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/customers/{customer_id}/statement",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("customer_id" = Uuid, Path), StatementQuery),
+    responses((status = 200, description = "Customer Statement", body = PartyStatement))
+)]
+pub async fn get_customer_statement(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, customer_id)): Path<(Uuid, Uuid)>,
+    Query(query): Query<StatementQuery>,
+) -> Result<Json<PartyStatement>, AppError> {
+    let res = AccountsReceivableService::get_customer_statement(
+        &state.pool,
+        &ctx,
+        org_id,
+        customer_id,
+        query.start_date,
+        query.end_date,
+    )
+    .await?;
     Ok(Json(res))
 }

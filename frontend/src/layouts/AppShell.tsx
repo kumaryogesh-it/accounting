@@ -36,87 +36,105 @@ export function AppShell() {
     navigate("/auth");
   };
 
-  const navItems = [
-    { to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+  const navSections = [
     {
-      to: "/sales/invoices",
-      label: t.nav.invoices,
-      icon: Receipt,
-      show: hasPermission("invoice:read"),
+      heading: "Overview",
+      items: [{ to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true }],
     },
     {
-      to: "/purchases/bills",
-      label: t.nav.bills,
-      icon: Truck,
-      show: hasPermission("bill:read"),
+      heading: "Receivables & Payables",
+      items: [
+        {
+          to: "/receivables",
+          label: t.nav.invoices,
+          icon: Receipt,
+          show: hasPermission("invoice:read"),
+        },
+        {
+          to: "/payables",
+          label: t.nav.bills,
+          icon: Truck,
+          show: hasPermission("bill:read"),
+        },
+        {
+          to: "/banking",
+          label: t.nav.banking,
+          icon: Landmark,
+          show: hasPermission("banking:read"),
+        },
+      ].filter((item) => item.show),
     },
     {
-      to: "/banking",
-      label: t.nav.banking,
-      icon: Landmark,
-      show: hasPermission("banking:read"),
+      heading: "General Accounting",
+      items: [
+        {
+          to: "/accounting/accounts",
+          label: t.nav.accounts,
+          icon: BookOpen,
+          show: hasPermission("account:read"),
+        },
+        {
+          to: "/accounting/journals",
+          label: t.nav.journals,
+          icon: FileSpreadsheet,
+          show: hasPermission("journal:read"),
+        },
+        {
+          to: "/accounting/ledger",
+          label: t.nav.ledger,
+          icon: Scale,
+          show: hasPermission("ledger:read"),
+        },
+        {
+          to: "/accounting/periods",
+          label: t.nav.periods,
+          icon: Calendar,
+          show: hasPermission("period:read"),
+        },
+        {
+          to: "/accounting/currencies",
+          label: t.nav.currencies,
+          icon: Coins,
+          show: hasPermission("currency:read"),
+        },
+      ].filter((item) => item.show),
     },
     {
-      to: "/accounting/accounts",
-      label: t.nav.accounts,
-      icon: BookOpen,
-      show: hasPermission("account:read"),
+      heading: "Workspace & AI",
+      items: [
+        {
+          to: "/organizations",
+          label: t.nav.organizations,
+          icon: Building2,
+          show: hasPermission("organization:list"),
+        },
+        {
+          to: "/team",
+          label: t.nav.team,
+          icon: Users,
+          show: hasPermission("tenant:read"),
+        },
+        {
+          to: "/mcp",
+          label: t.nav.mcp,
+          icon: Bot,
+          show: hasPermission("mcp_token:read"),
+        },
+        {
+          to: "/audit",
+          label: t.nav.audit,
+          icon: FileSearch,
+          show: hasPermission("audit:read"),
+        },
+        {
+          to: "/errors",
+          label: t.nav.errors,
+          icon: AlertTriangle,
+          show: hasPermission("error_log:read"),
+        },
+      ].filter((item) => item.show),
     },
-    {
-      to: "/accounting/journals",
-      label: t.nav.journals,
-      icon: FileSpreadsheet,
-      show: hasPermission("journal:read"),
-    },
-    {
-      to: "/accounting/ledger",
-      label: t.nav.ledger,
-      icon: Scale,
-      show: hasPermission("ledger:read"),
-    },
-    {
-      to: "/accounting/periods",
-      label: t.nav.periods,
-      icon: Calendar,
-      show: hasPermission("period:read"),
-    },
-    {
-      to: "/accounting/currencies",
-      label: t.nav.currencies,
-      icon: Coins,
-      show: hasPermission("currency:read"),
-    },
-    {
-      to: "/organizations",
-      label: t.nav.organizations,
-      icon: Building2,
-      show: hasPermission("organization:list"),
-    },
-    {
-      to: "/team",
-      label: t.nav.team,
-      icon: Users,
-      show: hasPermission("tenant:read"),
-    },
-    {
-      to: "/mcp",
-      label: t.nav.mcp,
-      icon: Bot,
-      show: hasPermission("mcp_token:read"),
-    },
-    {
-      to: "/audit",
-      label: t.nav.audit,
-      icon: FileSearch,
-      show: hasPermission("audit:read"),
-    },
-    {
-      to: "/errors",
-      label: t.nav.errors,
-      icon: AlertTriangle,
-      show: hasPermission("error_log:read"),
-    },
-  ].filter((item) => item.show);
+  ].filter((sec) => sec.items.length > 0);
 
   return (
     <div className="min-h-screen flex bg-slate-50">
@@ -128,32 +146,39 @@ export function AppShell() {
             </div>
             <div>
               <div className="font-semibold text-base tracking-tight">{t.appName}</div>
-              <div className="text-[11px] text-slate-400">Phase 2 · Double-Entry Core</div>
+              <div className="text-[11px] text-slate-400">AI-First Accounting Core</div>
             </div>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === "/"}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? "bg-brand-600 text-white"
-                      : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                  }`
-                }
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
+          {navSections.map((section) => (
+            <div key={section.heading} className="space-y-1">
+              <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {section.heading}
+              </div>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === "/"}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                        isActive
+                          ? "bg-brand-600 text-white"
+                          : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                      }`
+                    }
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-3">

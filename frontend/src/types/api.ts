@@ -668,3 +668,72 @@ export interface ReconciliationDetail extends BankReconciliation {
   unmatched_bank_transactions: BankTransaction[];
   unreconciled_gl_lines: UnreconciledGlLine[];
 }
+
+export interface AgingBuckets {
+  current: string;
+  days_1_30: string;
+  days_31_60: string;
+  days_61_90: string;
+  days_90_plus: string;
+  total: string;
+}
+
+export interface AgingPartySummary {
+  party_id: string;
+  party_code: string;
+  party_name: string;
+  document_count: number;
+  buckets: AgingBuckets;
+}
+
+export interface AgingDocumentItem {
+  document_id: string;
+  document_number: string;
+  party_id: string;
+  party_name: string;
+  issue_date: string;
+  due_date: string;
+  days_overdue: number;
+  bucket: string;
+  currency_code: string;
+  total_amount: string;
+  amount_paid: string;
+  outstanding_amount: string;
+  functional_outstanding: string;
+  status: string;
+}
+
+export interface AgingReport {
+  organization_id: string;
+  functional_currency: string;
+  as_of_date: string;
+  summary: AgingBuckets;
+  parties: AgingPartySummary[];
+  documents: AgingDocumentItem[];
+}
+
+export interface StatementEntry {
+  entry_date: string;
+  entry_type: string;
+  reference: string;
+  description: string;
+  currency_code: string;
+  debit_amount: string;
+  credit_amount: string;
+  running_balance: string;
+  status: string;
+}
+
+export interface PartyStatement {
+  organization_id: string;
+  party_id: string;
+  party_code: string;
+  party_name: string;
+  currency_code: string;
+  start_date: string | null;
+  end_date: string | null;
+  total_invoiced: string;
+  total_paid: string;
+  closing_balance: string;
+  entries: StatementEntry[];
+}

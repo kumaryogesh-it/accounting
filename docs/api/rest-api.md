@@ -54,12 +54,14 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET /api/v1/organizations/{org_id}/currencies/revaluations` & `POST .../revalue` — Foreign currency balance revaluation posting FX gain/loss double-entry journals.
 
 ## Phase 4: Accounts Receivable & Accounts Payable (`/api/v1/organizations/{org_id}/...`)
-- `GET/POST /customers`, `GET/PATCH /customers/{id}` — Customer directory management (`customer:read` / `customer:manage`).
+- `GET/POST /customers`, `GET/PATCH /customers/{id}`, `GET /customers/{id}/statement` — Customer directory management and chronological statement (`customer:read` / `customer:manage`).
 - `GET/POST /invoices`, `GET/PATCH /invoices/{id}` — Sales invoice creation & draft editing (`invoice:read` / `invoice:create`).
 - `POST /invoices/{id}/approve`, `POST /invoices/{id}/send`, `POST /invoices/{id}/payments`, `POST /invoices/{id}/cancel` — Approves (posting Debit AR / Credit Revenue & Tax), marks sent, records customer receipts (posting Debit Cash / Credit AR), or cancels unpaid invoices (reversing posted GL entries).
-- `GET/POST /suppliers`, `GET/PATCH /suppliers/{id}` — Supplier/vendor directory management (`supplier:read` / `supplier:manage`).
+- `GET /receivables/aging` — Accounts Receivable 30/60/90+ day aging summary & open invoices (`invoice:read`).
+- `GET/POST /suppliers`, `GET/PATCH /suppliers/{id}`, `GET /suppliers/{id}/statement` — Supplier/vendor directory management and chronological statement (`supplier:read` / `supplier:manage`).
 - `GET/POST /bills`, `GET/PATCH /bills/{id}` — Supplier bill entry & draft editing (`bill:read` / `bill:create`).
 - `POST /bills/{id}/approve`, `POST /bills/{id}/payments`, `POST /bills/{id}/cancel` — Approves (posting Debit Expense & Tax / Credit AP), records vendor payments (posting Debit AP / Credit Cash), or cancels unpaid bills (reversing posted GL entries).
+- `GET /payables/aging` — Accounts Payable 30/60/90+ day aging summary & open bills (`bill:read`).
 
 ## Phase 4: Banking & Bank Reconciliation (`/api/v1/organizations/{org_id}/...`)
 - `GET/POST /bank-accounts` — Lists and creates bank accounts linked to active asset GL accounts (`banking:read` / `banking:manage`).

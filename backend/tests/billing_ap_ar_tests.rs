@@ -435,6 +435,99 @@ async fn test_ap_ar_invoices_bills_payments_reversals_and_double_entry_invariant
     .unwrap();
     assert_eq!(paid_bill["status"], "paid");
 
+    // 5b. Create an open overdue invoice & open bill, then verify AR/AP Aging & Statements (REST + MCP)
+    let (st, open_inv) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/invoices", org_id),
+        Some(&token_a),
+        Some(json!({
+            "customer_id": customer_id,
+            "issue_date": "2026-11-01",
+            "due_date": "2026-11-15",
+            "lines": [{
+                "description": "Overdue Retainer",
+                "quantity": "1",
+                "unit_price": "300.00",
+                "tax_rate": "0",
+                "revenue_account_id": rev_id
+            }]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let open_inv_id = open_inv["id"].as_str().unwrap().to_string();
+    let (st, _) = send_json(
+        &app,
+        "POST",
+        &format!(
+            "/api/v1/organizations/{}/invoices/{}/approve",
+            org_id, open_inv_id
+        ),
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, ar_aging) = send_json(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/organizations/{}/receivables/aging?as_of_date=2026-12-30",
+            org_id
+        ),
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let days_31_60: rust_decimal::Decimal = ar_aging["summary"]["days_31_60"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(days_31_60, rust_decimal::Decimal::new(30000, 2));
+
+    let (st, cust_stmt) = send_json(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/organizations/{}/customers/{}/statement",
+            org_id, customer_id
+        ),
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let closing: rust_decimal::Decimal = cust_stmt["closing_balance"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(closing, rust_decimal::Decimal::new(30000, 2));
+
+    let (_, mcp_ar) = mcp_call(
+        &app,
+        &mcp_tok,
+        5,
+        "report_accounts_receivable",
+        json!({ "organization_id": org_id, "as_of_date": "2026-12-30" }),
+    )
+    .await;
+    assert!(mcp_ar["error"].is_null());
+
+    let (_, mcp_ap) = mcp_call(
+        &app,
+        &mcp_tok,
+        6,
+        "report_accounts_payable",
+        json!({ "organization_id": org_id, "as_of_date": "2026-12-30" }),
+    )
+    .await;
+    assert!(mcp_ap["error"].is_null());
+
     // 6. Verify General Ledger Trial Balance reconciles 100% (Debits == Credits)
     let (st, tb) = send_json(
         &app,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2] - Dedicated Accounts Receivable & Accounts Payable Sections (2026-12-26)
+
+### Added
+- Implemented backend AR/AP aging report builders (`build_aging_report` in `common/billing.rs`) and chronological customer/supplier ledger statement queries (`AccountsReceivableService::get_aging`, `get_customer_statement`, `AccountsPayableService::get_aging`, `get_supplier_statement`).
+- Added REST endpoints (`GET /receivables/aging`, `/customers/{id}/statement`, `GET /payables/aging`, `/suppliers/{id}/statement`) and 4 MCP tools (`report_accounts_receivable`, `customer_statement_get`, `report_accounts_payable`, `supplier_statement_get`).
+- Organized sidebar navigation into dedicated **Receivables & Payables**, **General Accounting**, and **Workspace & AI** sections and built `/receivables` (`AccountsReceivablePage`) and `/payables` (`AccountsPayablePage`) hubs with live Aging KPIs, Party Statements, and Invoices/Bills tabs.
+
 ## [0.4.1] - Banking & Bank Reconciliation (2026-12-26)
 
 ### Added

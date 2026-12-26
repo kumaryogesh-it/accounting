@@ -51,6 +51,8 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "invoice_send" => Some("invoice:send"),
         "invoice_record_payment" => Some("invoice:pay"),
         "invoice_cancel" => Some("invoice:cancel"),
+        "report_accounts_receivable" => Some("invoice:read"),
+        "customer_statement_get" => Some("customer:read"),
         "supplier_list" | "supplier_get" => Some("supplier:read"),
         "supplier_create" | "supplier_update" => Some("supplier:manage"),
         "bill_list" | "bill_get" => Some("bill:read"),
@@ -58,6 +60,8 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "bill_approve" => Some("bill:approve"),
         "bill_pay" => Some("bill:pay"),
         "bill_cancel" => Some("bill:cancel"),
+        "report_accounts_payable" => Some("bill:read"),
+        "supplier_statement_get" => Some("supplier:read"),
         // Phase 4: Banking & Bank Reconciliation
         "bank_account_list"
         | "bank_transaction_list"

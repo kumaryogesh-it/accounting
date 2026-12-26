@@ -7,6 +7,7 @@ use axum::{
 use uuid::Uuid;
 
 use crate::common::{
+    billing::{AgingQuery, AgingReport, PartyStatement, StatementQuery},
     error::AppError,
     pagination::{PaginatedResponse, PaginationParams},
 };
@@ -231,5 +232,50 @@ pub async fn cancel_bill(
             .map_err(|e| AppError::Validation(format!("Invalid JSON body: {}", e)))?
     };
     let res = AccountsPayableService::cancel_bill(&state.pool, &ctx, org_id, bill_id, req).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/payables/aging",
+    tag = "Accounts Payable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), AgingQuery),
+    responses((status = 200, description = "Accounts Payable Aging Report", body = AgingReport))
+)]
+pub async fn get_ap_aging(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(query): Query<AgingQuery>,
+) -> Result<Json<AgingReport>, AppError> {
+    let res =
+        AccountsPayableService::get_aging(&state.pool, &ctx, org_id, query.as_of_date).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/suppliers/{supplier_id}/statement",
+    tag = "Accounts Payable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("supplier_id" = Uuid, Path), StatementQuery),
+    responses((status = 200, description = "Supplier Statement", body = PartyStatement))
+)]
+pub async fn get_supplier_statement(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, supplier_id)): Path<(Uuid, Uuid)>,
+    Query(query): Query<StatementQuery>,
+) -> Result<Json<PartyStatement>, AppError> {
+    let res = AccountsPayableService::get_supplier_statement(
+        &state.pool,
+        &ctx,
+        org_id,
+        supplier_id,
+        query.start_date,
+        query.end_date,
+    )
+    .await?;
     Ok(Json(res))
 }

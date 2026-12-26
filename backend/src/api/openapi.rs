@@ -8,6 +8,10 @@ use crate::auth::service::{
     McpTokenRecord, MeResponse, RefreshRequest, RegisterRequest, TenantSummary,
 };
 use crate::common::{
+    billing::{
+        AgingBuckets, AgingDocumentItem, AgingPartySummary, AgingReport, PartyStatement,
+        StatementEntry,
+    },
     error::{ErrorBody, ErrorResponse},
     pagination::PaginatedResponse,
 };
@@ -155,6 +159,8 @@ impl Modify for BearerSecurityAddon {
         crate::api::receivables::send_invoice,
         crate::api::receivables::record_payment,
         crate::api::receivables::cancel_invoice,
+        crate::api::receivables::get_ar_aging,
+        crate::api::receivables::get_customer_statement,
         crate::api::payables::list_suppliers,
         crate::api::payables::create_supplier,
         crate::api::payables::get_supplier,
@@ -166,6 +172,8 @@ impl Modify for BearerSecurityAddon {
         crate::api::payables::approve_bill,
         crate::api::payables::pay_bill,
         crate::api::payables::cancel_bill,
+        crate::api::payables::get_ap_aging,
+        crate::api::payables::get_supplier_statement,
         crate::api::banking::list_bank_accounts,
         crate::api::banking::create_bank_account,
         crate::api::banking::list_transactions,
@@ -288,6 +296,12 @@ impl Modify for BearerSecurityAddon {
             MatchReconciliationRequest,
             RecordBankAdjustmentRequest,
             PaginatedResponse<BankTransaction>,
+            AgingBuckets,
+            AgingPartySummary,
+            AgingDocumentItem,
+            AgingReport,
+            StatementEntry,
+            PartyStatement,
         )
     )
 )]

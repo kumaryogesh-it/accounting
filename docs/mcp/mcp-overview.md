@@ -47,10 +47,10 @@ Every `tools/call` checks:
 | `ledger_get`, `ledger_search`, `ledger_account_transactions`, `ledger_trial_balance`, `ledger_account_balance` | `ledger:read` | Query posted General Ledger and Trial Balance |
 | `currency_get_exchange_rate`, `currency_convert` | `currency:read` | Lookup historical/inverse exchange rates and convert monetary amounts |
 | `currency_update_exchange_rate`, `currency_revaluation` | `currency:manage` | Record dated FX rates and run foreign-currency balance revaluations |
-| `customer_list`, `customer_get`, `customer_create`, `customer_update` | `customer:*` | Manage customers for Accounts Receivable |
-| `invoice_list`, `invoice_get`, `invoice_create`, `invoice_update`, `invoice_approve`, `invoice_send`, `invoice_record_payment`, `invoice_cancel` | `invoice:*` | Create, approve (posting GL), send, collect payments, and cancel sales invoices |
-| `supplier_list`, `supplier_get`, `supplier_create`, `supplier_update` | `supplier:*` | Manage suppliers for Accounts Payable |
-| `bill_list`, `bill_get`, `bill_create`, `bill_update`, `bill_approve`, `bill_pay`, `bill_cancel` | `bill:*` | Enter, approve (posting GL), pay, and cancel supplier bills |
+| `customer_list`, `customer_get`, `customer_create`, `customer_update`, `customer_statement_get` | `customer:*` | Manage customers and retrieve chronological ledger statements |
+| `invoice_list`, `invoice_get`, `invoice_create`, `invoice_update`, `invoice_approve`, `invoice_send`, `invoice_record_payment`, `invoice_cancel`, `report_accounts_receivable` | `invoice:*` | Create, approve (posting GL), send, collect payments, cancel sales invoices, and run AR aging |
+| `supplier_list`, `supplier_get`, `supplier_create`, `supplier_update`, `supplier_statement_get` | `supplier:*` | Manage suppliers and retrieve chronological ledger statements |
+| `bill_list`, `bill_get`, `bill_create`, `bill_update`, `bill_approve`, `bill_pay`, `bill_cancel`, `report_accounts_payable` | `bill:*` | Enter, approve (posting GL), pay, cancel supplier bills, and run AP aging |
 | `bank_account_list`, `bank_account_create`, `bank_transaction_list`, `bank_transaction_import` | `banking:*` | Manage bank accounts and import CSV/JSON statements with duplicate detection |
 | `bank_reconciliation_list`, `bank_reconciliation_get`, `bank_reconciliation_start`, `bank_reconciliation_auto_match`, `bank_reconciliation_match`, `bank_reconciliation_unmatch`, `bank_reconciliation_adjust`, `bank_reconciliation_complete` | `banking:read` / `banking:manage` | Reconcile bank statements against posted GL lines and post fee/interest adjustments |
 

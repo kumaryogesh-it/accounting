@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -433,6 +434,62 @@ pub fn billing_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "report_accounts_receivable",
+            description: "Generate Accounts Receivable aging report across 30/60/90+ day overdue buckets.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "as_of_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "customer_statement_get",
+            description: "Generate a customer ledger statement of posted invoices, receipts, and running balance.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "customer_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "customer_id": { "type": "string", "format": "uuid" },
+                    "start_date": { "type": "string", "format": "date" },
+                    "end_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "report_accounts_payable",
+            description: "Generate Accounts Payable aging report across 30/60/90+ day overdue buckets.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "as_of_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "supplier_statement_get",
+            description: "Generate a supplier ledger statement of posted bills, payments, and running balance.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "supplier_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "supplier_id": { "type": "string", "format": "uuid" },
+                    "start_date": { "type": "string", "format": "date" },
+                    "end_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
 }
 
@@ -461,6 +518,25 @@ struct PartyListArgs {
 struct CustomerIdArg {
     organization_id: Uuid,
     customer_id: Uuid,
+}
+#[derive(Deserialize)]
+struct AgingArgs {
+    organization_id: Uuid,
+    as_of_date: Option<NaiveDate>,
+}
+#[derive(Deserialize)]
+struct CustomerStmtArgs {
+    organization_id: Uuid,
+    customer_id: Uuid,
+    start_date: Option<NaiveDate>,
+    end_date: Option<NaiveDate>,
+}
+#[derive(Deserialize)]
+struct SupplierStmtArgs {
+    organization_id: Uuid,
+    supplier_id: Uuid,
+    start_date: Option<NaiveDate>,
+    end_date: Option<NaiveDate>,
 }
 #[derive(Deserialize)]
 struct CustomerCreateArgs {
@@ -922,6 +998,62 @@ pub async fn call_billing_tool(
                     a.organization_id,
                     a.bill_id,
                     CancelDocumentRequest { reason: a.reason },
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "report_accounts_receivable" => Some(
+            async {
+                let a: AgingArgs = parse(arguments)?;
+                let r = AccountsReceivableService::get_aging(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.as_of_date,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "customer_statement_get" => Some(
+            async {
+                let a: CustomerStmtArgs = parse(arguments)?;
+                let r = AccountsReceivableService::get_customer_statement(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.customer_id,
+                    a.start_date,
+                    a.end_date,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "report_accounts_payable" => Some(
+            async {
+                let a: AgingArgs = parse(arguments)?;
+                let r =
+                    AccountsPayableService::get_aging(pool, ctx, a.organization_id, a.as_of_date)
+                        .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "supplier_statement_get" => Some(
+            async {
+                let a: SupplierStmtArgs = parse(arguments)?;
+                let r = AccountsPayableService::get_supplier_statement(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.supplier_id,
+                    a.start_date,
+                    a.end_date,
                 )
                 .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
