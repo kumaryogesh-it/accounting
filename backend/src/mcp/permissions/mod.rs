@@ -42,6 +42,22 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         // Phase 5: Multi-Currency & FX
         "currency_get_exchange_rate" | "currency_convert" => Some("currency:read"),
         "currency_update_exchange_rate" | "currency_revaluation" => Some("currency:manage"),
+        // Phase 4: Accounts Receivable & Accounts Payable
+        "customer_list" | "customer_get" => Some("customer:read"),
+        "customer_create" | "customer_update" => Some("customer:manage"),
+        "invoice_list" | "invoice_get" => Some("invoice:read"),
+        "invoice_create" | "invoice_update" => Some("invoice:create"),
+        "invoice_approve" => Some("invoice:approve"),
+        "invoice_send" => Some("invoice:send"),
+        "invoice_record_payment" => Some("invoice:pay"),
+        "invoice_cancel" => Some("invoice:cancel"),
+        "supplier_list" | "supplier_get" => Some("supplier:read"),
+        "supplier_create" | "supplier_update" => Some("supplier:manage"),
+        "bill_list" | "bill_get" => Some("bill:read"),
+        "bill_create" | "bill_update" => Some("bill:create"),
+        "bill_approve" => Some("bill:approve"),
+        "bill_pay" => Some("bill:pay"),
+        "bill_cancel" => Some("bill:cancel"),
         _ => None,
     }
 }

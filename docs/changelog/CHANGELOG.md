@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0] - Accounts Receivable (Invoices) & Accounts Payable (Bills) (2026-12-26)
+
+### Added
+- Added PostgreSQL migration `0009_create_ap_ar_invoicing.sql` introducing `customers`, `suppliers`, `invoices`, `invoice_lines`, `bills`, `bill_lines`, `payments`, and fine-grained AP/AR RBAC permissions.
+- Added shared exact-decimal billing calculations in `common/billing.rs` and atomic system posting (`JournalService::post_system_journal_tx`) / reversal (`JournalService::reverse_tx`) helpers ensuring double-entry invariants across invoice approval, customer payment, bill approval, supplier payment, and cancellations.
+- Implemented `AccountsReceivableService` and `AccountsPayableService` alongside REST API endpoints (`/customers`, `/invoices`, `/suppliers`, `/bills`) and 23 MCP tools (`customer_*`, `invoice_*`, `supplier_*`, `bill_*`).
+- Built `InvoicesPage` (`/sales/invoices`) and `BillsPage` (`/purchases/bills`) web UI workflows, seeded demo AP/AR records in `seed_demo`, and added automated Rust, PostgreSQL, MCP, and Vitest tests.
+
 ## [0.3.1] - Multi-Company Onboarding & Workspace Switching (2026-12-26)
 
 ### Added & Fixed

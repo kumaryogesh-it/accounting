@@ -13,6 +13,8 @@ import { PeriodsPage } from "./pages/PeriodsPage";
 import { JournalsPage } from "./pages/JournalsPage";
 import { LedgerPage } from "./pages/LedgerPage";
 import { CurrenciesPage } from "./pages/CurrenciesPage";
+import { InvoicesPage } from "./pages/InvoicesPage";
+import { BillsPage } from "./pages/BillsPage";
 import { TeamPage } from "./pages/TeamPage";
 import { McpPage } from "./pages/McpPage";
 import { AuditPage } from "./pages/AuditPage";
@@ -59,6 +61,8 @@ export function App() {
                   <Route path="accounting/journals" element={<JournalsPage />} />
                   <Route path="accounting/ledger" element={<LedgerPage />} />
                   <Route path="accounting/currencies" element={<CurrenciesPage />} />
+                  <Route path="sales/invoices" element={<InvoicesPage />} />
+                  <Route path="purchases/bills" element={<BillsPage />} />
                   <Route path="organizations" element={<OrganizationsPage />} />
                   <Route path="organizations/:id" element={<OrganizationDetailPage />} />
                   <Route path="team" element={<TeamPage />} />

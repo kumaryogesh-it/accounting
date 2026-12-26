@@ -22,6 +22,20 @@ use crate::modules::{
 
 pub struct JournalService;
 
+pub struct SystemJournalParams {
+    pub transaction_date: NaiveDate,
+    pub posting_date: NaiveDate,
+    pub currency_code: String,
+    pub exchange_rate: Decimal,
+    pub exchange_rate_date: Option<NaiveDate>,
+    pub exchange_rate_source: String,
+    pub reference_number: Option<String>,
+    pub description: String,
+    pub source_type: String,
+    pub source_id: Uuid,
+    pub lines: Vec<JournalLineInput>,
+}
+
 pub struct ValidatedJournalTotals {
     pub total_debit: Decimal,
     pub total_credit: Decimal,
@@ -711,8 +725,20 @@ impl JournalService {
         RbacService::require_permission(pool, ctx, Some(org_id), "journal:reverse").await?;
 
         let mut tx = pool.begin().await?;
-        let orig =
-            Self::fetch_entry_for_update_tx(&mut tx, ctx.tenant_id, org_id, journal_id).await?;
+        let detail = Self::reverse_tx(&mut tx, ctx, org_id, journal_id, req).await?;
+        tx.commit().await?;
+        Ok(detail)
+    }
+
+    /// Reverses a posted journal entry inside an existing transaction (shared by manual reversals and AR/AP cancellations).
+    pub(crate) async fn reverse_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        journal_id: Uuid,
+        req: ReverseJournalRequest,
+    ) -> Result<JournalEntryDetail, AppError> {
+        let orig = Self::fetch_entry_for_update_tx(tx, ctx.tenant_id, org_id, journal_id).await?;
 
         if orig.status != "posted" {
             return Err(AppError::Conflict(format!(
@@ -721,17 +747,17 @@ impl JournalService {
             )));
         }
 
-        let orig_lines = Self::fetch_lines_tx(&mut tx, journal_id).await?;
+        let orig_lines = Self::fetch_lines_tx(tx, journal_id).await?;
         let rev_date = req.reversal_date.unwrap_or(orig.posting_date);
         let rev_period_id =
-            Self::resolve_period_tx(&mut tx, ctx.tenant_id, org_id, rev_date, None).await?;
+            Self::resolve_period_tx(tx, ctx.tenant_id, org_id, rev_date, None).await?;
 
         let period_status: String = sqlx::query_scalar(
             "SELECT status FROM accounting_periods WHERE id = $1 AND organization_id = $2",
         )
         .bind(rev_period_id)
         .bind(org_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
         if period_status != "open" {
             return Err(AppError::Conflict(format!(
@@ -740,7 +766,7 @@ impl JournalService {
             )));
         }
 
-        let rev_number = Self::next_journal_number_tx(&mut tx, org_id, rev_date).await?;
+        let rev_number = Self::next_journal_number_tx(tx, org_id, rev_date).await?;
         let desc = match req.reason {
             Some(r) if !r.trim().is_empty() => {
                 format!("Reversal of {}: {}", orig.journal_number, r.trim())
@@ -784,7 +810,7 @@ impl JournalService {
         .bind(orig.total_credit)
         .bind(orig.total_debit)
         .bind(ctx.user_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
 
         // Swap debits and credits on every line
@@ -810,7 +836,7 @@ impl JournalService {
             .bind(l.debit_amount)
             .bind(l.functional_credit)
             .bind(l.functional_debit)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         }
 
@@ -831,7 +857,7 @@ impl JournalService {
         .bind(ctx.tenant_id)
         .bind(org_id)
         .bind(ctx.user_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
 
         // Mark original journal as reversed (allowed by trigger_enforce_journal_invariants)
@@ -846,13 +872,13 @@ impl JournalService {
         .bind(ctx.tenant_id)
         .bind(org_id)
         .bind(rev_posted.id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
-        let rev_lines = Self::fetch_lines_tx(&mut tx, rev_posted.id).await?;
+        let rev_lines = Self::fetch_lines_tx(tx, rev_posted.id).await?;
 
         AuditService::record(
-            &mut *tx,
+            &mut **tx,
             ctx,
             AuditEvent {
                 organization_id: Some(org_id),
@@ -869,11 +895,180 @@ impl JournalService {
         )
         .await?;
 
-        tx.commit().await?;
         Ok(JournalEntryDetail {
             entry: rev_posted,
             lines: rev_lines,
         })
+    }
+
+    /// Creates, validates, and atomically posts a double-entry system journal inside an existing transaction.
+    pub(crate) async fn post_system_journal_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        params: SystemJournalParams,
+    ) -> Result<Uuid, AppError> {
+        let period_id =
+            Self::resolve_period_tx(tx, ctx.tenant_id, org_id, params.posting_date, None).await?;
+        let period_status: String = sqlx::query_scalar(
+            "SELECT status FROM accounting_periods WHERE id = $1 AND organization_id = $2",
+        )
+        .bind(period_id)
+        .bind(org_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if period_status != "open" {
+            return Err(AppError::Conflict(format!(
+                "Accounting period is '{}' and cannot accept postings",
+                period_status
+            )));
+        }
+
+        Self::validate_accounts_tx(
+            tx,
+            ctx.tenant_id,
+            org_id,
+            &params.lines,
+            &params.currency_code,
+        )
+        .await?;
+
+        let fn_dp: i16 = sqlx::query_scalar(
+            r#"
+            SELECT c.decimal_places
+            FROM organizations o
+            JOIN currencies c ON c.code = o.functional_currency
+            WHERE o.id = $1 AND o.tenant_id = $2
+            "#,
+        )
+        .bind(org_id)
+        .bind(ctx.tenant_id)
+        .fetch_one(&mut **tx)
+        .await?;
+
+        let mut functional_pairs: Vec<(Decimal, Decimal)> = params
+            .lines
+            .iter()
+            .map(|l| {
+                (
+                    (l.debit_amount * params.exchange_rate).round_dp(fn_dp as u32),
+                    (l.credit_amount * params.exchange_rate).round_dp(fn_dp as u32),
+                )
+            })
+            .collect();
+
+        // Reconcile any multi-line FX rounding residual on the largest balancing line so functional debits == functional credits.
+        let sum_fn_debit: Decimal = functional_pairs.iter().map(|(d, _)| *d).sum();
+        let sum_fn_credit: Decimal = functional_pairs.iter().map(|(_, c)| *c).sum();
+        let fn_diff = sum_fn_debit - sum_fn_credit;
+        if fn_diff != Decimal::ZERO {
+            if fn_diff > Decimal::ZERO {
+                if let Some((idx, _)) = functional_pairs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, c))| *c > Decimal::ZERO)
+                    .max_by_key(|(_, (_, c))| *c)
+                {
+                    functional_pairs[idx].1 += fn_diff;
+                }
+            } else if let Some((idx, _)) = functional_pairs
+                .iter()
+                .enumerate()
+                .filter(|(_, (d, _))| *d > Decimal::ZERO)
+                .max_by_key(|(_, (d, _))| *d)
+            {
+                functional_pairs[idx].0 += fn_diff.abs();
+            }
+        }
+
+        let total_debit: Decimal = params.lines.iter().map(|l| l.debit_amount).sum();
+        let total_credit: Decimal = params.lines.iter().map(|l| l.credit_amount).sum();
+        if total_debit <= Decimal::ZERO || total_debit != total_credit {
+            return Err(AppError::Validation(format!(
+                "System journal does not balance: debits ({}) != credits ({})",
+                total_debit, total_credit
+            )));
+        }
+
+        let journal_number = Self::next_journal_number_tx(tx, org_id, params.posting_date).await?;
+
+        let entry_id: Uuid = sqlx::query_scalar(
+            r#"
+            INSERT INTO journal_entries (
+                tenant_id, organization_id, journal_number, transaction_date, posting_date,
+                period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source,
+                reference_number, description, source_type, source_id, status,
+                total_debit, total_credit, created_by, approved_by, approved_at
+            )
+            VALUES (
+                $1, $2, $3, $4, $5,
+                $6, $7, $8, $9, $10,
+                $11, $12, $13, $14, 'approved',
+                $15, $16, $17, $17, NOW()
+            )
+            RETURNING id
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(&journal_number)
+        .bind(params.transaction_date)
+        .bind(params.posting_date)
+        .bind(period_id)
+        .bind(&params.currency_code)
+        .bind(params.exchange_rate)
+        .bind(params.exchange_rate_date)
+        .bind(&params.exchange_rate_source)
+        .bind(&params.reference_number)
+        .bind(params.description.trim())
+        .bind(&params.source_type)
+        .bind(params.source_id)
+        .bind(total_debit)
+        .bind(total_credit)
+        .bind(ctx.user_id)
+        .fetch_one(&mut **tx)
+        .await?;
+
+        Self::insert_lines_tx(
+            tx,
+            ctx.tenant_id,
+            org_id,
+            entry_id,
+            &params.currency_code,
+            &params.lines,
+            &functional_pairs,
+        )
+        .await?;
+
+        sqlx::query(
+            "UPDATE journal_entries SET status = 'posted', posted_by = $2, posted_at = NOW() WHERE id = $1",
+        )
+        .bind(entry_id)
+        .bind(ctx.user_id)
+        .execute(&mut **tx)
+        .await?;
+
+        AuditService::record(
+            &mut **tx,
+            ctx,
+            AuditEvent {
+                organization_id: Some(org_id),
+                action: "journal.posted",
+                resource_type: "journal_entry",
+                resource_id: Some(entry_id),
+                previous_values: None,
+                new_values: Some(json!({
+                    "journal_number": journal_number,
+                    "source_type": params.source_type,
+                    "source_id": params.source_id,
+                    "total_debit": total_debit.to_string(),
+                    "total_credit": total_credit.to_string()
+                })),
+            },
+        )
+        .await?;
+
+        Ok(entry_id)
     }
 
     pub async fn delete_draft(

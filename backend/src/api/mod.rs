@@ -9,8 +9,10 @@ pub mod ledger;
 pub mod mcp_tokens;
 pub mod openapi;
 pub mod organizations;
+pub mod payables;
 pub mod periods;
 pub mod rbac;
+pub mod receivables;
 pub mod tenants;
 
 use axum::{
@@ -203,6 +205,68 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/currencies/revalue",
             post(currencies::revalue),
+        )
+        // Accounts Receivable: Customers & Invoices (Phase 4)
+        .route(
+            "/organizations/{org_id}/customers",
+            get(receivables::list_customers).post(receivables::create_customer),
+        )
+        .route(
+            "/organizations/{org_id}/customers/{customer_id}",
+            get(receivables::get_customer).patch(receivables::update_customer),
+        )
+        .route(
+            "/organizations/{org_id}/invoices",
+            get(receivables::list_invoices).post(receivables::create_invoice),
+        )
+        .route(
+            "/organizations/{org_id}/invoices/{invoice_id}",
+            get(receivables::get_invoice).patch(receivables::update_invoice),
+        )
+        .route(
+            "/organizations/{org_id}/invoices/{invoice_id}/approve",
+            post(receivables::approve_invoice),
+        )
+        .route(
+            "/organizations/{org_id}/invoices/{invoice_id}/send",
+            post(receivables::send_invoice),
+        )
+        .route(
+            "/organizations/{org_id}/invoices/{invoice_id}/payments",
+            post(receivables::record_payment),
+        )
+        .route(
+            "/organizations/{org_id}/invoices/{invoice_id}/cancel",
+            post(receivables::cancel_invoice),
+        )
+        // Accounts Payable: Suppliers & Bills (Phase 4)
+        .route(
+            "/organizations/{org_id}/suppliers",
+            get(payables::list_suppliers).post(payables::create_supplier),
+        )
+        .route(
+            "/organizations/{org_id}/suppliers/{supplier_id}",
+            get(payables::get_supplier).patch(payables::update_supplier),
+        )
+        .route(
+            "/organizations/{org_id}/bills",
+            get(payables::list_bills).post(payables::create_bill),
+        )
+        .route(
+            "/organizations/{org_id}/bills/{bill_id}",
+            get(payables::get_bill).patch(payables::update_bill),
+        )
+        .route(
+            "/organizations/{org_id}/bills/{bill_id}/approve",
+            post(payables::approve_bill),
+        )
+        .route(
+            "/organizations/{org_id}/bills/{bill_id}/payments",
+            post(payables::pay_bill),
+        )
+        .route(
+            "/organizations/{org_id}/bills/{bill_id}/cancel",
+            post(payables::cancel_bill),
         )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))

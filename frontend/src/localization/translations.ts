@@ -3,6 +3,8 @@ export const en = {
   tagline: "AI-First Global Accounting Platform",
   nav: {
     dashboard: "Dashboard",
+    invoices: "Sales & Invoices",
+    bills: "Purchases & Bills",
     organizations: "Organizations",
     accounts: "Chart of Accounts",
     periods: "Accounting Periods",
@@ -49,6 +51,8 @@ export const ar: Translations = {
   tagline: "منصة المحاسبة العالمية المدعومة بالذكاء الاصطناعي",
   nav: {
     dashboard: "لوحة التحكم",
+    invoices: "المبيعات والفواتير",
+    bills: "المشتريات وفواتير الموردين",
     organizations: "المنشآت",
     accounts: "دليل الحسابات",
     periods: "الفترات المحاسبية",
@@ -93,6 +97,8 @@ export const es: Translations = {
   tagline: "Plataforma Global de Contabilidad con IA",
   nav: {
     dashboard: "Panel",
+    invoices: "Ventas y Facturas",
+    bills: "Compras y Cuentas",
     organizations: "Organizaciones",
     accounts: "Plan de Cuentas",
     periods: "Períodos Contables",
@@ -137,6 +143,8 @@ export const fr: Translations = {
   tagline: "Plateforme Comptable Mondiale IA-Native",
   nav: {
     dashboard: "Tableau de Bord",
+    invoices: "Ventes & Factures",
+    bills: "Achats & Factures Fourn.",
     organizations: "Organisations",
     accounts: "Plan Comptable",
     periods: "Périodes Comptables",
@@ -181,6 +189,8 @@ export const hi: Translations = {
   tagline: "AI-प्रथम वैश्विक लेखांकन प्लेटफ़ॉर्म",
   nav: {
     dashboard: "डैशबोर्ड",
+    invoices: "बिक्री और चालान",
+    bills: "खरीद और बिल",
     organizations: "संस्थाएं",
     accounts: "खाता चार्ट",
     periods: "लेखांकन अवधियाँ",

@@ -12,8 +12,10 @@ import {
   LayoutDashboard,
   LogOut,
   Plus,
+  Receipt,
   Scale,
   ShieldCheck,
+  Truck,
   Users,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
@@ -35,6 +37,18 @@ export function AppShell() {
 
   const navItems = [
     { to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+    {
+      to: "/sales/invoices",
+      label: t.nav.invoices,
+      icon: Receipt,
+      show: hasPermission("invoice:read"),
+    },
+    {
+      to: "/purchases/bills",
+      label: t.nav.bills,
+      icon: Truck,
+      show: hasPermission("bill:read"),
+    },
     {
       to: "/accounting/accounts",
       label: t.nav.accounts,

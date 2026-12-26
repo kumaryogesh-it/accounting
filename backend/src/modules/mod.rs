@@ -1,4 +1,6 @@
 pub mod accounting_periods;
+pub mod accounts_payable;
+pub mod accounts_receivable;
 pub mod audit;
 pub mod chart_of_accounts;
 pub mod currencies;

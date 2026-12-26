@@ -12,6 +12,17 @@ use accounting_backend::{
     mcp::tools::call_tool,
     modules::{
         accounting_periods::{model::GenerateFiscalYearRequest, service::AccountingPeriodService},
+        accounts_payable::{
+            model::{BillLineInput, CreateBillRequest, CreateSupplierRequest, PayBillRequest},
+            service::AccountsPayableService,
+        },
+        accounts_receivable::{
+            model::{
+                CreateCustomerRequest, CreateInvoiceRequest, InvoiceLineInput,
+                RecordInvoicePaymentRequest,
+            },
+            service::AccountsReceivableService,
+        },
         chart_of_accounts::service::ChartOfAccountsService,
         currencies::{model::SetExchangeRateRequest, service::CurrencyService},
         journal_entries::{
@@ -435,6 +446,16 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
         seed_multi_currency(pool, &web_ctx, org_us_id).await?;
     }
 
+    // Phase 4 AP & AR Invoices/Bills Seed (idempotent)
+    let inv_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM invoices WHERE tenant_id = $1")
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+    if inv_count == 0 {
+        seed_ap_ar(pool, &web_ctx, org_us_id).await?;
+    }
+
     Ok(())
 }
 
@@ -822,6 +843,240 @@ async fn seed_uk_accounting(
     .await?;
     JournalService::approve(pool, ctx, org_id, je2.entry.id).await?;
     JournalService::post(pool, ctx, org_id, je2.entry.id).await?;
+
+    Ok(())
+}
+
+async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow::Result<()> {
+    let prod_rev = acct_id(pool, org_us_id, "4010").await?;
+    let consult_rev = acct_id(pool, org_us_id, "4020").await?;
+    let cloud_exp = acct_id(pool, org_us_id, "6030").await?;
+    let legal_exp = acct_id(pool, org_us_id, "6040").await?;
+
+    let c1 = AccountsReceivableService::create_customer(
+        pool,
+        ctx,
+        org_us_id,
+        CreateCustomerRequest {
+            code: "CUST-ENT".to_string(),
+            name: "Horizon Enterprise Holdings".to_string(),
+            legal_name: Some("Horizon Enterprise Holdings Inc.".to_string()),
+            email: Some("ap@horizonenterprise.io".to_string()),
+            phone: Some("+1-415-555-0182".to_string()),
+            tax_id: Some("US-91-442190".to_string()),
+            billing_address: Some("500 Market St, San Francisco, CA".to_string()),
+            currency_code: Some("USD".to_string()),
+            payment_terms_days: Some(30),
+            receivable_account_id: None,
+            notes: Some("Annual platform customer".to_string()),
+        },
+    )
+    .await?;
+
+    let c2 = AccountsReceivableService::create_customer(
+        pool,
+        ctx,
+        org_us_id,
+        CreateCustomerRequest {
+            code: "CUST-EUR".to_string(),
+            name: "EuroTech Retail GmbH".to_string(),
+            legal_name: Some("EuroTech Retail GmbH".to_string()),
+            email: Some("finance@eurotech.de".to_string()),
+            phone: None,
+            tax_id: Some("DE-VAT-881234".to_string()),
+            billing_address: Some("Friedrichstr. 100, Berlin".to_string()),
+            currency_code: Some("EUR".to_string()),
+            payment_terms_days: Some(15),
+            receivable_account_id: None,
+            notes: None,
+        },
+    )
+    .await?;
+
+    let inv1 = AccountsReceivableService::create_invoice(
+        pool,
+        ctx,
+        org_us_id,
+        CreateInvoiceRequest {
+            customer_id: c1.id,
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
+            due_date: Some(NaiveDate::from_ymd_opt(2027, 1, 9).unwrap()),
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reference_number: Some("PO-HOR-2026-44".to_string()),
+            notes: Some("Q4 Enterprise License & Onboarding".to_string()),
+            receivable_account_id: None,
+            lines: vec![
+                InvoiceLineInput {
+                    description: "Annual Enterprise Platform Subscription".to_string(),
+                    quantity: Decimal::ONE,
+                    unit_price: Decimal::new(800000, 2),
+                    tax_rate: Decimal::new(5, 0),
+                    revenue_account_id: prod_rev,
+                },
+                InvoiceLineInput {
+                    description: "Dedicated Architecture Advisory".to_string(),
+                    quantity: Decimal::new(10, 0),
+                    unit_price: Decimal::new(20000, 2),
+                    tax_rate: Decimal::ZERO,
+                    revenue_account_id: consult_rev,
+                },
+            ],
+        },
+    )
+    .await?;
+    AccountsReceivableService::approve_invoice(pool, ctx, org_us_id, inv1.invoice.id).await?;
+    AccountsReceivableService::send_invoice(pool, ctx, org_us_id, inv1.invoice.id).await?;
+    AccountsReceivableService::record_payment(
+        pool,
+        ctx,
+        org_us_id,
+        inv1.invoice.id,
+        RecordInvoicePaymentRequest {
+            payment_date: NaiveDate::from_ymd_opt(2026, 12, 18).unwrap(),
+            amount: Decimal::new(500000, 2),
+            cash_account_id: None,
+            exchange_rate: None,
+            payment_method: Some("bank_transfer".to_string()),
+            reference: Some("WIRE-HOR-5000".to_string()),
+            notes: Some("Partial milestone payment".to_string()),
+        },
+    )
+    .await?;
+
+    // Draft multi-currency EUR invoice ready for user approval/sending in UI
+    AccountsReceivableService::create_invoice(
+        pool,
+        ctx,
+        org_us_id,
+        CreateInvoiceRequest {
+            customer_id: c2.id,
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
+            due_date: Some(NaiveDate::from_ymd_opt(2027, 1, 6).unwrap()),
+            currency_code: Some("EUR".to_string()),
+            exchange_rate: None,
+            reference_number: Some("EU-PO-77".to_string()),
+            notes: Some("Draft EU advisory invoice awaiting approval".to_string()),
+            receivable_account_id: None,
+            lines: vec![InvoiceLineInput {
+                description: "EU Compliance & Multi-Entity Setup".to_string(),
+                quantity: Decimal::new(1, 0),
+                unit_price: Decimal::new(450000, 2),
+                tax_rate: Decimal::new(19, 0),
+                revenue_account_id: consult_rev,
+            }],
+        },
+    )
+    .await?;
+
+    let s1 = AccountsPayableService::create_supplier(
+        pool,
+        ctx,
+        org_us_id,
+        CreateSupplierRequest {
+            code: "SUP-AWS".to_string(),
+            name: "Stratosphere Cloud Infrastructure".to_string(),
+            legal_name: Some("Stratosphere Cloud Inc.".to_string()),
+            email: Some("billing@stratospherecloud.com".to_string()),
+            phone: None,
+            tax_id: Some("US-EIN-551920".to_string()),
+            billing_address: Some("Seattle, WA".to_string()),
+            currency_code: Some("USD".to_string()),
+            payment_terms_days: Some(15),
+            payable_account_id: None,
+            default_expense_account_id: Some(cloud_exp),
+            notes: Some("Primary cloud hosting provider".to_string()),
+        },
+    )
+    .await?;
+
+    let s2 = AccountsPayableService::create_supplier(
+        pool,
+        ctx,
+        org_us_id,
+        CreateSupplierRequest {
+            code: "SUP-LAW".to_string(),
+            name: "Meridian Corporate Counsel LLP".to_string(),
+            legal_name: Some("Meridian Corporate Counsel LLP".to_string()),
+            email: Some("accounts@meridiancounsel.com".to_string()),
+            phone: None,
+            tax_id: Some("US-EIN-772819".to_string()),
+            billing_address: Some("New York, NY".to_string()),
+            currency_code: Some("USD".to_string()),
+            payment_terms_days: Some(30),
+            payable_account_id: None,
+            default_expense_account_id: Some(legal_exp),
+            notes: None,
+        },
+    )
+    .await?;
+
+    let bill1 = AccountsPayableService::create_bill(
+        pool,
+        ctx,
+        org_us_id,
+        CreateBillRequest {
+            supplier_id: s1.id,
+            supplier_invoice_number: Some("SC-2026-1201".to_string()),
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 5).unwrap(),
+            due_date: Some(NaiveDate::from_ymd_opt(2026, 12, 20).unwrap()),
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            notes: Some("Production PostgreSQL & compute cluster".to_string()),
+            payable_account_id: None,
+            lines: vec![BillLineInput {
+                description: "December Production Hosting & Storage".to_string(),
+                quantity: Decimal::ONE,
+                unit_price: Decimal::new(180000, 2),
+                tax_rate: Decimal::ZERO,
+                expense_account_id: cloud_exp,
+            }],
+        },
+    )
+    .await?;
+    AccountsPayableService::approve_bill(pool, ctx, org_us_id, bill1.bill.id).await?;
+    AccountsPayableService::pay_bill(
+        pool,
+        ctx,
+        org_us_id,
+        bill1.bill.id,
+        PayBillRequest {
+            payment_date: NaiveDate::from_ymd_opt(2026, 12, 19).unwrap(),
+            amount: Decimal::new(180000, 2),
+            cash_account_id: None,
+            exchange_rate: None,
+            payment_method: Some("bank_transfer".to_string()),
+            reference: Some("ACH-CLOUD-1201".to_string()),
+            notes: Some("Paid in full".to_string()),
+        },
+    )
+    .await?;
+
+    // Approved unpaid bill ready for user payment in UI
+    let bill2 = AccountsPayableService::create_bill(
+        pool,
+        ctx,
+        org_us_id,
+        CreateBillRequest {
+            supplier_id: s2.id,
+            supplier_invoice_number: Some("MER-904".to_string()),
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 16).unwrap(),
+            due_date: Some(NaiveDate::from_ymd_opt(2027, 1, 15).unwrap()),
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            notes: Some("Q4 international entity incorporation & audit review".to_string()),
+            payable_account_id: None,
+            lines: vec![BillLineInput {
+                description: "International Legal Retainer & Tax Filing".to_string(),
+                quantity: Decimal::ONE,
+                unit_price: Decimal::new(320000, 2),
+                tax_rate: Decimal::new(5, 0),
+                expense_account_id: legal_exp,
+            }],
+        },
+    )
+    .await?;
+    AccountsPayableService::approve_bill(pool, ctx, org_us_id, bill2.bill.id).await?;
 
     Ok(())
 }

@@ -1,4 +1,5 @@
 pub mod accounting;
+pub mod billing;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -210,6 +211,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
         },
     ];
     defs.extend(accounting::accounting_tool_definitions());
+    defs.extend(billing::billing_tool_definitions());
     defs
 }
 
@@ -411,7 +413,12 @@ pub async fn call_tool(
             Ok(serde_json::to_value(res).unwrap_or(Value::Null))
         }
         other => {
-            if let Some(res) = accounting::call_accounting_tool(pool, ctx, other, arguments).await {
+            if let Some(res) =
+                accounting::call_accounting_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) = billing::call_billing_tool(pool, ctx, other, arguments).await
+            {
                 res
             } else {
                 Err(AppError::NotFound(format!("Unknown MCP tool '{}'", other)))

@@ -1,0 +1,259 @@
+use axum::{
+    body::Bytes,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    Json,
+};
+use uuid::Uuid;
+
+use crate::common::{
+    error::AppError,
+    pagination::{PaginatedResponse, PaginationParams},
+};
+use crate::middleware::auth::{AppState, AuthenticatedUser};
+use crate::modules::accounts_receivable::{
+    model::{
+        CancelDocumentRequest, CreateCustomerRequest, CreateInvoiceRequest, Customer, Invoice,
+        InvoiceDetail, InvoiceFilter, PartyFilter, RecordInvoicePaymentRequest,
+        UpdateCustomerRequest, UpdateInvoiceRequest,
+    },
+    service::AccountsReceivableService,
+};
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/customers",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), PartyFilter, PaginationParams),
+    responses((status = 200, description = "Paginated customers", body = PaginatedResponse<Customer>))
+)]
+pub async fn list_customers(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(filter): Query<PartyFilter>,
+    Query(pagination): Query<PaginationParams>,
+) -> Result<Json<PaginatedResponse<Customer>>, AppError> {
+    let res =
+        AccountsReceivableService::list_customers(&state.pool, &ctx, org_id, filter, pagination)
+            .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/customers",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID")),
+    request_body = CreateCustomerRequest,
+    responses((status = 201, description = "Customer created", body = Customer))
+)]
+pub async fn create_customer(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Json(req): Json<CreateCustomerRequest>,
+) -> Result<(StatusCode, Json<Customer>), AppError> {
+    let res = AccountsReceivableService::create_customer(&state.pool, &ctx, org_id, req).await?;
+    Ok((StatusCode::CREATED, Json(res)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/customers/{customer_id}",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("customer_id" = Uuid, Path, description = "Customer ID")),
+    responses((status = 200, description = "Customer details", body = Customer))
+)]
+pub async fn get_customer(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, customer_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Customer>, AppError> {
+    let res =
+        AccountsReceivableService::get_customer(&state.pool, &ctx, org_id, customer_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/organizations/{org_id}/customers/{customer_id}",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("customer_id" = Uuid, Path, description = "Customer ID")),
+    request_body = UpdateCustomerRequest,
+    responses((status = 200, description = "Customer updated", body = Customer))
+)]
+pub async fn update_customer(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, customer_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateCustomerRequest>,
+) -> Result<Json<Customer>, AppError> {
+    let res =
+        AccountsReceivableService::update_customer(&state.pool, &ctx, org_id, customer_id, req)
+            .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/invoices",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), InvoiceFilter, PaginationParams),
+    responses((status = 200, description = "Paginated invoices", body = PaginatedResponse<Invoice>))
+)]
+pub async fn list_invoices(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(filter): Query<InvoiceFilter>,
+    Query(pagination): Query<PaginationParams>,
+) -> Result<Json<PaginatedResponse<Invoice>>, AppError> {
+    let res =
+        AccountsReceivableService::list_invoices(&state.pool, &ctx, org_id, filter, pagination)
+            .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/invoices",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID")),
+    request_body = CreateInvoiceRequest,
+    responses((status = 201, description = "Invoice created", body = InvoiceDetail))
+)]
+pub async fn create_invoice(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Json(req): Json<CreateInvoiceRequest>,
+) -> Result<(StatusCode, Json<InvoiceDetail>), AppError> {
+    let res = AccountsReceivableService::create_invoice(&state.pool, &ctx, org_id, req).await?;
+    Ok((StatusCode::CREATED, Json(res)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("invoice_id" = Uuid, Path, description = "Invoice ID")),
+    responses((status = 200, description = "Invoice details", body = InvoiceDetail))
+)]
+pub async fn get_invoice(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<InvoiceDetail>, AppError> {
+    let res = AccountsReceivableService::get_invoice(&state.pool, &ctx, org_id, invoice_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("invoice_id" = Uuid, Path, description = "Invoice ID")),
+    request_body = UpdateInvoiceRequest,
+    responses((status = 200, description = "Draft invoice updated", body = InvoiceDetail))
+)]
+pub async fn update_invoice(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateInvoiceRequest>,
+) -> Result<Json<InvoiceDetail>, AppError> {
+    let res = AccountsReceivableService::update_invoice(&state.pool, &ctx, org_id, invoice_id, req)
+        .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}/approve",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("invoice_id" = Uuid, Path, description = "Invoice ID")),
+    responses((status = 200, description = "Invoice approved and posted to GL", body = InvoiceDetail))
+)]
+pub async fn approve_invoice(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<InvoiceDetail>, AppError> {
+    let res =
+        AccountsReceivableService::approve_invoice(&state.pool, &ctx, org_id, invoice_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}/send",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("invoice_id" = Uuid, Path, description = "Invoice ID")),
+    responses((status = 200, description = "Invoice marked as sent", body = InvoiceDetail))
+)]
+pub async fn send_invoice(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<InvoiceDetail>, AppError> {
+    let res =
+        AccountsReceivableService::send_invoice(&state.pool, &ctx, org_id, invoice_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}/payments",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("invoice_id" = Uuid, Path, description = "Invoice ID")),
+    request_body = RecordInvoicePaymentRequest,
+    responses((status = 200, description = "Customer payment recorded and posted to GL", body = InvoiceDetail))
+)]
+pub async fn record_payment(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<RecordInvoicePaymentRequest>,
+) -> Result<Json<InvoiceDetail>, AppError> {
+    let res = AccountsReceivableService::record_payment(&state.pool, &ctx, org_id, invoice_id, req)
+        .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/invoices/{invoice_id}/cancel",
+    tag = "Accounts Receivable",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), ("invoice_id" = Uuid, Path, description = "Invoice ID")),
+    request_body = CancelDocumentRequest,
+    responses((status = 200, description = "Invoice cancelled", body = InvoiceDetail))
+)]
+pub async fn cancel_invoice(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, invoice_id)): Path<(Uuid, Uuid)>,
+    body: Bytes,
+) -> Result<Json<InvoiceDetail>, AppError> {
+    let req: CancelDocumentRequest = if body.is_empty() {
+        CancelDocumentRequest::default()
+    } else {
+        serde_json::from_slice(&body)
+            .map_err(|e| AppError::Validation(format!("Invalid JSON body: {}", e)))?
+    };
+    let res = AccountsReceivableService::cancel_invoice(&state.pool, &ctx, org_id, invoice_id, req)
+        .await?;
+    Ok(Json(res))
+}

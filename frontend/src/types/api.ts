@@ -396,3 +396,175 @@ export interface CurrencyRevaluation {
   created_by: string | null;
   created_at: string;
 }
+
+export interface Customer {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  legal_name: string | null;
+  email: string | null;
+  phone: string | null;
+  tax_id: string | null;
+  billing_address: string;
+  currency_code: string | null;
+  payment_terms_days: number;
+  receivable_account_id: string | null;
+  notes: string;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  payment_number: string;
+  payment_type: "customer_receipt" | "supplier_payment";
+  invoice_id: string | null;
+  bill_id: string | null;
+  payment_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  amount: string;
+  functional_amount: string;
+  payment_method: string;
+  reference: string | null;
+  notes: string;
+  cash_account_id: string;
+  journal_entry_id: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface InvoiceLine {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  invoice_id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_amount: string;
+  line_subtotal: string;
+  line_total: string;
+  revenue_account_id: string;
+  revenue_account_code: string;
+  revenue_account_name: string;
+  created_at: string;
+}
+
+export interface Invoice {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  customer_id: string;
+  customer_name: string;
+  invoice_number: string;
+  reference_number: string | null;
+  issue_date: string;
+  due_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  amount_paid: string;
+  functional_total: string;
+  status: "draft" | "approved" | "sent" | "partially_paid" | "paid" | "cancelled";
+  notes: string;
+  receivable_account_id: string | null;
+  journal_entry_id: string | null;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  sent_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InvoiceDetail extends Invoice {
+  lines: InvoiceLine[];
+  payments: PaymentRecord[];
+}
+
+export interface Supplier {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  code: string;
+  name: string;
+  legal_name: string | null;
+  email: string | null;
+  phone: string | null;
+  tax_id: string | null;
+  billing_address: string;
+  currency_code: string | null;
+  payment_terms_days: number;
+  payable_account_id: string | null;
+  default_expense_account_id: string | null;
+  notes: string;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BillLine {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  bill_id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_amount: string;
+  line_subtotal: string;
+  line_total: string;
+  expense_account_id: string;
+  expense_account_code: string;
+  expense_account_name: string;
+  created_at: string;
+}
+
+export interface Bill {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  supplier_id: string;
+  supplier_name: string;
+  bill_number: string;
+  supplier_invoice_number: string | null;
+  issue_date: string;
+  due_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  amount_paid: string;
+  functional_total: string;
+  status: "draft" | "approved" | "partially_paid" | "paid" | "cancelled";
+  notes: string;
+  payable_account_id: string | null;
+  journal_entry_id: string | null;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BillDetail extends Bill {
+  lines: BillLine[];
+  payments: PaymentRecord[];
+}

@@ -5,13 +5,18 @@ import type {
   AccountingSummary,
   AuthResponse,
   AuditLog,
+  Bill,
+  BillDetail,
   ConvertCurrencyResponse,
   CreateMcpTokenResponse,
   Currency,
   CurrencyRevaluation,
+  Customer,
   ErrorLog,
   ExchangeRate,
   GeneralLedgerEntry,
+  Invoice,
+  InvoiceDetail,
   JournalEntry,
   JournalEntryDetail,
   McpTokenRecord,
@@ -23,6 +28,7 @@ import type {
   Permission,
   ResolvedExchangeRate,
   RoleWithPermissions,
+  Supplier,
   Tenant,
   TenantMember,
   TrialBalanceReport,
@@ -555,5 +561,192 @@ export const api = {
     request<CurrencyRevaluation>(`/api/v1/organizations/${orgId}/currencies/revalue`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+
+  // Phase 4: Accounts Receivable (Customers & Invoices)
+  listCustomers: (orgId: string, params?: { search?: string; is_active?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.is_active !== undefined) qs.set("is_active", String(params.is_active));
+    qs.set("per_page", "100");
+    return request<PaginatedResponse<Customer>>(
+      `/api/v1/organizations/${orgId}/customers?${qs.toString()}`
+    );
+  },
+
+  createCustomer: (
+    orgId: string,
+    body: {
+      code: string;
+      name: string;
+      email?: string;
+      tax_id?: string;
+      currency_code?: string;
+      payment_terms_days?: number;
+      billing_address?: string;
+    }
+  ) =>
+    request<Customer>(`/api/v1/organizations/${orgId}/customers`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listInvoices: (orgId: string, params?: { status?: string; customer_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.customer_id) qs.set("customer_id", params.customer_id);
+    return request<PaginatedResponse<Invoice>>(
+      `/api/v1/organizations/${orgId}/invoices${qs.toString() ? `?${qs.toString()}` : ""}`
+    );
+  },
+
+  createInvoice: (
+    orgId: string,
+    body: {
+      customer_id: string;
+      issue_date: string;
+      due_date?: string;
+      currency_code?: string;
+      exchange_rate?: string;
+      reference_number?: string;
+      notes?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        revenue_account_id: string;
+      }>;
+    }
+  ) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  getInvoice: (orgId: string, invoiceId: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}`),
+
+  approveInvoice: (orgId: string, invoiceId: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}/approve`, {
+      method: "POST",
+    }),
+
+  sendInvoice: (orgId: string, invoiceId: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}/send`, {
+      method: "POST",
+    }),
+
+  recordInvoicePayment: (
+    orgId: string,
+    invoiceId: string,
+    body: {
+      payment_date: string;
+      amount: string;
+      cash_account_id?: string;
+      payment_method?: string;
+      reference?: string;
+    }
+  ) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}/payments`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  cancelInvoice: (orgId: string, invoiceId: string, reason?: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  // Phase 4: Accounts Payable (Suppliers & Bills)
+  listSuppliers: (orgId: string, params?: { search?: string; is_active?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.is_active !== undefined) qs.set("is_active", String(params.is_active));
+    qs.set("per_page", "100");
+    return request<PaginatedResponse<Supplier>>(
+      `/api/v1/organizations/${orgId}/suppliers?${qs.toString()}`
+    );
+  },
+
+  createSupplier: (
+    orgId: string,
+    body: {
+      code: string;
+      name: string;
+      email?: string;
+      tax_id?: string;
+      currency_code?: string;
+      payment_terms_days?: number;
+      billing_address?: string;
+    }
+  ) =>
+    request<Supplier>(`/api/v1/organizations/${orgId}/suppliers`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listBills: (orgId: string, params?: { status?: string; supplier_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.supplier_id) qs.set("supplier_id", params.supplier_id);
+    return request<PaginatedResponse<Bill>>(
+      `/api/v1/organizations/${orgId}/bills${qs.toString() ? `?${qs.toString()}` : ""}`
+    );
+  },
+
+  createBill: (
+    orgId: string,
+    body: {
+      supplier_id: string;
+      supplier_invoice_number?: string;
+      issue_date: string;
+      due_date?: string;
+      currency_code?: string;
+      exchange_rate?: string;
+      notes?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        expense_account_id: string;
+      }>;
+    }
+  ) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/bills`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  getBill: (orgId: string, billId: string) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/bills/${billId}`),
+
+  approveBill: (orgId: string, billId: string) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/bills/${billId}/approve`, {
+      method: "POST",
+    }),
+
+  payBill: (
+    orgId: string,
+    billId: string,
+    body: {
+      payment_date: string;
+      amount: string;
+      cash_account_id?: string;
+      payment_method?: string;
+      reference?: string;
+    }
+  ) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/bills/${billId}/payments`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  cancelBill: (orgId: string, billId: string, reason?: string) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/bills/${billId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
     }),
 };

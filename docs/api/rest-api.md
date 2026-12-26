@@ -53,5 +53,13 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `POST /api/v1/organizations/{org_id}/currencies/convert` — Exact decimal currency conversion.
 - `GET /api/v1/organizations/{org_id}/currencies/revaluations` & `POST .../revalue` — Foreign currency balance revaluation posting FX gain/loss double-entry journals.
 
+## Phase 4: Accounts Receivable & Accounts Payable (`/api/v1/organizations/{org_id}/...`)
+- `GET/POST /customers`, `GET/PATCH /customers/{id}` — Customer directory management (`customer:read` / `customer:manage`).
+- `GET/POST /invoices`, `GET/PATCH /invoices/{id}` — Sales invoice creation & draft editing (`invoice:read` / `invoice:create`).
+- `POST /invoices/{id}/approve`, `POST /invoices/{id}/send`, `POST /invoices/{id}/payments`, `POST /invoices/{id}/cancel` — Approves (posting Debit AR / Credit Revenue & Tax), marks sent, records customer receipts (posting Debit Cash / Credit AR), or cancels unpaid invoices (reversing posted GL entries).
+- `GET/POST /suppliers`, `GET/PATCH /suppliers/{id}` — Supplier/vendor directory management (`supplier:read` / `supplier:manage`).
+- `GET/POST /bills`, `GET/PATCH /bills/{id}` — Supplier bill entry & draft editing (`bill:read` / `bill:create`).
+- `POST /bills/{id}/approve`, `POST /bills/{id}/payments`, `POST /bills/{id}/cancel` — Approves (posting Debit Expense & Tax / Credit AP), records vendor payments (posting Debit AP / Credit Cash), or cancels unpaid bills (reversing posted GL entries).
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.
