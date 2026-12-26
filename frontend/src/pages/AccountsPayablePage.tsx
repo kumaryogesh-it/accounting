@@ -6,6 +6,7 @@ import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { BillsPage } from "./BillsPage";
 import { AgingReportView, PartyDirectoryAndStatement } from "../components/SubledgerViews";
+import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
 
 export function AccountsPayablePage() {
   const activeOrgCtx = useOptionalActiveOrg();
@@ -42,89 +43,55 @@ export function AccountsPayablePage() {
 
   if (!activeOrgId) {
     return (
-      <div className="p-8 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-        Select or create an active company to open Accounts Payable.
-      </div>
+      <Card>
+        <CardBody className="text-sm text-[var(--text-muted)]">
+          Select or create an active company to open Accounts Payable.
+        </CardBody>
+      </Card>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Accounts Payable (AP)</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} ({activeOrg?.functional_currency}) — Supplier bills, vendor
-            payments, statements, and payable aging
-          </p>
-        </div>
-
-        <div className="flex rounded-lg bg-slate-200/70 p-1">
-          <button
-            type="button"
-            onClick={() => setTab("bills")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
-              tab === "bills" ? "bg-white shadow text-slate-900" : "text-slate-600"
-            }`}
-          >
-            <Truck className="w-4 h-4" />
-            Bills & Payments
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("suppliers")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
-              tab === "suppliers" ? "bg-white shadow text-slate-900" : "text-slate-600"
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            Suppliers & Statements
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("aging")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
-              tab === "aging" ? "bg-white shadow text-slate-900" : "text-slate-600"
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            AP Aging Report
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="Accounts Payable (AP)"
+        subtitle={`${activeOrg?.name ?? ""} (${
+          activeOrg?.functional_currency ?? ""
+        }) — Supplier bills, outgoing payments, vendor statements, and payable aging`}
+        actions={
+          <Tabs
+            variant="pills"
+            active={tab}
+            onChange={setTab}
+            items={[
+              { id: "bills", label: "Bills & Payments", icon: <Truck className="w-3.5 h-3.5" /> },
+              {
+                id: "suppliers",
+                label: "Suppliers & Statements",
+                icon: <Users className="w-3.5 h-3.5" />,
+              },
+              { id: "aging", label: "AP Aging Report", icon: <Clock className="w-3.5 h-3.5" /> },
+            ]}
+          />
+        }
+      />
 
       {aging && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Total Payable</div>
-            <div className="mt-1 text-lg font-bold font-mono text-slate-900">
-              {aging.summary.total} {aging.functional_currency}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Current</div>
-            <div className="mt-1 text-lg font-bold font-mono text-emerald-700">
-              {aging.summary.current}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">1–30 Days</div>
-            <div className="mt-1 text-lg font-bold font-mono text-amber-700">
-              {aging.summary.days_1_30}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">31–60 Days</div>
-            <div className="mt-1 text-lg font-bold font-mono text-amber-700">
-              {aging.summary.days_31_60}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">61+ Days Overdue</div>
-            <div className="mt-1 text-lg font-bold font-mono text-red-700">
-              {(Number(aging.summary.days_61_90) + Number(aging.summary.days_90_plus)).toFixed(2)}
-            </div>
-          </div>
+          <StatCard
+            label="Total Payable"
+            value={`${aging.summary.total} ${aging.functional_currency}`}
+          />
+          <StatCard label="Current" value={aging.summary.current} tone="success" />
+          <StatCard label="1–30 Days" value={aging.summary.days_1_30} tone="warning" />
+          <StatCard label="31–60 Days" value={aging.summary.days_31_60} tone="warning" />
+          <StatCard
+            label="61+ Days Overdue"
+            tone="danger"
+            value={(Number(aging.summary.days_61_90) + Number(aging.summary.days_90_plus)).toFixed(
+              2
+            )}
+          />
         </div>
       )}
 

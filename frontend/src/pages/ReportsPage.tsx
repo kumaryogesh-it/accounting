@@ -10,13 +10,29 @@ import {
   FileText,
   Scale,
   TrendingUp,
-  X,
 } from "lucide-react";
 import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { AgingReportView } from "../components/SubledgerViews";
 import type { StatementAccountLine } from "../types/api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  CompositionBar,
+  Field,
+  FinancialBarChart,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  StatCard,
+  Tabs,
+} from "../components/ui";
 
 type ReportTab = "profit_and_loss" | "balance_sheet" | "cash_flow" | "trial_balance" | "aging";
 
@@ -48,91 +64,97 @@ function StatementSection({
   onDrillDown: (line: StatementAccountLine) => void;
 }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-      <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-        <span className="text-xs font-mono text-slate-500">{currencyCode}</span>
-      </div>
-      <table className="w-full text-sm text-left">
-        <thead className="bg-slate-50/70 border-b border-slate-200 text-xs text-slate-500">
-          <tr>
-            <th className="px-4 py-2.5 font-medium">Code</th>
-            <th className="px-4 py-2.5 font-medium">Account</th>
-            <th className="px-4 py-2.5 font-medium text-right">Amount</th>
-            {showComparative && (
-              <>
-                <th className="px-4 py-2.5 font-medium text-right">Comparative</th>
-                <th className="px-4 py-2.5 font-medium text-right">Variance</th>
-              </>
-            )}
-            {showRevenuePercent && (
-              <th className="px-4 py-2.5 font-medium text-right">% of Revenue</th>
-            )}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {lines.map((line) => (
-            <tr
-              key={`${line.code}-${line.name}`}
-              onClick={() => line.account_id && onDrillDown(line)}
-              className={
-                line.account_id
-                  ? "hover:bg-blue-50/60 cursor-pointer transition-colors"
-                  : "hover:bg-slate-50"
-              }
-            >
-              <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{line.code}</td>
-              <td className="px-4 py-2.5 text-slate-900 font-medium">
-                {line.name}
-                {line.account_id && (
-                  <span className="ml-2 text-[11px] font-normal text-blue-600">
-                    Drill down
-                  </span>
-                )}
-              </td>
-              <td className="px-4 py-2.5 font-mono text-right text-slate-900">{line.amount}</td>
+    <Card className="overflow-hidden">
+      <CardHeader
+        title={title}
+        action={<Badge variant="neutral">{currencyCode}</Badge>}
+      />
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            <tr>
+              <th className="px-4 py-2.5 font-semibold">Code</th>
+              <th className="px-4 py-2.5 font-semibold">Account</th>
+              <th className="px-4 py-2.5 font-semibold text-right">Amount</th>
               {showComparative && (
                 <>
-                  <td className="px-4 py-2.5 font-mono text-right text-slate-500">
-                    {line.comparative_amount ?? "—"}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-right text-slate-600">
-                    {line.variance ?? "—"}
-                  </td>
+                  <th className="px-4 py-2.5 font-semibold text-right">Comparative</th>
+                  <th className="px-4 py-2.5 font-semibold text-right">Variance</th>
                 </>
               )}
               {showRevenuePercent && (
-                <td className="px-4 py-2.5 font-mono text-right text-slate-500">
-                  {line.percentage_of_revenue ? `${line.percentage_of_revenue}%` : "—"}
-                </td>
+                <th className="px-4 py-2.5 font-semibold text-right">% of Revenue</th>
               )}
             </tr>
-          ))}
-          {lines.length === 0 && (
-            <tr>
-              <td
-                colSpan={3 + (showComparative ? 2 : 0) + (showRevenuePercent ? 1 : 0)}
-                className="px-4 py-4 text-center text-xs text-slate-400"
+          </thead>
+          <tbody className="divide-y divide-[var(--border-subtle)]">
+            {lines.map((line) => (
+              <tr
+                key={`${line.code}-${line.name}`}
+                onClick={() => line.account_id && onDrillDown(line)}
+                className={
+                  line.account_id
+                    ? "hover:bg-brand-50/50 dark:hover:bg-brand-500/10 cursor-pointer transition-colors"
+                    : "hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"
+                }
               >
-                No posted activity in this section for the selected period.
+                <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                  {line.code}
+                </td>
+                <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                  {line.name}
+                  {line.account_id && (
+                    <span className="ml-2 text-[11px] font-normal text-brand-600 dark:text-brand-400">
+                      Drill down
+                    </span>
+                  )}
+                </td>
+                <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-primary)]">
+                  {line.amount}
+                </td>
+                {showComparative && (
+                  <>
+                    <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-muted)]">
+                      {line.comparative_amount ?? "—"}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-secondary)]">
+                      {line.variance ?? "—"}
+                    </td>
+                  </>
+                )}
+                {showRevenuePercent && (
+                  <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-muted)]">
+                    {line.percentage_of_revenue ? `${line.percentage_of_revenue}%` : "—"}
+                  </td>
+                )}
+              </tr>
+            ))}
+            {lines.length === 0 && (
+              <tr>
+                <td
+                  colSpan={3 + (showComparative ? 2 : 0) + (showRevenuePercent ? 1 : 0)}
+                  className="px-4 py-5 text-center text-xs text-[var(--text-muted)]"
+                >
+                  No posted activity in this section for the selected period.
+                </td>
+              </tr>
+            )}
+          </tbody>
+          <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
+            <tr>
+              <td colSpan={2} className="px-4 py-2.5">
+                {subtotalLabel}
               </td>
+              <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                {subtotalAmount} {currencyCode}
+              </td>
+              {showComparative && <td colSpan={2} />}
+              {showRevenuePercent && <td />}
             </tr>
-          )}
-        </tbody>
-        <tfoot className="bg-slate-50 border-t border-slate-200 font-semibold text-slate-900">
-          <tr>
-            <td colSpan={2} className="px-4 py-2.5">
-              {subtotalLabel}
-            </td>
-            <td className="px-4 py-2.5 font-mono text-right">
-              {subtotalAmount} {currencyCode}
-            </td>
-            {showComparative && <td colSpan={2} />}
-            {showRevenuePercent && <td />}
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+          </tfoot>
+        </table>
+      </div>
+    </Card>
   );
 }
 
@@ -248,9 +270,11 @@ export function ReportsPage() {
 
   if (!activeOrgId) {
     return (
-      <div className="p-8 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-        Select or create an active company to open Financial Reports.
-      </div>
+      <Card>
+        <CardBody className="text-sm text-[var(--text-muted)]">
+          Select or create an active company to open Financial Reports.
+        </CardBody>
+      </Card>
     );
   }
 
@@ -279,241 +303,193 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Financial Reports</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} ({activeOrg?.functional_currency}) — Auditable financial statements
-            generated from posted general ledger entries
-          </p>
-        </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="Financial Reports"
+        subtitle={`${activeOrg?.name ?? ""} (${
+          activeOrg?.functional_currency ?? "USD"
+        }) — Auditable financial statements generated from posted general ledger entries`}
+        actions={
+          canExportReports && (
+            <div className="flex flex-wrap items-center gap-2">
+              {(["pdf", "xlsx", "csv", "json"] as const).map((fmt) => (
+                <Button
+                  key={fmt}
+                  variant="outline"
+                  size="sm"
+                  icon={<Download className="w-3.5 h-3.5" />}
+                  disabled={exportingFormat !== null}
+                  loading={exportingFormat === fmt}
+                  onClick={() => handleExport(fmt)}
+                >
+                  {fmt.toUpperCase()}
+                </Button>
+              ))}
+            </div>
+          )
+        }
+      />
 
-        {canExportReports && (
-          <div className="flex flex-wrap items-center gap-2">
-            {(["pdf", "xlsx", "csv", "json"] as const).map((fmt) => (
-              <button
-                key={fmt}
-                type="button"
-                disabled={exportingFormat !== null}
-                onClick={() => handleExport(fmt)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {exportingFormat === fmt ? `Exporting ${fmt.toUpperCase()}...` : fmt.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {exportError && <Alert tone="error">{exportError}</Alert>}
 
-      {exportError && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-          {exportError}
-        </div>
-      )}
-
-      {/* Statement Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200">
-        {(
-          [
-            { id: "profit_and_loss", label: "Profit & Loss", icon: TrendingUp },
-            { id: "balance_sheet", label: "Balance Sheet", icon: Scale },
-            { id: "cash_flow", label: "Cash Flow", icon: ArrowDownUp },
-            { id: "trial_balance", label: "Trial Balance", icon: FileSpreadsheet },
-            { id: "aging", label: "AR & AP Aging", icon: Clock },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-                tab === item.id
-                  ? "border-blue-600 text-blue-600"
-                  : "border-transparent text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        active={tab}
+        onChange={setTab}
+        items={[
+          { id: "profit_and_loss", label: "Profit & Loss", icon: <TrendingUp className="w-4 h-4" /> },
+          { id: "balance_sheet", label: "Balance Sheet", icon: <Scale className="w-4 h-4" /> },
+          { id: "cash_flow", label: "Cash Flow", icon: <ArrowDownUp className="w-4 h-4" /> },
+          { id: "trial_balance", label: "Trial Balance", icon: <FileSpreadsheet className="w-4 h-4" /> },
+          { id: "aging", label: "AR & AP Aging", icon: <Clock className="w-4 h-4" /> },
+        ]}
+      />
 
       {/* Filters Toolbar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-end gap-4">
-        {(tab === "profit_and_loss" || tab === "cash_flow") && (
-          <>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">From Date</label>
-              <input
+      <Card>
+        <CardBody className="flex flex-wrap items-end gap-4 py-3.5">
+          {(tab === "profit_and_loss" || tab === "cash_flow") && (
+            <>
+              <Field label="From Date" className="w-40">
+                <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              </Field>
+              <Field label="To Date" className="w-40">
+                <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              </Field>
+            </>
+          )}
+
+          {tab === "profit_and_loss" && (
+            <>
+              <Field label="Compare From (Optional)" className="w-40">
+                <Input
+                  type="date"
+                  value={compareFromDate}
+                  onChange={(e) => setCompareFromDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Compare To (Optional)" className="w-40">
+                <Input
+                  type="date"
+                  value={compareToDate}
+                  onChange={(e) => setCompareToDate(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+
+          {(tab === "balance_sheet" || tab === "trial_balance") && (
+            <Field label="As Of Date" className="w-40">
+              <Input type="date" value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} />
+            </Field>
+          )}
+
+          {tab === "balance_sheet" && (
+            <Field label="Comparative Date (Optional)" className="w-44">
+              <Input
                 type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
+                value={compareAsOfDate}
+                onChange={(e) => setCompareAsOfDate(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">To Date</label>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-          </>
-        )}
+            </Field>
+          )}
 
-        {tab === "profit_and_loss" && (
-          <>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Compare From (Optional)
-              </label>
-              <input
-                type="date"
-                value={compareFromDate}
-                onChange={(e) => setCompareFromDate(e.target.value)}
-                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Compare To (Optional)
-              </label>
-              <input
-                type="date"
-                value={compareToDate}
-                onChange={(e) => setCompareToDate(e.target.value)}
-                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-          </>
-        )}
+          {tab === "cash_flow" && (
+            <Field label="Method" className="w-44">
+              <Select
+                value={cashFlowMethod}
+                onChange={(e) => setCashFlowMethod(e.target.value as "indirect" | "direct")}
+              >
+                <option value="indirect">Indirect Method</option>
+                <option value="direct">Direct Method</option>
+              </Select>
+            </Field>
+          )}
 
-        {(tab === "balance_sheet" || tab === "trial_balance") && (
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">As Of Date</label>
-            <input
-              type="date"
-              value={asOfDate}
-              onChange={(e) => setAsOfDate(e.target.value)}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-            />
-          </div>
-        )}
+          {tab === "aging" && (
+            <Field label="Subledger" className="w-60">
+              <Select
+                value={agingKind}
+                onChange={(e) => setAgingKind(e.target.value as "ar_aging" | "ap_aging")}
+              >
+                <option value="ar_aging">Accounts Receivable Aging</option>
+                <option value="ap_aging">Accounts Payable Aging</option>
+              </Select>
+            </Field>
+          )}
 
-        {tab === "balance_sheet" && (
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
-              Comparative Date (Optional)
-            </label>
-            <input
-              type="date"
-              value={compareAsOfDate}
-              onChange={(e) => setCompareAsOfDate(e.target.value)}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-            />
-          </div>
-        )}
-
-        {tab === "cash_flow" && (
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Method</label>
-            <select
-              value={cashFlowMethod}
-              onChange={(e) => setCashFlowMethod(e.target.value as "indirect" | "direct")}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-            >
-              <option value="indirect">Indirect Method</option>
-              <option value="direct">Direct Method</option>
-            </select>
-          </div>
-        )}
-
-        {tab === "aging" && (
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Subledger</label>
-            <select
-              value={agingKind}
-              onChange={(e) => setAgingKind(e.target.value as "ar_aging" | "ap_aging")}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-            >
-              <option value="ar_aging">Accounts Receivable Aging</option>
-              <option value="ap_aging">Accounts Payable Aging</option>
-            </select>
-          </div>
-        )}
-
-        {tab !== "trial_balance" && tab !== "aging" && (
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
-              Reporting Currency
-            </label>
-            <select
-              value={reportingCurrency}
-              onChange={(e) => setReportingCurrency(e.target.value)}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm"
-            >
-              <option value="">Functional ({activeOrg?.functional_currency ?? "USD"})</option>
-              {currencies
-                ?.filter((c) => c.code !== activeOrg?.functional_currency)
-                .map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-            </select>
-          </div>
-        )}
-      </div>
+          {tab !== "trial_balance" && tab !== "aging" && (
+            <Field label="Reporting Currency" className="w-56">
+              <Select
+                value={reportingCurrency}
+                onChange={(e) => setReportingCurrency(e.target.value)}
+              >
+                <option value="">Functional ({activeOrg?.functional_currency ?? "USD"})</option>
+                {currencies
+                  ?.filter((c) => c.code !== activeOrg?.functional_currency)
+                  .map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} — {c.name}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+          )}
+        </CardBody>
+      </Card>
 
       {/* Profit & Loss */}
       {tab === "profit_and_loss" && (
         <div className="space-y-6">
-          {loadingPnl && <div className="text-sm text-slate-500">Generating Profit &amp; Loss...</div>}
+          {loadingPnl && (
+            <div className="text-sm text-[var(--text-muted)]">Generating Profit &amp; Loss...</div>
+          )}
           {pnl && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Total Revenue</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {pnl.total_revenue} {pnl.currency_code}
-                  </div>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Gross Profit</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {pnl.gross_profit} {pnl.currency_code}
-                  </div>
-                  {pnl.gross_margin_percent && (
-                    <div className="text-xs text-slate-500 mt-1">
-                      Margin: {pnl.gross_margin_percent}%
-                    </div>
-                  )}
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Operating Income</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {pnl.operating_income} {pnl.currency_code}
-                  </div>
-                </div>
-                <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-4">
-                  <div className="text-xs text-emerald-700 font-medium">Net Profit / (Loss)</div>
-                  <div className="text-xl font-bold font-mono text-emerald-900 mt-1">
-                    {pnl.net_profit} {pnl.currency_code}
-                  </div>
-                  {pnl.net_margin_percent && (
-                    <div className="text-xs text-emerald-700 mt-1">
-                      Net Margin: {pnl.net_margin_percent}%
-                    </div>
-                  )}
-                </div>
+                <StatCard
+                  label="Total Revenue"
+                  value={`${pnl.total_revenue} ${pnl.currency_code}`}
+                />
+                <StatCard
+                  label="Gross Profit"
+                  value={`${pnl.gross_profit} ${pnl.currency_code}`}
+                  hint={pnl.gross_margin_percent ? `Margin: ${pnl.gross_margin_percent}%` : undefined}
+                />
+                <StatCard
+                  label="Operating Income"
+                  value={`${pnl.operating_income} ${pnl.currency_code}`}
+                />
+                <StatCard
+                  label="Net Profit / (Loss)"
+                  value={`${pnl.net_profit} ${pnl.currency_code}`}
+                  tone="success"
+                  hint={pnl.net_margin_percent ? `Net Margin: ${pnl.net_margin_percent}%` : undefined}
+                />
               </div>
+
+              <Card>
+                <CardHeader
+                  title="Income Statement Mix"
+                  subtitle={`${pnl.from_date} to ${pnl.to_date}`}
+                  icon={<BarChart3 className="w-4 h-4" />}
+                />
+                <CardBody>
+                  <FinancialBarChart
+                    currencyCode={pnl.currency_code}
+                    primaryLabel="Period Total"
+                    secondaryLabel="Cost / Expense"
+                    data={[
+                      { label: "Revenue", primary: Number(pnl.total_revenue) },
+                      {
+                        label: "COGS & OpEx",
+                        primary: Number(pnl.total_cogs) + Number(pnl.total_operating_expenses),
+                      },
+                      { label: "Operating Income", primary: Number(pnl.operating_income) },
+                      { label: "Net Profit", primary: Number(pnl.net_profit) },
+                    ]}
+                  />
+                </CardBody>
+              </Card>
 
               <StatementSection
                 title="Revenue"
@@ -623,49 +599,73 @@ export function ReportsPage() {
       {/* Balance Sheet */}
       {tab === "balance_sheet" && (
         <div className="space-y-6">
-          {loadingBs && <div className="text-sm text-slate-500">Generating Balance Sheet...</div>}
+          {loadingBs && (
+            <div className="text-sm text-[var(--text-muted)]">Generating Balance Sheet...</div>
+          )}
           {balanceSheet && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Total Assets</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {balanceSheet.total_assets} {balanceSheet.currency_code}
-                  </div>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Total Liabilities</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {balanceSheet.total_liabilities} {balanceSheet.currency_code}
-                  </div>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Total Equity</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {balanceSheet.total_equity} {balanceSheet.currency_code}
-                  </div>
-                </div>
-                <div
-                  className={`rounded-xl border p-4 ${
+                <StatCard
+                  label="Total Assets"
+                  value={`${balanceSheet.total_assets} ${balanceSheet.currency_code}`}
+                />
+                <StatCard
+                  label="Total Liabilities"
+                  value={`${balanceSheet.total_liabilities} ${balanceSheet.currency_code}`}
+                />
+                <StatCard
+                  label="Total Equity"
+                  value={`${balanceSheet.total_equity} ${balanceSheet.currency_code}`}
+                />
+                <StatCard
+                  label="Accounting Equation"
+                  tone={balanceSheet.is_balanced ? "success" : "danger"}
+                  icon={<CheckCircle2 className="w-4 h-4" />}
+                  value={
                     balanceSheet.is_balanced
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : "bg-red-50 border-red-200 text-red-900"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-medium">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Accounting Equation
-                  </div>
-                  <div className="text-sm font-semibold mt-1">
-                    {balanceSheet.is_balanced
                       ? "Assets = Liabilities + Equity"
-                      : "Imbalance Detected"}
-                  </div>
-                  <div className="text-xs font-mono mt-0.5">
-                    L+E: {balanceSheet.total_liabilities_and_equity} {balanceSheet.currency_code}
-                  </div>
-                </div>
+                      : "Imbalance Detected"
+                  }
+                  hint={`L+E: ${balanceSheet.total_liabilities_and_equity} ${balanceSheet.currency_code}`}
+                />
               </div>
+
+              <Card>
+                <CardHeader
+                  title="Position Composition"
+                  subtitle={`As of ${balanceSheet.as_of_date}`}
+                />
+                <CardBody>
+                  <CompositionBar
+                    segments={[
+                      {
+                        label: "Current Assets",
+                        value: Number(balanceSheet.total_current_assets),
+                        colorClass: "bg-brand-500",
+                        formatted: `${balanceSheet.total_current_assets} ${balanceSheet.currency_code}`,
+                      },
+                      {
+                        label: "Non-Current Assets",
+                        value: Number(balanceSheet.total_non_current_assets),
+                        colorClass: "bg-sky-500",
+                        formatted: `${balanceSheet.total_non_current_assets} ${balanceSheet.currency_code}`,
+                      },
+                      {
+                        label: "Liabilities",
+                        value: Number(balanceSheet.total_liabilities),
+                        colorClass: "bg-amber-500",
+                        formatted: `${balanceSheet.total_liabilities} ${balanceSheet.currency_code}`,
+                      },
+                      {
+                        label: "Equity",
+                        value: Number(balanceSheet.total_equity),
+                        colorClass: "bg-emerald-500",
+                        formatted: `${balanceSheet.total_equity} ${balanceSheet.currency_code}`,
+                      },
+                    ]}
+                  />
+                </CardBody>
+              </Card>
 
               <StatementSection
                 title="Current Assets"
@@ -764,43 +764,32 @@ export function ReportsPage() {
       {/* Cash Flow Statement */}
       {tab === "cash_flow" && (
         <div className="space-y-6">
-          {loadingCf && <div className="text-sm text-slate-500">Generating Cash Flow Statement...</div>}
+          {loadingCf && (
+            <div className="text-sm text-[var(--text-muted)]">
+              Generating Cash Flow Statement...
+            </div>
+          )}
           {cashFlow && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Operating Cash Flow</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {cashFlow.net_cash_from_operating} {cashFlow.currency_code}
-                  </div>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Investing Cash Flow</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {cashFlow.net_cash_from_investing} {cashFlow.currency_code}
-                  </div>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <div className="text-xs text-slate-500">Financing Cash Flow</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {cashFlow.net_cash_from_financing} {cashFlow.currency_code}
-                  </div>
-                </div>
-                <div
-                  className={`rounded-xl border p-4 ${
-                    cashFlow.reconciles_to_cash
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : "bg-amber-50 border-amber-200 text-amber-900"
-                  }`}
-                >
-                  <div className="text-xs font-medium">Closing Cash Balance</div>
-                  <div className="text-xl font-bold font-mono mt-1">
-                    {cashFlow.closing_cash_balance} {cashFlow.currency_code}
-                  </div>
-                  <div className="text-xs mt-1">
-                    Opening {cashFlow.opening_cash_balance} + Net {cashFlow.net_change_in_cash}
-                  </div>
-                </div>
+                <StatCard
+                  label="Operating Cash Flow"
+                  value={`${cashFlow.net_cash_from_operating} ${cashFlow.currency_code}`}
+                />
+                <StatCard
+                  label="Investing Cash Flow"
+                  value={`${cashFlow.net_cash_from_investing} ${cashFlow.currency_code}`}
+                />
+                <StatCard
+                  label="Financing Cash Flow"
+                  value={`${cashFlow.net_cash_from_financing} ${cashFlow.currency_code}`}
+                />
+                <StatCard
+                  label="Closing Cash Balance"
+                  tone={cashFlow.reconciles_to_cash ? "success" : "warning"}
+                  value={`${cashFlow.closing_cash_balance} ${cashFlow.currency_code}`}
+                  hint={`Opening ${cashFlow.opening_cash_balance} + Net ${cashFlow.net_change_in_cash}`}
+                />
               </div>
 
               {(
@@ -825,48 +814,52 @@ export function ReportsPage() {
                   },
                 ] as const
               ).map((sec) => (
-                <div key={sec.title} className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-slate-800">{sec.title}</h3>
-                    <span className="text-xs uppercase text-slate-500">
-                      {cashFlow.method} method
-                    </span>
-                  </div>
+                <Card key={sec.title} className="overflow-hidden">
+                  <CardHeader
+                    title={sec.title}
+                    action={<Badge variant="neutral">{cashFlow.method} method</Badge>}
+                  />
                   <table className="w-full text-sm text-left">
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
                       {sec.lines.map((line, idx) => (
-                        <tr key={`${line.label}-${idx}`} className="hover:bg-slate-50">
-                          <td className="px-4 py-2.5 text-slate-800">
+                        <tr
+                          key={`${line.label}-${idx}`}
+                          className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"
+                        >
+                          <td className="px-4 py-2.5 text-[var(--text-primary)]">
                             {line.account_code && (
-                              <span className="font-mono text-xs text-slate-500 mr-2">
+                              <span className="font-mono text-xs text-[var(--text-muted)] mr-2">
                                 {line.account_code}
                               </span>
                             )}
                             {line.label}
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-right text-slate-900">
+                          <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-primary)]">
                             {line.amount}
                           </td>
                         </tr>
                       ))}
                       {sec.lines.length === 0 && (
                         <tr>
-                          <td colSpan={2} className="px-4 py-4 text-center text-xs text-slate-400">
+                          <td
+                            colSpan={2}
+                            className="px-4 py-4 text-center text-xs text-[var(--text-muted)]"
+                          >
                             No cash movements in this section.
                           </td>
                         </tr>
                       )}
                     </tbody>
-                    <tfoot className="bg-slate-50 border-t border-slate-200 font-semibold text-slate-900">
+                    <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
                       <tr>
                         <td className="px-4 py-2.5">{sec.totalLabel}</td>
-                        <td className="px-4 py-2.5 font-mono text-right">
+                        <td className="px-4 py-2.5 font-mono text-right tabular-nums">
                           {sec.total} {cashFlow.currency_code}
                         </td>
                       </tr>
                     </tfoot>
                   </table>
-                </div>
+                </Card>
               ))}
             </>
           )}
@@ -875,93 +868,97 @@ export function ReportsPage() {
 
       {/* Trial Balance */}
       {tab === "trial_balance" && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-              <BarChart3 className="w-4 h-4 text-blue-600" />
-              Trial Balance (Posted GL)
-            </div>
-            {trialBalance && (
-              <span
-                className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                  trialBalance.is_balanced
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-red-100 text-red-800"
-                }`}
-              >
-                {trialBalance.is_balanced ? "Balanced (Dr = Cr)" : "Out of Balance"}
-              </span>
-            )}
-          </div>
+        <Card className="overflow-hidden">
+          <CardHeader
+            title="Trial Balance (Posted GL)"
+            icon={<BarChart3 className="w-4 h-4" />}
+            action={
+              trialBalance && (
+                <Badge variant={trialBalance.is_balanced ? "success" : "danger"} dot>
+                  {trialBalance.is_balanced ? "Balanced (Dr = Cr)" : "Out of Balance"}
+                </Badge>
+              )
+            }
+          />
           {loadingTb ? (
-            <div className="p-6 text-sm text-slate-500">Loading Trial Balance...</div>
+            <div className="p-6 text-sm text-[var(--text-muted)]">Loading Trial Balance...</div>
           ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Code</th>
-                  <th className="px-4 py-2.5 font-medium">Account</th>
-                  <th className="px-4 py-2.5 font-medium">Type</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Total Debits</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Total Credits</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Ending Debit</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Ending Credit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {trialBalance?.lines.map((line) => (
-                  <tr
-                    key={line.account_id}
-                    onClick={() =>
-                      setDrillDown({
-                        accountId: line.account_id,
-                        code: line.code,
-                        name: line.name,
-                        toDate: asOfDate || undefined,
-                      })
-                    }
-                    className="hover:bg-blue-50/60 cursor-pointer"
-                  >
-                    <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{line.code}</td>
-                    <td className="px-4 py-2.5 font-medium text-slate-900">{line.name}</td>
-                    <td className="px-4 py-2.5 text-xs uppercase text-slate-500">
-                      {line.account_type}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right">{line.debit_total}</td>
-                    <td className="px-4 py-2.5 font-mono text-right">{line.credit_total}</td>
-                    <td className="px-4 py-2.5 font-mono text-right font-medium">
-                      {line.ending_debit}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right font-medium">
-                      {line.ending_credit}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              {trialBalance && (
-                <tfoot className="bg-slate-50 border-t border-slate-200 font-semibold text-slate-900">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                   <tr>
-                    <td colSpan={3} className="px-4 py-2.5">
-                      Totals
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right">
-                      {trialBalance.total_debits}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right">
-                      {trialBalance.total_credits}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right">
-                      {trialBalance.total_ending_debits}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right">
-                      {trialBalance.total_ending_credits}
-                    </td>
+                    <th className="px-4 py-2.5 font-semibold">Code</th>
+                    <th className="px-4 py-2.5 font-semibold">Account</th>
+                    <th className="px-4 py-2.5 font-semibold">Type</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Total Debits</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Total Credits</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Ending Debit</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Ending Credit</th>
                   </tr>
-                </tfoot>
-              )}
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {trialBalance?.lines.map((line) => (
+                    <tr
+                      key={line.account_id}
+                      onClick={() =>
+                        setDrillDown({
+                          accountId: line.account_id,
+                          code: line.code,
+                          name: line.name,
+                          toDate: asOfDate || undefined,
+                        })
+                      }
+                      className="hover:bg-brand-50/40 dark:hover:bg-brand-500/10 cursor-pointer"
+                    >
+                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                        {line.code}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                        {line.name}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs uppercase text-[var(--text-muted)]">
+                        {line.account_type}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        {line.debit_total}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        {line.credit_total}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums font-medium">
+                        {line.ending_debit}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums font-medium">
+                        {line.ending_credit}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                {trialBalance && (
+                  <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
+                    <tr>
+                      <td colSpan={3} className="px-4 py-2.5">
+                        Totals
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        {trialBalance.total_debits}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        {trialBalance.total_credits}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        {trialBalance.total_ending_debits}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        {trialBalance.total_ending_credits}
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
           )}
-        </div>
+        </Card>
       )}
 
       {/* AR / AP Aging */}
@@ -976,85 +973,71 @@ export function ReportsPage() {
       )}
 
       {/* Account Drill-Down Modal */}
-      {drillDown && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
-          role="dialog"
-          aria-label="Account Ledger Drill-Down"
-        >
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[80vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    {drillDown.code} — {drillDown.name}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Posted General Ledger Transactions
-                    {drillDown.fromDate ? ` from ${drillDown.fromDate}` : ""}
-                    {drillDown.toDate ? ` through ${drillDown.toDate}` : ""}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrillDown(null)}
-                aria-label="Close drill-down"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="overflow-auto flex-1">
-              {loadingDrillDown ? (
-                <div className="p-6 text-sm text-slate-500">Loading ledger entries...</div>
-              ) : (
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 sticky top-0">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Date</th>
-                      <th className="px-4 py-2.5 font-medium">Journal #</th>
-                      <th className="px-4 py-2.5 font-medium">Description</th>
-                      <th className="px-4 py-2.5 font-medium text-right">Debit</th>
-                      <th className="px-4 py-2.5 font-medium text-right">Credit</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {drillDownEntries?.items.map((entry) => (
-                      <tr key={entry.line_id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5 font-mono text-xs text-slate-600">
-                          {entry.posting_date}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-blue-700 font-semibold">
-                          {entry.journal_number}
-                        </td>
-                        <td className="px-4 py-2.5 text-slate-800">
-                          <div>{entry.line_description || entry.journal_description}</div>
-                          <div className="text-[11px] text-slate-400">
-                            {entry.journal_description}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-right">{entry.functional_debit}</td>
-                        <td className="px-4 py-2.5 font-mono text-right">
-                          {entry.functional_credit}
-                        </td>
-                      </tr>
-                    ))}
-                    {drillDownEntries?.items.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-6 text-center text-xs text-slate-400">
-                          No posted ledger lines found for this account and period.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+      <Modal
+        open={Boolean(drillDown)}
+        onClose={() => setDrillDown(null)}
+        ariaLabel="Account Ledger Drill-Down"
+        closeAriaLabel="Close drill-down"
+        icon={<FileText className="w-4 h-4" />}
+        title={drillDown ? `${drillDown.code} — ${drillDown.name}` : ""}
+        subtitle={
+          drillDown
+            ? `Posted General Ledger Transactions${
+                drillDown.fromDate ? ` from ${drillDown.fromDate}` : ""
+              }${drillDown.toDate ? ` through ${drillDown.toDate}` : ""}`
+            : ""
+        }
+      >
+        {loadingDrillDown ? (
+          <div className="p-6 text-sm text-[var(--text-muted)]">Loading ledger entries...</div>
+        ) : (
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50/90 dark:bg-white/[0.04] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] sticky top-0">
+              <tr>
+                <th className="px-4 py-2.5 font-semibold">Date</th>
+                <th className="px-4 py-2.5 font-semibold">Journal #</th>
+                <th className="px-4 py-2.5 font-semibold">Description</th>
+                <th className="px-4 py-2.5 font-semibold text-right">Debit</th>
+                <th className="px-4 py-2.5 font-semibold text-right">Credit</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {drillDownEntries?.items.map((entry) => (
+                <tr key={entry.line_id} className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]">
+                  <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                    {entry.posting_date}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-xs text-brand-600 dark:text-brand-400 font-semibold">
+                    {entry.journal_number}
+                  </td>
+                  <td className="px-4 py-2.5 text-[var(--text-primary)]">
+                    <div>{entry.line_description || entry.journal_description}</div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {entry.journal_description}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                    {entry.functional_debit}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                    {entry.functional_credit}
+                  </td>
+                </tr>
+              ))}
+              {drillDownEntries?.items.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="px-4 py-6 text-center text-xs text-[var(--text-muted)]"
+                  >
+                    No posted ledger lines found for this account and period.
+                  </td>
+                </tr>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+            </tbody>
+          </table>
+        )}
+      </Modal>
     </div>
   );
 }

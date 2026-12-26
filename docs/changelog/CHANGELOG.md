@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1] - Centralized UI Design System, Dark/Light Themes & Visualizations (2026-12-26)
+
+### Added
+- Created a centralized design token system (`tailwind.config.js`, `src/index.css`) and `ThemeProvider` (`src/hooks/useTheme.tsx`) supporting Light and Dark themes with `tabular-nums` alignment (`Inter` & `JetBrains Mono`).
+- Built the shared component library in `frontend/src/components/ui/` (`Button`, `Badge`, `Card`, `StatCard`, `PageHeader`, `Tabs`, `Field`/`Input`/`Select`/`Textarea`, `Alert`, `Modal`, `EmptyState`, `TableSkeleton`, sortable/paginated `DataTable`, and SVG `FinancialBarChart` / `CompositionBar`).
+- Upgraded `AppShell` with responsive mobile/tablet navigation drawer, sticky frosted header, Light/Dark switcher, and a `⌘K` Quick Jump Command Palette.
+- Refactored flagship pages (`AuthPage`, `DashboardPage`, `ReportsPage`, `LedgerPage`, `ChartOfAccountsPage`, `AccountsReceivablePage`, `AccountsPayablePage`, `SubledgerViews`, `IntegrationsPage`) onto shared UI primitives and documented the architecture in `docs/architecture/design-system.md`.
+
 ## [0.6.0] - External Accounting Integrations & LLM Permission Controls (2026-12-26)
 
 ### Added

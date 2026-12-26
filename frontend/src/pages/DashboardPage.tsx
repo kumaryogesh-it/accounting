@@ -1,10 +1,35 @@
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Bot, Building2, CheckCircle2, FileSearch, Plus, Scale } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  BookOpen,
+  Bot,
+  Building2,
+  CheckCircle2,
+  FileSearch,
+  Landmark,
+  Plug,
+  Plus,
+  Receipt,
+  Scale,
+  TrendingUp,
+  Truck,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useI18n } from "../hooks/useI18n";
+import {
+  Badge,
+  Card,
+  CardBody,
+  CardHeader,
+  CompositionBar,
+  FinancialBarChart,
+  PageHeader,
+  StatCard,
+} from "../components/ui";
 
 export function DashboardPage() {
   const { me, hasPermission } = useAuth();
@@ -23,6 +48,43 @@ export function DashboardPage() {
     enabled: Boolean(activeOrgId) && hasPermission("ledger:read"),
   });
 
+  const { data: pnl } = useQuery({
+    queryKey: ["dashboard-pnl", activeOrgId],
+    queryFn: () =>
+      api.getProfitAndLoss(activeOrgId!, {
+        from_date: "2026-01-01",
+        to_date: "2026-12-31",
+      }),
+    enabled:
+      Boolean(activeOrgId) &&
+      (hasPermission("report:read") || hasPermission("ledger:read")),
+  });
+
+  const { data: cashFlow } = useQuery({
+    queryKey: ["dashboard-cf", activeOrgId],
+    queryFn: () =>
+      api.getCashFlow(activeOrgId!, {
+        from_date: "2026-01-01",
+        to_date: "2026-12-31",
+        method: "indirect",
+      }),
+    enabled:
+      Boolean(activeOrgId) &&
+      (hasPermission("report:read") || hasPermission("ledger:read")),
+  });
+
+  const { data: arAging } = useQuery({
+    queryKey: ["dashboard-ar", activeOrgId],
+    queryFn: () => api.getArAging(activeOrgId!),
+    enabled: Boolean(activeOrgId) && hasPermission("invoice:read"),
+  });
+
+  const { data: apAging } = useQuery({
+    queryKey: ["dashboard-ap", activeOrgId],
+    queryFn: () => api.getApAging(activeOrgId!),
+    enabled: Boolean(activeOrgId) && hasPermission("bill:read"),
+  });
+
   const { data: mcpTokens } = useQuery({
     queryKey: ["mcp-tokens"],
     queryFn: api.listMcpTokens,
@@ -36,186 +98,326 @@ export function DashboardPage() {
   });
 
   const activeTokens = mcpTokens?.filter((tok) => !tok.revoked_at).length ?? 0;
+  const currency = summary?.currency_code ?? activeOrg?.functional_currency ?? "USD";
+
+  const chartData = [
+    {
+      label: "Revenue / Exp",
+      primary: Number(summary?.total_revenue ?? pnl?.total_revenue ?? 0),
+      secondary: Number(summary?.total_expenses ?? pnl?.total_operating_expenses ?? 0),
+    },
+    {
+      label: "Net Profit",
+      primary: Number(summary?.net_profit ?? pnl?.net_profit ?? 0),
+      secondary: 0,
+    },
+    {
+      label: "Cash Position",
+      primary: Number(cashFlow?.closing_cash_balance ?? 0),
+      secondary: Number(cashFlow?.opening_cash_balance ?? 0),
+    },
+    {
+      label: "AR / AP Open",
+      primary: Number(arAging?.summary.total ?? 0),
+      secondary: Number(apAging?.summary.total ?? 0),
+    },
+  ];
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">{t.dashboard.title}</h1>
-          <p className="text-sm text-slate-500 mt-1">{t.dashboard.subtitle}</p>
-        </div>
-
-        {orgs && orgs.total === 0 && hasPermission("organization:create") && (
-        <div className="bg-white rounded-xl border border-brand-200 p-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Create Your First Company to Begin
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Add one or more companies under your workspace with ready-to-use Chart of Accounts and
-              fiscal periods, and switch between them anytime.
-            </p>
+    <div className="space-y-7 animate-fade-up">
+      <PageHeader
+        title={t.dashboard.title}
+        subtitle={
+          activeOrg
+            ? `${activeOrg.name} (${activeOrg.functional_currency}) — ${t.dashboard.subtitle}`
+            : t.dashboard.subtitle
+        }
+        badge={
+          summary && (
+            <Badge variant={summary.trial_balance_balanced ? "success" : "danger"} dot>
+              <Scale className="w-3 h-3" />
+              {summary.trial_balance_balanced
+                ? "Double-Entry Trial Balance Verified"
+                : "Ledger Imbalance Detected"}
+            </Badge>
+          )
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-brand-500" />
+              Financial Reports
+            </Link>
+            <Link
+              to="/accounting/journals"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              New Journal Entry
+            </Link>
           </div>
-          <Link
-            to="/organizations?create=1"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            Add Company
-          </Link>
-        </div>
-      )}
-
-      {summary && (
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              summary.trial_balance_balanced
-                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                : "bg-red-50 text-red-700 border border-red-200"
-            }`}
-          >
-            <Scale className="w-3.5 h-3.5" />
-            {summary.trial_balance_balanced
-              ? "Double-Entry Trial Balance Verified"
-              : "Ledger Imbalance Detected"}
-          </span>
-        )}
-      </div>
+        }
+      />
 
       {orgs && orgs.total === 0 && hasPermission("organization:create") && (
-        <div className="bg-white rounded-xl border border-brand-200 p-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Create Your First Company to Begin
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Add one or more companies under your workspace with ready-to-use Chart of Accounts and
-              fiscal periods, and switch between them anytime.
-            </p>
-          </div>
-          <Link
-            to="/organizations?create=1"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            Add Company
-          </Link>
-        </div>
+        <Card className="border-brand-300 dark:border-brand-500/30 bg-brand-50/40 dark:bg-brand-500/10">
+          <CardBody className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                Create Your First Company to Begin
+              </h2>
+              <p className="text-sm text-[var(--text-secondary)] mt-1">
+                Add one or more companies under your workspace with ready-to-use Chart of Accounts
+                and fiscal periods, and switch between them anytime.
+              </p>
+            </div>
+            <Link
+              to="/organizations?create=1"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
+            >
+              <Plus className="w-4 h-4" />
+              Add Company
+            </Link>
+          </CardBody>
+        </Card>
       )}
 
+      {/* Primary Financial KPIs */}
       {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <div className="text-xs font-medium text-slate-500">Total Assets ({activeOrg?.code})</div>
-            <div className="mt-2 text-2xl font-bold font-mono text-slate-900">
-              {summary.total_assets} {summary.currency_code}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <div className="text-xs font-medium text-slate-500">Total Revenue</div>
-            <div className="mt-2 text-2xl font-bold font-mono text-emerald-700">
-              {summary.total_revenue} {summary.currency_code}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <div className="text-xs font-medium text-slate-500">Total Expenses</div>
-            <div className="mt-2 text-2xl font-bold font-mono text-amber-700">
-              {summary.total_expenses} {summary.currency_code}
-            </div>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <div className="text-xs font-medium text-slate-500">Net Profit</div>
-            <div className="mt-2 text-2xl font-bold font-mono text-brand-700">
-              {summary.net_profit} {summary.currency_code}
-            </div>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <StatCard
+            label={`Total Assets (${activeOrg?.code ?? "ORG"})`}
+            value={`${summary.total_assets} ${currency}`}
+            hint="Balance Sheet total"
+            icon={<Landmark className="w-4 h-4" />}
+          />
+          <StatCard
+            label="Total Revenue"
+            value={`${summary.total_revenue} ${currency}`}
+            hint="Posted income ledger"
+            tone="success"
+            icon={<TrendingUp className="w-4 h-4" />}
+          />
+          <StatCard
+            label="Total Expenses"
+            value={`${summary.total_expenses} ${currency}`}
+            hint="COGS & operating expenses"
+            tone="warning"
+            icon={<Receipt className="w-4 h-4" />}
+          />
+          <StatCard
+            label="Net Profit"
+            value={`${summary.net_profit} ${currency}`}
+            hint={
+              pnl?.net_margin_percent ? `Margin ${pnl.net_margin_percent}%` : "Revenue − Expenses"
+            }
+            tone="brand"
+            icon={<Scale className="w-4 h-4" />}
+          />
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Financial Visualizations Grid */}
+      {summary && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <Card className="lg:col-span-2">
+            <CardHeader
+              title="Financial Performance & Working Capital"
+              subtitle="Posted General Ledger performance vs. Cash & AR/AP position"
+              icon={<BarChart3 className="w-4 h-4" />}
+              action={
+                <Link
+                  to="/reports"
+                  className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline inline-flex items-center gap-1"
+                >
+                  Open Reports <ArrowRight className="w-3 h-3" />
+                </Link>
+              }
+            />
+            <CardBody>
+              <FinancialBarChart
+                data={chartData}
+                primaryLabel="Assets / Revenue / Inflow / AR"
+                secondaryLabel="Expenses / Opening Cash / AP"
+                currencyCode={currency}
+              />
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Capital Structure & Cash"
+              subtitle="Accounting equation & liquidity snapshot"
+              icon={<Scale className="w-4 h-4" />}
+            />
+            <CardBody className="space-y-5">
+              <CompositionBar
+                segments={[
+                  {
+                    label: "Assets",
+                    value: Number(summary.total_assets),
+                    colorClass: "bg-brand-500",
+                    formatted: `${summary.total_assets} ${currency}`,
+                  },
+                  {
+                    label: "Liabilities",
+                    value: Number(summary.total_liabilities),
+                    colorClass: "bg-amber-500",
+                    formatted: `${summary.total_liabilities} ${currency}`,
+                  },
+                  {
+                    label: "Equity",
+                    value: Number(summary.total_equity),
+                    colorClass: "bg-emerald-500",
+                    formatted: `${summary.total_equity} ${currency}`,
+                  },
+                ]}
+              />
+
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--text-secondary)]">Closing Cash Balance</span>
+                  <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                    {cashFlow?.closing_cash_balance ?? "0.00"} {currency}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--text-secondary)]">Open Receivables (AR)</span>
+                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                    {arAging?.summary.total ?? "0.00"} {currency}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--text-secondary)]">Open Payables (AP)</span>
+                  <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                    {apAging?.summary.total ?? "0.00"} {currency}
+                  </span>
+                </div>
+              </div>
+            </CardBody>
+          </Card>
+        </div>
+      )}
+
+      {/* Workspace Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Link
           to="/organizations"
-          className="bg-white rounded-xl border border-slate-200 p-6 hover:border-brand-500 transition-colors"
+          className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] p-5 shadow-card hover:shadow-card-hover transition-all"
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">{t.dashboard.activeOrgs}</span>
-            <Building2 className="w-5 h-5 text-brand-600" />
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              {t.dashboard.activeOrgs}
+            </span>
+            <Building2 className="w-4 h-4 text-brand-500" />
           </div>
-          <div className="mt-3 text-3xl font-bold text-slate-900">{orgs?.total ?? 0}</div>
-          <div className="mt-1 text-xs text-slate-400">Tenant: {me?.tenant.slug}</div>
+          <div className="mt-2.5 text-2xl font-bold tabular-nums">{orgs?.total ?? 0}</div>
+          <div className="mt-1 text-xs text-[var(--text-muted)]">Tenant: {me?.tenant.slug}</div>
         </Link>
 
         <Link
           to="/accounting/journals"
-          className="bg-white rounded-xl border border-slate-200 p-6 hover:border-brand-500 transition-colors"
+          className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] p-5 shadow-card hover:shadow-card-hover transition-all"
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">Posted / Draft Journals</span>
-            <BookOpen className="w-5 h-5 text-emerald-600" />
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Posted / Draft Journals
+            </span>
+            <BookOpen className="w-4 h-4 text-emerald-500" />
           </div>
-          <div className="mt-3 text-3xl font-bold text-slate-900">
+          <div className="mt-2.5 text-2xl font-bold tabular-nums">
             {summary ? `${summary.posted_journal_count} / ${summary.draft_journal_count}` : "—"}
           </div>
-          <div className="mt-1 text-xs text-slate-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          <div className="mt-1 text-xs text-[var(--text-muted)] flex items-center gap-1">
+            <CheckCircle2 className="w-3 h-3 text-emerald-500" />
             Immutable posted ledger
           </div>
         </Link>
 
         <Link
-          to="/mcp"
-          className="bg-white rounded-xl border border-slate-200 p-6 hover:border-brand-500 transition-colors"
+          to="/payables"
+          className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] p-5 shadow-card hover:shadow-card-hover transition-all"
         >
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">{t.dashboard.mcpTokens}</span>
-            <Bot className="w-5 h-5 text-violet-600" />
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Receivables &amp; Payables
+            </span>
+            <Truck className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="mt-3 text-3xl font-bold text-slate-900">{activeTokens}</div>
-          <div className="mt-1 text-xs text-slate-400">Streamable HTTP (/mcp) & STDIO</div>
+          <div className="mt-2.5 text-lg font-bold font-mono tabular-nums">
+            {arAging?.documents.length ?? 0} AR · {apAging?.documents.length ?? 0} AP
+          </div>
+          <div className="mt-1 text-xs text-[var(--text-muted)]">Open subledger documents</div>
+        </Link>
+
+        <Link
+          to="/integrations"
+          className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] p-5 shadow-card hover:shadow-card-hover transition-all"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              {t.dashboard.mcpTokens}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Plug className="w-4 h-4 text-sky-500" />
+              <Bot className="w-4 h-4 text-violet-500" />
+            </div>
+          </div>
+          <div className="mt-2.5 text-2xl font-bold tabular-nums">{activeTokens}</div>
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
+            MCP + Xero / QBO / DATEV sync
+          </div>
         </Link>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FileSearch className="w-4 h-4 text-slate-500" />
-            <h2 className="font-semibold text-slate-900">{t.dashboard.recentAudit}</h2>
-          </div>
-          <Link to="/audit" className="text-sm text-brand-600 hover:underline">
-            View all
-          </Link>
-        </div>
-
-        <div className="divide-y divide-slate-100">
+      {/* Audit Activity Feed */}
+      <Card>
+        <CardHeader
+          title={t.dashboard.recentAudit}
+          icon={<FileSearch className="w-4 h-4" />}
+          action={
+            <Link
+              to="/audit"
+              className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline"
+            >
+              View all
+            </Link>
+          }
+        />
+        <div className="divide-y divide-[var(--border-subtle)]">
           {auditLogs?.items.slice(0, 6).map((log) => (
-            <div key={log.id} className="px-6 py-3.5 flex items-center justify-between text-sm">
-              <div>
-                <span className="font-medium text-slate-900">{log.action}</span>
-                <span className="mx-2 text-slate-300">·</span>
-                <span className="text-slate-600">{log.resource_type}</span>
+            <div
+              key={log.id}
+              className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-sm hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-[var(--text-primary)]">{log.action}</span>
+                <span className="text-[var(--text-muted)]">·</span>
+                <span className="text-[var(--text-secondary)] text-xs">{log.resource_type}</span>
                 {log.mcp_client_name && (
-                  <span className="ml-2 px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-xs">
-                    {log.mcp_client_name}
-                  </span>
+                  <Badge variant="brand">{log.mcp_client_name}</Badge>
                 )}
               </div>
               <div className="flex items-center gap-3">
-                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-mono">
-                  {log.source_interface}
-                </span>
-                <span className="text-xs text-slate-400">
+                <Badge variant="neutral">
+                  <span className="font-mono text-[11px]">{log.source_interface}</span>
+                </Badge>
+                <span className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
                   {new Date(log.created_at).toLocaleString()}
                 </span>
               </div>
             </div>
           ))}
           {(!auditLogs || auditLogs.items.length === 0) && (
-            <div className="px-6 py-8 text-center text-sm text-slate-500">
+            <div className="px-6 py-8 text-center text-sm text-[var(--text-muted)]">
               No audit events recorded yet.
             </div>
           )}
         </div>
-      </div>
+      </Card>
     </div>
   );
 }
