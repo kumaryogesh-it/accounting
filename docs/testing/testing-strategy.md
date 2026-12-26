@@ -1,8 +1,6 @@
-# Automated Testing Strategy & Runner
+# Automated Testing Strategy & Test Suite Inventory
 
-## Running All Tests in One Command
-
-Run the entire automated verification suite (Rust formatting, Clippy, backend unit tests, PostgreSQL integration tests, MCP HTTP + STDIO tests, frontend Vitest component tests, TypeScript check, and Vite build) from the repository root:
+Run the entire automated verification suite (Rust formatting, Clippy `-D warnings`, backend unit tests, PostgreSQL integration suites, MCP HTTP + STDIO tests, seed idempotency test, frontend Vitest tests, TypeScript check, and Vite production build) with:
 
 ```bash
 make test
@@ -10,44 +8,40 @@ make test
 ./scripts/test.sh
 ```
 
-Targeted suites:
-- `make test-backend` — Rust unit, API, RBAC, DB isolation, and MCP tests.
-- `make test-mcp` — MCP discovery, all 11 tools, resources, prompts, token scopes/revocation/expiry, and live STDIO subprocess tests.
-- `make test-frontend` — Vitest + React Testing Library tests and `tsc --noEmit`.
-- `make lint` — `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`.
+---
 
-## Test Coverage Matrix (Phase 1)
+## 1. Backend Unit Tests (`backend/src/**` — 18 Tests)
+- `auth::password`: Argon2id hashing and verification roundtrip.
+- `auth::jwt`: JWT roundtrip, expiry rejection, wrong secret, and malformed token rejection.
+- `common::pagination`: Boundary clamping and offset computation.
+- `common::context`: Scoped token permissions, organization allowlists, and source interface constraints.
+- `common::error`: HTTP status and MCP JSON-RPC error code mapping.
+- `common::billing`: Exact decimal line/tax/FX billing calculation (`computes_exact_decimal_line_and_tax_totals`) and aging buckets (`builds_aging_buckets_and_totals_accurately`).
+- `common::export`: Valid CSV, `%PDF-1.4`, and OOXML STORE-ZIP XLSX headers (`renders_valid_csv_pdf_and_xlsx_headers`).
+- `common::crypto`: Encrypt-then-MAC credential encryption roundtrip and ciphertext tamper rejection (`encrypt_and_decrypt_roundtrip_and_tamper_detection`).
+- `modules::chart_of_accounts::service`: Normal balance derivation and signed net balance math.
+- `modules::journal_entries::service`: Single-line and unbalanced journal rejection.
+- `modules::banking::service`: CSV parsing and deterministic SHA-256 duplicate hashes.
+- `modules::error_logs::service`: Nested password/secret/token JSON redaction (`redact_json_strips_nested_secrets_and_passwords`).
+- `mcp::permissions`: Enforces every registered MCP tool has an explicit RBAC permission mapping.
+- `mcp::prompts`: Prompt template rendering and unknown prompt rejection.
 
-1. **Backend Unit Tests (`backend/src/**`)**:
-   - `auth::password`: Argon2id hashing and verification.
-   - `auth::jwt`: JWT roundtrip, expiration, wrong secret, and malformed token rejection.
-   - `common::pagination`: Boundary clamping and offset computation.
-   - `common::context`: Scoped token wildcard/exact permission matching, organization allowlist checks, and source interface identifiers.
-   - `common::error`: Consistent HTTP status and MCP JSON-RPC error code mapping.
-   - `mcp::permissions`: Verifies every registered MCP tool maps to an explicit RBAC permission.
-   - `mcp::prompts`: Prompt rendering and unknown prompt rejection.
+---
 
-2. **Backend API, RBAC, & Database Integration Tests (`backend/tests/auth_tenant_org_tests.rs`)**:
-   - `/health`, `/ready`, and `/api-docs/openapi.json`.
-   - Full auth lifecycle: validation (422), registration, duplicate email (409), wrong password (401), `/auth/me`, refresh rotation + replay rejection, logout revocation, disabled user rejection (403).
-   - Tenant get/update, member addition, role escalation prevention, and cross-tenant isolation across GET/PATCH/settings/archive.
-   - Organization CRUD, ISO currency validation, duplicate code conflict, search/status filtering, settings updates, archival, and immutable archived organizations.
-   - RBAC role/permission endpoints, `read_only` restrictions, per-organization `user_organization_roles` override, and PostgreSQL `audit_logs` `UPDATE`/`DELETE` immutability triggers.
+## 2. Backend PostgreSQL & MCP Integration Suites (`backend/tests/` — 10 Test Binaries)
+- `auth_tenant_org_tests.rs`: Auth lifecycle, RBAC overrides, audit immutability, multi-company atomic onboarding (`coa_template` + fiscal year), tenant isolation.
+- `accounting_engine_tests.rs`: Two-layer double-entry balancing, posted entry immutability triggers, period locks/closing, reversals.
+- `multi_currency_and_localization_tests.rs`: Historical & inverse FX resolution, currency conversion, FX revaluation journal posting, user language preferences.
+- `billing_ap_ar_tests.rs`: Customer/supplier workflows, invoices/bills, partial & full payments, double-entry postings/reversals, 30/60/90+ aging, party statements.
+- `banking_reconciliation_tests.rs`: Bank account creation, CSV import deduplication, auto-match, partial match, unmatch, fee adjustments, zero-difference completion, MCP `bank_reconciliation_complete`.
+- `reporting_tests.rs`: Profit & Loss, Balance Sheet (`Assets = Liabilities + Equity`), Cash Flow (`indirect` and `direct` cash reconciliation), PDF/XLSX/CSV/JSON exports, tenant isolation, MCP `report_*` parity.
+- `integrations_tests.rs`: Real HTTP calls against local mock Xero (`Xero-Tenant-Id`), QuickBooks Online (`/v3/company/{realm}/...`), and DATEV (`datav` alias, `X-DATEV-Client-Id`, PKCE URL), secret masking, import sync idempotency, double-entry check on external writes, and dual-layer LLM read/write permission enforcement.
+- `error_logging_tests.rs`: HTTP 4xx/5xx, MCP error capture, client telemetry ingestion, secret redaction, resolution.
+- `mcp_protocol_tests.rs`: JSON-RPC 2.0 protocol, resources, prompts, token scope/org isolation, live STDIO transport subprocess.
+- `seed_demo_tests.rs`: `seed_demo` population, idempotency, and double-entry balance check across demo data.
 
-3. **MCP Protocol & Transport Tests (`backend/tests/mcp_protocol_tests.rs`)**:
-   - JSON-RPC 2.0 `initialize`, `ping`, invalid version (`-32600`), unknown method (`-32601`), and unauthenticated rejection (`-32001`).
-   - `tools/list`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`.
-   - End-to-end `tools/call` coverage for all 11 Phase 1 tools (`tenant_get`, `tenant_update`, `organization_list`, `organization_get`, `organization_create`, `organization_update`, `organization_archive`, `organization_settings_get`, `organization_settings_update`, `currency_list`, `audit_log_list`).
-   - Scoped MCP token enforcement (`allowed_organization_ids`, narrow scopes, expired tokens, revoked tokens).
-   - Live STDIO transport subprocess test (`accounting-backend --stdio --token ...`).
+---
 
-4. **Frontend Automated Tests (`frontend/src/**/*.test.{ts,tsx}`)**:
-   - `localization/translations.test.tsx`: EN/AR translation key parity and RTL (`dir="rtl"`) switching.
-   - `services/api.test.ts`: Token persistence, Bearer + `x-source-interface: web` headers, and `ApiError` parsing.
-   - `pages/AuthPage.test.tsx`: Form validation, login/register toggle, and API submission.
-   - `pages/OrganizationsPage.test.tsx`: Organization listing and create-form interaction.
-   - `pages/McpPage.test.tsx`: Scoped MCP token generation and one-time secret display.
-
-## Rule for All Future Enhancements
-
-Every new module, endpoint, accounting rule, MCP tool, or UI page **must** ship with automated tests in the same commit covering unit logic, PostgreSQL integration / accounting invariants, MCP discovery/execution/permissions, and frontend component behavior, and must pass `./scripts/test.sh`.
+## 3. Frontend Vitest Suites (`frontend/src/**/*.test.{ts,tsx}` — 20 Test Files, 27 Tests)
+- Design System & Core: `components/ui/ui.test.tsx` (ThemeProvider toggle, DataTable sorting/filtering, Modal/StatCard/Badge), `services/api.test.ts`, `localization/translations.test.tsx`.
+- Pages: `AuthPage.test.tsx`, `OrganizationsPage.test.tsx`, `OrganizationDetailPage.test.tsx`, `ChartOfAccountsPage.test.tsx`, `JournalsPage.test.tsx`, `LedgerPage.test.tsx`, `CurrenciesPage.test.tsx`, `AccountsReceivablePage.test.tsx`, `InvoicesPage.test.tsx`, `AccountsPayablePage.test.tsx`, `BillsPage.test.tsx`, `BankingPage.test.tsx`, `ReportsPage.test.tsx`, `IntegrationsPage.test.tsx`, `McpPage.test.tsx`, `AuditPage.test.tsx`, `ErrorLogsPage.test.tsx`.

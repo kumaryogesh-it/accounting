@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2] - Comprehensive Logic, Module & Function Documentation (2026-12-26)
+
+### Added & Updated
+- Created `docs/README.md` index linking every architecture, accounting, API, MCP, integration, security, database, and testing guide.
+- Documented all backend services, mathematical formulas, state transitions, and shared functions in `docs/modules/modules-reference.md`, `docs/architecture/common-utilities.md`, `docs/architecture/frontend-architecture.md`, `docs/accounting/accounts-receivable-and-payable.md`, `docs/accounting/banking-and-reconciliation.md`, `docs/accounting/reporting-and-exports.md`, and `docs/integrations/external-accounting.md`.
+- Updated `docs/architecture/system-architecture.md`, `docs/accounting/double-entry-engine.md`, `docs/security/security-architecture.md`, and `docs/testing/testing-strategy.md` to reflect all implemented modules through external integrations and UI design system.
+
 ## [0.6.1] - Centralized UI Design System, Dark/Light Themes & Visualizations (2026-12-26)
 
 ### Added
