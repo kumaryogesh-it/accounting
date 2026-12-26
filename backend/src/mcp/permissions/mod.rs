@@ -141,6 +141,14 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "recurring_template_create" | "recurring_template_toggle" | "recurring_run_due" => {
             Some("recurring:manage")
         }
+        // Fixed Assets, Budgets & Cash Flow Forecast
+        "fixed_asset_list" => Some("asset:read"),
+        "fixed_asset_register" | "fixed_asset_run_depreciation" | "fixed_asset_dispose" => {
+            Some("asset:manage")
+        }
+        "budget_list" | "report_budget_vs_actual" => Some("budget:read"),
+        "budget_create" => Some("budget:manage"),
+        "report_cash_flow_forecast" => Some("report:read"),
         _ => None,
     }
 }

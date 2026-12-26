@@ -30,6 +30,10 @@ use accounting_backend::{
             },
             service::BankingService,
         },
+        budgets::{
+            model::{BudgetLineInput, CreateBudgetRequest},
+            service::BudgetsService,
+        },
         chart_of_accounts::service::ChartOfAccountsService,
         commercial::{
             model::{
@@ -39,6 +43,10 @@ use accounting_backend::{
             service::CommercialService,
         },
         currencies::{model::SetExchangeRateRequest, service::CurrencyService},
+        fixed_assets::{
+            model::{RegisterFixedAssetRequest, RunDepreciationRequest},
+            service::FixedAssetsService,
+        },
         inventory::{
             model::{CreateInventoryItemRequest, RecordStockMovementRequest},
             service::InventoryService,
@@ -542,6 +550,16 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
 
     if rule_count.0 == 0 {
         seed_automation_rules(pool, &web_ctx, org_us_id).await?;
+    }
+
+    let asset_count: (i64,) =
+        sqlx::query_scalar("SELECT COUNT(*) FROM fixed_assets WHERE tenant_id = $1")
+            .bind(tenant_id)
+            .fetch_one(pool)
+            .await?;
+
+    if asset_count.0 == 0 {
+        seed_assets_and_budgets(pool, &web_ctx, org_us_id).await?;
     }
 
     Ok(())
@@ -1708,6 +1726,74 @@ async fn seed_automation_rules(
                 account_id: cloud_acct,
                 inventory_item_id: None,
             }],
+        },
+    )
+    .await?;
+
+    Ok(())
+}
+
+async fn seed_assets_and_budgets(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    org_us_id: Uuid,
+) -> anyhow::Result<()> {
+    let cash_acct = acct_id(pool, org_us_id, "1010").await?;
+    let rev_acct = acct_id(pool, org_us_id, "4020").await?;
+    let exp_acct = acct_id(pool, org_us_id, "6030").await?;
+
+    FixedAssetsService::register_asset(
+        pool,
+        ctx,
+        org_us_id,
+        RegisterFixedAssetRequest {
+            asset_code: "FA-HQ-2026-01".to_string(),
+            name: "Enterprise Compute & Office Workstation Fleet".to_string(),
+            category: Some("Computer Hardware".to_string()),
+            purchase_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            in_service_date: Some(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+            purchase_cost: Decimal::new(1800000, 2),
+            salvage_value: Some(Decimal::ZERO),
+            useful_life_months: 36,
+            depreciation_method: Some("straight_line".to_string()),
+            asset_account_id: None,
+            depreciation_expense_account_id: None,
+            accumulated_depreciation_account_id: None,
+            acquisition_offset_account_id: Some(cash_acct),
+        },
+    )
+    .await?;
+
+    FixedAssetsService::run_depreciation(
+        pool,
+        ctx,
+        org_us_id,
+        RunDepreciationRequest {
+            depreciation_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+        },
+    )
+    .await?;
+
+    BudgetsService::create_budget(
+        pool,
+        ctx,
+        org_us_id,
+        CreateBudgetRequest {
+            name: "FY2026 Board Operating Plan".to_string(),
+            fiscal_year: 2026,
+            notes: Some("Annual Q4/Full-Year Revenue & Cloud Operating Budget".to_string()),
+            lines: vec![
+                BudgetLineInput {
+                    account_id: rev_acct,
+                    month_index: 12,
+                    budget_amount: Decimal::new(1500000, 2),
+                },
+                BudgetLineInput {
+                    account_id: exp_acct,
+                    month_index: 12,
+                    budget_amount: Decimal::new(500000, 2),
+                },
+            ],
         },
     )
     .await?;

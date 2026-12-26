@@ -8,8 +8,8 @@ use crate::common::{context::AuthContext, error::AppError, export::encode_base64
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::reporting::{
     model::{
-        BalanceSheetQuery, CashFlowQuery, ExportReportQuery, LedgerActivityQuery,
-        ProfitAndLossQuery,
+        BalanceSheetQuery, CashFlowForecastQuery, CashFlowQuery, ExportReportQuery,
+        LedgerActivityQuery, ProfitAndLossQuery,
     },
     service::ReportingService,
 };
@@ -108,7 +108,26 @@ pub fn reporting_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "report_cash_flow_forecast",
+            description: "Generate 30, 90, and 180-day Cash Flow Runway Forecast combining liquid cash, open AR, open AP, and active recurring schedules.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "as_of_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
+}
+
+#[derive(Deserialize)]
+struct ForecastArgs {
+    organization_id: Uuid,
+    as_of_date: Option<NaiveDate>,
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(args: Value) -> Result<T, AppError> {
@@ -283,6 +302,22 @@ pub async fn call_reporting_tool(
                     })
                 };
                 Ok(payload)
+            }
+            .await,
+        ),
+        "report_cash_flow_forecast" => Some(
+            async {
+                let a: ForecastArgs = parse(arguments)?;
+                let r = ReportingService::cash_flow_forecast(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    CashFlowForecastQuery {
+                        as_of_date: a.as_of_date,
+                    },
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
             }
             .await,
         ),

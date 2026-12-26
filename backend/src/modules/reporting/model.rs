@@ -177,3 +177,33 @@ pub struct LedgerActivityReport {
     pub total_credits: Decimal,
     pub accounts: Vec<LedgerActivityAccountRow>,
 }
+
+#[derive(Debug, Clone, Deserialize, IntoParams)]
+pub struct CashFlowForecastQuery {
+    pub as_of_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CashFlowForecastHorizon {
+    pub horizon_days: i64,
+    pub label: String,
+    pub end_date: NaiveDate,
+    pub expected_ar_inflows: Decimal,
+    pub expected_recurring_inflows: Decimal,
+    pub expected_ap_outflows: Decimal,
+    pub expected_recurring_outflows: Decimal,
+    pub total_inflows: Decimal,
+    pub total_outflows: Decimal,
+    pub net_cash_flow: Decimal,
+    pub projected_ending_cash: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CashFlowForecastReport {
+    pub organization_id: Uuid,
+    pub organization_name: String,
+    pub currency_code: String,
+    pub as_of_date: NaiveDate,
+    pub current_cash_balance: Decimal,
+    pub horizons: Vec<CashFlowForecastHorizon>,
+}

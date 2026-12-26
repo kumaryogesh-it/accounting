@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod assets_budgets;
 pub mod audit;
 pub mod auth;
 pub mod banking;
@@ -443,6 +444,39 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/reports/cash-flow",
             get(reports::cash_flow),
+        )
+        .route(
+            "/organizations/{org_id}/reports/cash-flow-forecast",
+            get(reports::cash_flow_forecast),
+        )
+        // Fixed Assets & Budgets (Milestone 4)
+        .route(
+            "/organizations/{org_id}/fixed-assets",
+            get(assets_budgets::list_assets).post(assets_budgets::register_asset),
+        )
+        .route(
+            "/organizations/{org_id}/fixed-assets/depreciate",
+            post(assets_budgets::run_depreciation),
+        )
+        .route(
+            "/organizations/{org_id}/fixed-assets/{asset_id}",
+            get(assets_budgets::get_asset),
+        )
+        .route(
+            "/organizations/{org_id}/fixed-assets/{asset_id}/dispose",
+            post(assets_budgets::dispose_asset),
+        )
+        .route(
+            "/organizations/{org_id}/budgets",
+            get(assets_budgets::list_budgets).post(assets_budgets::create_budget),
+        )
+        .route(
+            "/organizations/{org_id}/budgets/{budget_id}",
+            get(assets_budgets::get_budget),
+        )
+        .route(
+            "/organizations/{org_id}/budgets/{budget_id}/vs-actual",
+            get(assets_budgets::budget_vs_actual),
         )
         .route(
             "/organizations/{org_id}/reports/ledger-activity",

@@ -7,6 +7,7 @@ import {
   Bot,
   Boxes,
   Briefcase,
+  Building,
   Building2,
   Calendar,
   Coins,
@@ -100,6 +101,12 @@ export function AppShell() {
           label: t.nav.inventory,
           icon: Boxes,
           show: hasPermission("inventory:read"),
+        },
+        {
+          to: "/assets",
+          label: t.nav.assets,
+          icon: Building,
+          show: hasPermission("asset:read"),
         },
         {
           to: "/payroll",

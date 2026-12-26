@@ -18,7 +18,11 @@ import type {
   BankTransactionImportResult,
   Bill,
   BillDetail,
+  Budget,
+  BudgetDetail,
+  BudgetVsActualReport,
   CalculateTaxResponse,
+  CashFlowForecastReport,
   CashFlowReport,
   ConnectionHealth,
   ConvertCurrencyResponse,
@@ -32,6 +36,8 @@ import type {
   Employee,
   ErrorLog,
   ExchangeRate,
+  FixedAsset,
+  FixedAssetDetail,
   GeneralLedgerEntry,
   IntegrationDetail,
   IntegrationMapping,
@@ -69,6 +75,7 @@ import type {
   RoleWithPermissions,
   RecurringTemplate,
   RecurringTemplateLine,
+  RunDepreciationResult,
   RunDueTemplatesResult,
   Supplier,
   TaxCode,
@@ -1860,4 +1867,81 @@ export const api = {
         body: JSON.stringify({ as_of_date: as_of_date || undefined }),
       }
     ),
+
+  // Fixed Assets, Budgets & Cash Flow Forecast (Milestone 4)
+  listFixedAssets: (orgId: string) =>
+    request<FixedAsset[]>(`/api/v1/organizations/${orgId}/fixed-assets`),
+
+  getFixedAsset: (orgId: string, assetId: string) =>
+    request<FixedAssetDetail>(`/api/v1/organizations/${orgId}/fixed-assets/${assetId}`),
+
+  registerFixedAsset: (
+    orgId: string,
+    body: {
+      asset_code: string;
+      name: string;
+      category?: string;
+      purchase_date: string;
+      in_service_date?: string;
+      purchase_cost: string;
+      salvage_value?: string;
+      useful_life_months: number;
+      depreciation_method?: "straight_line" | "declining_balance";
+      acquisition_offset_account_id?: string;
+    }
+  ) =>
+    request<FixedAssetDetail>(`/api/v1/organizations/${orgId}/fixed-assets`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  runDepreciation: (orgId: string, depreciationDate: string) =>
+    request<RunDepreciationResult>(`/api/v1/organizations/${orgId}/fixed-assets/depreciate`, {
+      method: "POST",
+      body: JSON.stringify({ depreciation_date: depreciationDate }),
+    }),
+
+  disposeFixedAsset: (
+    orgId: string,
+    assetId: string,
+    body: { disposal_date: string; proceeds: string; proceeds_account_id?: string }
+  ) =>
+    request<FixedAssetDetail>(
+      `/api/v1/organizations/${orgId}/fixed-assets/${assetId}/dispose`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  listBudgets: (orgId: string) =>
+    request<Budget[]>(`/api/v1/organizations/${orgId}/budgets`),
+
+  createBudget: (
+    orgId: string,
+    body: {
+      name: string;
+      fiscal_year: number;
+      notes?: string;
+      lines: Array<{ account_id: string; month_index: number; budget_amount: string }>;
+    }
+  ) =>
+    request<BudgetDetail>(`/api/v1/organizations/${orgId}/budgets`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  getBudgetVsActual: (orgId: string, budgetId: string, throughMonth?: number) => {
+    const qs = throughMonth ? `?through_month=${throughMonth}` : "";
+    return request<BudgetVsActualReport>(
+      `/api/v1/organizations/${orgId}/budgets/${budgetId}/vs-actual${qs}`
+    );
+  },
+
+  getCashFlowForecast: (orgId: string, asOfDate?: string) => {
+    const qs = asOfDate ? `?as_of_date=${asOfDate}` : "";
+    return request<CashFlowForecastReport>(
+      `/api/v1/organizations/${orgId}/reports/cash-flow-forecast${qs}`
+    );
+  },
 };

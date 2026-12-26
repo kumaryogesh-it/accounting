@@ -37,6 +37,10 @@ use crate::modules::{
         ImportBankTransactionsRequest, MatchReconciliationRequest, ReconciliationDetail,
         RecordBankAdjustmentRequest, StartReconciliationRequest, UnreconciledGlLine,
     },
+    budgets::model::{
+        Budget, BudgetDetail, BudgetLine, BudgetLineInput, BudgetVarianceRow, BudgetVsActualReport,
+        CreateBudgetRequest,
+    },
     chart_of_accounts::model::{
         Account, AccountBalance, AccountHierarchyNode, ApplyTemplateRequest, CreateAccountRequest,
         UpdateAccountRequest,
@@ -52,6 +56,10 @@ use crate::modules::{
         ResolvedExchangeRate, RevalueCurrencyRequest, SetExchangeRateRequest,
     },
     error_logs::model::{ClientErrorReportRequest, ErrorLog},
+    fixed_assets::model::{
+        AssetDepreciationEntry, DisposeAssetRequest, FixedAsset, FixedAssetDetail,
+        RegisterFixedAssetRequest, RunDepreciationRequest, RunDepreciationResult,
+    },
     general_ledger::model::{
         AccountingSummary, GeneralLedgerEntry, TrialBalanceLine, TrialBalanceReport,
     },
@@ -88,8 +96,9 @@ use crate::modules::{
         RecurringTemplateLine, RunDueTemplatesRequest, RunDueTemplatesResult,
     },
     reporting::model::{
-        BalanceSheetReport, CashFlowLine, CashFlowReport, LedgerActivityAccountRow,
-        LedgerActivityReport, ProfitAndLossReport, StatementAccountLine,
+        BalanceSheetReport, CashFlowForecastHorizon, CashFlowForecastReport, CashFlowLine,
+        CashFlowReport, LedgerActivityAccountRow, LedgerActivityReport, ProfitAndLossReport,
+        StatementAccountLine,
     },
     taxation::model::{
         AddTaxRateVersionRequest, BootstrapCountryTaxesRequest, CalculateTaxRequest,
@@ -269,6 +278,16 @@ impl Modify for BearerSecurityAddon {
         crate::api::reports::cash_flow,
         crate::api::reports::ledger_activity,
         crate::api::reports::export_report,
+        crate::api::reports::cash_flow_forecast,
+        crate::api::assets_budgets::list_assets,
+        crate::api::assets_budgets::register_asset,
+        crate::api::assets_budgets::get_asset,
+        crate::api::assets_budgets::run_depreciation,
+        crate::api::assets_budgets::dispose_asset,
+        crate::api::assets_budgets::list_budgets,
+        crate::api::assets_budgets::create_budget,
+        crate::api::assets_budgets::get_budget,
+        crate::api::assets_budgets::budget_vs_actual,
         crate::api::integrations::list_providers,
         crate::api::integrations::list_integrations,
         crate::api::integrations::connect_integration,
@@ -532,6 +551,22 @@ impl Modify for BearerSecurityAddon {
             RecurringGeneratedDoc,
             RunDueTemplatesResult,
             crate::api::recurring::ToggleRecurringRequest,
+            CashFlowForecastHorizon,
+            CashFlowForecastReport,
+            FixedAsset,
+            AssetDepreciationEntry,
+            FixedAssetDetail,
+            RegisterFixedAssetRequest,
+            RunDepreciationRequest,
+            RunDepreciationResult,
+            DisposeAssetRequest,
+            Budget,
+            BudgetLine,
+            BudgetDetail,
+            BudgetLineInput,
+            CreateBudgetRequest,
+            BudgetVarianceRow,
+            BudgetVsActualReport,
         )
     )
 )]

@@ -1543,3 +1543,129 @@ export interface RunDueTemplatesResult {
     total_amount: string;
   }>;
 }
+
+export interface FixedAsset {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  asset_code: string;
+  name: string;
+  category: string;
+  purchase_date: string;
+  in_service_date: string;
+  purchase_cost: string;
+  salvage_value: string;
+  useful_life_months: number;
+  depreciation_method: "straight_line" | "declining_balance";
+  accumulated_depreciation: string;
+  net_book_value: string;
+  asset_account_id: string;
+  depreciation_expense_account_id: string;
+  accumulated_depreciation_account_id: string;
+  status: "active" | "fully_depreciated" | "disposed";
+  disposal_date: string | null;
+  disposal_proceeds: string | null;
+  last_depreciation_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssetDepreciationEntry {
+  id: string;
+  asset_id: string;
+  depreciation_date: string;
+  amount: string;
+  accumulated_after: string;
+  book_value_after: string;
+  journal_entry_id: string;
+  created_at: string;
+}
+
+export interface FixedAssetDetail {
+  asset: FixedAsset;
+  depreciation_entries: AssetDepreciationEntry[];
+}
+
+export interface RunDepreciationResult {
+  depreciation_date: string;
+  processed_count: number;
+  total_depreciation: string;
+  journal_entry_ids: string[];
+}
+
+export interface Budget {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  name: string;
+  fiscal_year: number;
+  currency_code: string;
+  status: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BudgetLine {
+  id: string;
+  budget_id: string;
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  account_type: string;
+  month_index: number;
+  budget_amount: string;
+}
+
+export interface BudgetDetail {
+  budget: Budget;
+  lines: BudgetLine[];
+}
+
+export interface BudgetVarianceRow {
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  account_type: string;
+  budget_amount: string;
+  actual_amount: string;
+  variance_amount: string;
+  variance_percent: string | null;
+  favorable: boolean;
+}
+
+export interface BudgetVsActualReport {
+  budget_id: string;
+  budget_name: string;
+  fiscal_year: number;
+  through_month: number;
+  currency_code: string;
+  total_budget_revenue: string;
+  total_actual_revenue: string;
+  total_budget_expense: string;
+  total_actual_expense: string;
+  rows: BudgetVarianceRow[];
+}
+
+export interface CashFlowForecastHorizon {
+  horizon_days: number;
+  label: string;
+  end_date: string;
+  expected_ar_inflows: string;
+  expected_recurring_inflows: string;
+  expected_ap_outflows: string;
+  expected_recurring_outflows: string;
+  total_inflows: string;
+  total_outflows: string;
+  net_cash_flow: string;
+  projected_ending_cash: string;
+}
+
+export interface CashFlowForecastReport {
+  organization_id: string;
+  organization_name: string;
+  currency_code: string;
+  as_of_date: string;
+  current_cash_balance: string;
+  horizons: CashFlowForecastHorizon[];
+}

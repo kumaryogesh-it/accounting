@@ -10,8 +10,9 @@ use crate::common::error::AppError;
 use crate::middleware::auth::{AppState, AuthenticatedUser};
 use crate::modules::reporting::{
     model::{
-        BalanceSheetQuery, BalanceSheetReport, CashFlowQuery, CashFlowReport, ExportReportQuery,
-        LedgerActivityQuery, LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport,
+        BalanceSheetQuery, BalanceSheetReport, CashFlowForecastQuery, CashFlowForecastReport,
+        CashFlowQuery, CashFlowReport, ExportReportQuery, LedgerActivityQuery,
+        LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport,
     },
     service::ReportingService,
 };
@@ -113,4 +114,22 @@ pub async fn export_report(
         headers.insert(header::CONTENT_DISPOSITION, disp);
     }
     Ok((StatusCode::OK, headers, file.bytes))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/reports/cash-flow-forecast",
+    tag = "Reporting",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), CashFlowForecastQuery),
+    responses((status = 200, description = "30/90/180-Day Cash Flow Runway Forecast", body = CashFlowForecastReport))
+)]
+pub async fn cash_flow_forecast(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(query): Query<CashFlowForecastQuery>,
+) -> Result<Json<CashFlowForecastReport>, AppError> {
+    let res = ReportingService::cash_flow_forecast(&state.pool, &ctx, org_id, query).await?;
+    Ok(Json(res))
 }

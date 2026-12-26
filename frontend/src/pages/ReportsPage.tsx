@@ -16,6 +16,10 @@ import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { AgingReportView } from "../components/SubledgerViews";
+import {
+  BudgetVsActualPanel,
+  CashFlowForecastPanel,
+} from "../components/ReportsForecastAndBudget";
 import type { StatementAccountLine } from "../types/api";
 import {
   Alert,
@@ -39,6 +43,8 @@ type ReportTab =
   | "profit_and_loss"
   | "balance_sheet"
   | "cash_flow"
+  | "cash_forecast"
+  | "budget_vs_actual"
   | "trial_balance"
   | "ledger_summary"
   | "aging";
@@ -314,7 +320,14 @@ export function ReportsPage() {
   const handleExport = async (format: "pdf" | "xlsx" | "csv" | "json") => {
     setExportError(null);
     setExportingFormat(format);
-    const reportName = tab === "aging" ? agingKind : tab;
+    const reportName =
+      tab === "aging"
+        ? agingKind
+        : tab === "cash_forecast"
+        ? "cash_flow"
+        : tab === "budget_vs_actual"
+        ? "profit_and_loss"
+        : tab;
     try {
       await api.downloadReportExport(activeOrgId, {
         report: reportName,
@@ -349,7 +362,9 @@ export function ReportsPage() {
           activeOrg?.functional_currency ?? "USD"
         }) — Auditable financial statements generated from posted general ledger entries`}
         actions={
-          canExportReports && (
+          canExportReports &&
+          tab !== "cash_forecast" &&
+          tab !== "budget_vs_actual" && (
             <div className="flex flex-wrap items-center gap-2">
               {(["pdf", "xlsx", "csv", "json"] as const).map((fmt) => (
                 <Button
@@ -378,6 +393,8 @@ export function ReportsPage() {
           { id: "profit_and_loss", label: "Profit & Loss", icon: <TrendingUp className="w-4 h-4" /> },
           { id: "balance_sheet", label: "Balance Sheet", icon: <Scale className="w-4 h-4" /> },
           { id: "cash_flow", label: "Cash Flow", icon: <ArrowDownUp className="w-4 h-4" /> },
+          { id: "cash_forecast", label: "Cash Forecast (30/90/180d)", icon: <TrendingUp className="w-4 h-4" /> },
+          { id: "budget_vs_actual", label: "Budget vs Actual", icon: <BarChart3 className="w-4 h-4" /> },
           { id: "trial_balance", label: "Trial Balance", icon: <FileSpreadsheet className="w-4 h-4" /> },
           { id: "ledger_summary", label: "Per-Ledger Activity", icon: <BookOpen className="w-4 h-4" /> },
           { id: "aging", label: "AR & AP Aging", icon: <Clock className="w-4 h-4" /> },
@@ -1195,6 +1212,14 @@ export function ReportsPage() {
           documentLabel={agingKind === "ar_aging" ? "Invoice" : "Bill"}
         />
       )}
+
+      {/* 30/90/180-Day Cash Flow Forecast */}
+      {tab === "cash_forecast" && (
+        <CashFlowForecastPanel orgId={activeOrgId} asOfDate={asOfDate} />
+      )}
+
+      {/* Budget vs Actual Variance */}
+      {tab === "budget_vs_actual" && <BudgetVsActualPanel orgId={activeOrgId} />}
 
       {/* Account Drill-Down Modal */}
       <Modal

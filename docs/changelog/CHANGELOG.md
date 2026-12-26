@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0] - Fixed Assets Register, Budgets vs Actual & 30/90/180-Day Cash Flow Forecast (2026-12-26)
+
+### Added
+- Created PostgreSQL migration `migrations/0019_create_fixed_assets_and_budgets.sql` introducing `fixed_assets`, `asset_depreciation_entries`, `budgets`, `budget_lines`, and RBAC permissions (`asset:read/manage`, `budget:read/manage`).
+- Implemented `FixedAssetsService` (`backend/src/modules/fixed_assets/`) with straight-line & declining-balance depreciation schedules, automated `DR Depreciation Expense / CR Accumulated Depreciation 1590` posting batches, and double-entry asset disposal (`dispose_asset`) recognizing Gain/Loss cleanly.
+- Implemented `BudgetsService` (`backend/src/modules/budgets/`) supporting multi-account monthly fiscal budgets and Budget-vs-Actual YTD variance reporting (`budget_vs_actual`, `compute_budget_variance`), plus `ReportingService::cash_flow_forecast` projecting 30/90/180-day cash runway from liquid cash, open AR/AP due dates, and active recurring schedules.
+- Exposed REST/OpenAPI endpoints (`/fixed-assets/*`, `/budgets/*`, `/reports/cash-flow-forecast`) and 8 MCP tools (`fixed_asset_*`, `budget_*`, `report_budget_vs_actual`, `report_cash_flow_forecast`).
+- Built `AssetsPage` (`/assets`) with i18n nav entries (`en`, `ar`, `es`, `fr`, `hi`), added **Budget vs Actual** and **Cash Forecast (30/90/180d)** tabs to `ReportsPage.tsx`, added demo seed data (`seed_demo.rs`), and created `assets_budgets_forecast_tests.rs`.
+
 ## [0.12.0] - Automated Bank Rules Engine & Recurring Invoices/Bills (2026-12-26)
 
 ### Added

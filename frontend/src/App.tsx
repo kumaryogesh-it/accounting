@@ -17,6 +17,7 @@ import { CurrenciesPage } from "./pages/CurrenciesPage";
 import { AccountsReceivablePage } from "./pages/AccountsReceivablePage";
 import { AccountsPayablePage } from "./pages/AccountsPayablePage";
 import { BankingPage } from "./pages/BankingPage";
+import { AssetsPage } from "./pages/AssetsPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { PayrollPage } from "./pages/PayrollPage";
 import { TaxationPage } from "./pages/TaxationPage";
@@ -75,6 +76,7 @@ export function App() {
                     <Route path="sales/invoices" element={<AccountsReceivablePage />} />
                     <Route path="purchases/bills" element={<AccountsPayablePage />} />
                     <Route path="banking" element={<BankingPage />} />
+                    <Route path="assets" element={<AssetsPage />} />
                     <Route path="inventory" element={<InventoryPage />} />
                     <Route path="payroll" element={<PayrollPage />} />
                     <Route path="taxation" element={<TaxationPage />} />

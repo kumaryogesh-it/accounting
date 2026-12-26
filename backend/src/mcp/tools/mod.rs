@@ -1,4 +1,5 @@
 pub mod accounting;
+pub mod assets_budgets;
 pub mod banking;
 pub mod billing;
 pub mod commercial;
@@ -286,6 +287,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(taxation::taxation_tool_definitions());
     defs.extend(commercial::commercial_tool_definitions());
     defs.extend(recurring::recurring_tool_definitions());
+    defs.extend(assets_budgets::assets_budgets_tool_definitions());
     defs
 }
 
@@ -568,7 +570,11 @@ pub async fn call_tool(
             {
                 res
             } else if let Some(res) =
-                recurring::call_recurring_tool(pool, ctx, other, arguments).await
+                recurring::call_recurring_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                assets_budgets::call_assets_budgets_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {

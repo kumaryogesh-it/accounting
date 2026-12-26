@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
-use sqlx::PgPool;
+use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
 use crate::common::{
@@ -16,12 +16,29 @@ use crate::modules::{
     currencies::service::CurrencyService,
     general_ledger::service::GeneralLedgerService,
     rbac::service::RbacService,
+    recurring::service::advance_schedule_date,
     reporting::model::{
-        BalanceSheetQuery, BalanceSheetReport, CashFlowLine, CashFlowQuery, CashFlowReport,
-        ExportReportQuery, ExportedFile, LedgerActivityAccountRow, LedgerActivityQuery,
-        LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport, StatementAccountLine,
+        BalanceSheetQuery, BalanceSheetReport, CashFlowForecastHorizon, CashFlowForecastQuery,
+        CashFlowForecastReport, CashFlowLine, CashFlowQuery, CashFlowReport, ExportReportQuery,
+        ExportedFile, LedgerActivityAccountRow, LedgerActivityQuery, LedgerActivityReport,
+        ProfitAndLossQuery, ProfitAndLossReport, StatementAccountLine,
     },
 };
+
+#[derive(FromRow)]
+struct ForecastDocRow {
+    due_date: NaiveDate,
+    open_functional: Decimal,
+}
+
+#[derive(FromRow)]
+struct ForecastRecurringRow {
+    template_type: String,
+    frequency: String,
+    next_run_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+    lines_json: serde_json::Value,
+}
 
 pub struct ReportingService;
 
@@ -1366,6 +1383,180 @@ impl ReportingService {
             filename: format!("{}.{}", report_key, ext),
             content_type,
             bytes,
+        })
+    }
+
+    /// Generates a 30 / 90 / 180-Day Cash Flow Runway Forecast combining current liquid cash
+    /// with open AR due dates, open AP due dates, and scheduled active recurring templates.
+    pub async fn cash_flow_forecast(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        query: CashFlowForecastQuery,
+    ) -> Result<CashFlowForecastReport, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "report:read").await?;
+        let as_of = query.as_of_date.unwrap_or_else(|| Utc::now().date_naive());
+        let (org_name, fn_ccy, _rate, dp) =
+            org_info_and_rate(pool, ctx.tenant_id, org_id, None, as_of).await?;
+
+        let current_cash: Decimal = sqlx::query_scalar(
+            r#"
+            SELECT COALESCE(SUM(
+                coa.opening_balance + COALESCE(gl.dr, 0) - COALESCE(gl.cr, 0)
+            ), 0)
+            FROM chart_of_accounts coa
+            LEFT JOIN (
+                SELECT jl.account_id, SUM(jl.functional_debit) AS dr, SUM(jl.functional_credit) AS cr
+                FROM journal_lines jl
+                JOIN journal_entries je ON je.id = jl.journal_entry_id
+                WHERE je.tenant_id = $1 AND je.organization_id = $2
+                  AND je.status = 'posted' AND je.posting_date <= $3
+                GROUP BY jl.account_id
+            ) gl ON gl.account_id = coa.id
+            WHERE coa.tenant_id = $1 AND coa.organization_id = $2
+              AND coa.is_active = TRUE AND coa.account_type = 'assets'
+              AND (coa.code LIKE '10%' OR LOWER(coa.name) LIKE '%cash%' OR LOWER(coa.name) LIKE '%bank%')
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(as_of)
+        .fetch_one(pool)
+        .await?;
+
+        let open_ar: Vec<ForecastDocRow> = sqlx::query_as(
+            r#"
+            SELECT due_date, ((total_amount - amount_paid) * exchange_rate) AS open_functional
+            FROM invoices
+            WHERE tenant_id = $1 AND organization_id = $2
+              AND status IN ('approved', 'sent', 'partially_paid')
+              AND total_amount > amount_paid
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+
+        let open_ap: Vec<ForecastDocRow> = sqlx::query_as(
+            r#"
+            SELECT due_date, ((total_amount - amount_paid) * exchange_rate) AS open_functional
+            FROM bills
+            WHERE tenant_id = $1 AND organization_id = $2
+              AND status IN ('approved', 'partially_paid')
+              AND total_amount > amount_paid
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+
+        let recurring: Vec<ForecastRecurringRow> = sqlx::query_as(
+            r#"
+            SELECT template_type, frequency, next_run_date, end_date, lines_json
+            FROM recurring_templates
+            WHERE tenant_id = $1 AND organization_id = $2 AND is_active = TRUE
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+
+        let max_horizon = as_of + Duration::days(180);
+        let mut rec_inflows: Vec<(NaiveDate, Decimal)> = Vec::new();
+        let mut rec_outflows: Vec<(NaiveDate, Decimal)> = Vec::new();
+
+        for r in &recurring {
+            let lines: Vec<crate::modules::recurring::model::RecurringTemplateLine> =
+                serde_json::from_value(r.lines_json.clone()).unwrap_or_default();
+            let tpl_total: Decimal = lines
+                .iter()
+                .map(|l| {
+                    let sub = l.quantity * l.unit_price;
+                    sub + (sub * l.tax_rate / Decimal::from(100))
+                })
+                .sum();
+            if tpl_total <= Decimal::ZERO {
+                continue;
+            }
+            let mut cursor = r.next_run_date;
+            let mut safety = 0;
+            while cursor <= max_horizon && safety < 40 {
+                safety += 1;
+                if r.end_date.map(|ed| cursor > ed).unwrap_or(false) {
+                    break;
+                }
+                if cursor >= as_of {
+                    if r.template_type == "invoice" {
+                        rec_inflows.push((cursor, tpl_total));
+                    } else {
+                        rec_outflows.push((cursor, tpl_total));
+                    }
+                }
+                let Ok(next_d) = advance_schedule_date(cursor, &r.frequency) else {
+                    break;
+                };
+                if next_d <= cursor {
+                    break;
+                }
+                cursor = next_d;
+            }
+        }
+
+        let current_rounded = current_cash.round_dp(dp);
+        let horizons = [30i64, 90, 180]
+            .into_iter()
+            .map(|days| {
+                let end_d = as_of + Duration::days(days);
+                let ar_sum: Decimal = open_ar
+                    .iter()
+                    .filter(|d| d.due_date <= end_d)
+                    .map(|d| d.open_functional)
+                    .sum();
+                let ap_sum: Decimal = open_ap
+                    .iter()
+                    .filter(|d| d.due_date <= end_d)
+                    .map(|d| d.open_functional)
+                    .sum();
+                let rec_in: Decimal = rec_inflows
+                    .iter()
+                    .filter(|(d, _)| *d <= end_d)
+                    .map(|(_, a)| *a)
+                    .sum();
+                let rec_out: Decimal = rec_outflows
+                    .iter()
+                    .filter(|(d, _)| *d <= end_d)
+                    .map(|(_, a)| *a)
+                    .sum();
+
+                let total_in = (ar_sum + rec_in).round_dp(dp);
+                let total_out = (ap_sum + rec_out).round_dp(dp);
+                let net = total_in - total_out;
+                CashFlowForecastHorizon {
+                    horizon_days: days,
+                    label: format!("Next {} Days", days),
+                    end_date: end_d,
+                    expected_ar_inflows: ar_sum.round_dp(dp),
+                    expected_recurring_inflows: rec_in.round_dp(dp),
+                    expected_ap_outflows: ap_sum.round_dp(dp),
+                    expected_recurring_outflows: rec_out.round_dp(dp),
+                    total_inflows: total_in,
+                    total_outflows: total_out,
+                    net_cash_flow: net,
+                    projected_ending_cash: current_rounded + net,
+                }
+            })
+            .collect();
+
+        Ok(CashFlowForecastReport {
+            organization_id: org_id,
+            organization_name: org_name,
+            currency_code: fn_ccy,
+            as_of_date: as_of,
+            current_cash_balance: current_rounded,
+            horizons,
         })
     }
 }
