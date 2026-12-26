@@ -26,7 +26,10 @@ use crate::modules::{
         InvoiceDetail, InvoiceLine, InvoiceLineInput, PaymentRecord, RecordInvoicePaymentRequest,
         UpdateCustomerRequest, UpdateInvoiceRequest,
     },
-    audit::model::AuditLog,
+    audit::model::{
+        AuditControlCheck, AuditFinding, AuditLog, AuditProvenanceChain, AuditWorkbenchReport,
+        AuditWorkpaper, ProvenanceJournalSummary, UpsertWorkpaperRequest,
+    },
     banking::model::{
         BankAccount, BankReconciliation, BankReconciliationMatchView, BankTransaction,
         BankTransactionImportResult, BankTransactionInput, CreateBankAccountRequest,
@@ -141,6 +144,11 @@ impl Modify for BearerSecurityAddon {
         crate::api::mcp_tokens::create,
         crate::api::mcp_tokens::revoke,
         crate::api::audit::list,
+        crate::api::audit::get_workbench,
+        crate::api::audit::list_workpapers,
+        crate::api::audit::upsert_workpaper,
+        crate::api::audit::trace_provenance,
+        crate::api::audit::export_audit_pack,
         crate::api::error_logs::list,
         crate::api::error_logs::resolve,
         crate::api::error_logs::ingest_client,
@@ -448,6 +456,13 @@ impl Modify for BearerSecurityAddon {
             TaxReturn,
             GenerateTaxReturnRequest,
             SettleTaxReturnRequest,
+            AuditControlCheck,
+            AuditFinding,
+            AuditWorkpaper,
+            UpsertWorkpaperRequest,
+            AuditWorkbenchReport,
+            ProvenanceJournalSummary,
+            AuditProvenanceChain,
         )
     )
 )]

@@ -41,6 +41,7 @@ const AVAILABLE_SCOPES = [
   "integration:sync",
   "integration:manage",
   "audit:read",
+  "audit:review",
 ];
 
 export function McpPage() {

@@ -491,8 +491,24 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             get(mcp_tokens::list).post(mcp_tokens::create),
         )
         .route("/mcp-tokens/{id}/revoke", post(mcp_tokens::revoke))
-        // Audit Logs
+        // Audit Logs & Accountant Workbench
         .route("/audit-logs", get(audit::list))
+        .route(
+            "/organizations/{org_id}/audit/workbench",
+            get(audit::get_workbench),
+        )
+        .route(
+            "/organizations/{org_id}/audit/workpapers",
+            get(audit::list_workpapers).post(audit::upsert_workpaper),
+        )
+        .route(
+            "/organizations/{org_id}/audit/provenance",
+            get(audit::trace_provenance),
+        )
+        .route(
+            "/organizations/{org_id}/audit/export",
+            get(audit::export_audit_pack),
+        )
         // Error Logs
         .route("/error-logs", get(error_logs::list))
         .route("/error-logs/client", post(error_logs::ingest_client))

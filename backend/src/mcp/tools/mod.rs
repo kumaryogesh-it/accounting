@@ -15,7 +15,10 @@ use uuid::Uuid;
 use crate::common::{context::AuthContext, error::AppError, pagination::PaginationParams};
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::{
-    audit::{model::AuditLogFilter, service::AuditService},
+    audit::{
+        model::{AuditLogFilter, UpsertWorkpaperRequest},
+        service::AuditService,
+    },
     error_logs::{model::ErrorLogFilter, service::ErrorLogService},
     organizations::{
         model::{
@@ -181,8 +184,63 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                     "resource_type": { "type": "string" },
                     "action": { "type": "string" },
                     "source_interface": { "type": "string" },
+                    "search": { "type": "string" },
                     "page": { "type": "integer", "minimum": 1, "default": 1 },
                     "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "audit_health_check",
+            description: "Run automated CPA audit control checks, anomaly detection (SoD, duplicate bills, outliers, weekend/backdated cutoff, bank recon, tax filings), and calculate an Audit Health Score for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": { "type": "string", "format": "uuid" } },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "audit_provenance_trace",
+            description: "Trace full audit provenance from a financial document (invoice, bill, journal_entry, inventory_movement, payroll_run, tax_return) to its GL journal entry, immutable audit logs, and workpapers.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "resource_type", "resource_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "resource_type": { "type": "string" },
+                    "resource_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "audit_workpaper_list",
+            description: "List auditor workpaper sign-offs, notes, and cleared/flagged statuses for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": { "type": "string", "format": "uuid" } },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "audit_workpaper_upsert",
+            description: "Create or update an auditor workpaper review sign-off (in_review, cleared, flagged, resolved) with investigation notes.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "finding_key", "category", "severity", "status", "title", "auditor_notes"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "finding_key": { "type": "string" },
+                    "category": { "type": "string" },
+                    "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "info"] },
+                    "status": { "type": "string", "enum": ["open", "in_review", "cleared", "flagged", "resolved"] },
+                    "title": { "type": "string" },
+                    "resource_type": { "type": "string" },
+                    "resource_id": { "type": "string", "format": "uuid" },
+                    "auditor_notes": { "type": "string" }
                 },
                 "additionalProperties": false
             }),
@@ -262,10 +320,25 @@ struct AuditListArgs {
     resource_type: Option<String>,
     action: Option<String>,
     source_interface: Option<String>,
+    search: Option<String>,
     #[serde(default = "default_page")]
     page: i64,
     #[serde(default = "default_per_page")]
     per_page: i64,
+}
+
+#[derive(Deserialize)]
+struct AuditTraceArgs {
+    organization_id: Uuid,
+    resource_type: String,
+    resource_id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct AuditWorkpaperArgs {
+    organization_id: Uuid,
+    #[serde(flatten)]
+    payload: UpsertWorkpaperRequest,
 }
 
 #[derive(Deserialize)]
@@ -391,6 +464,7 @@ pub async fn call_tool(
                     resource_type: args.resource_type,
                     action: args.action,
                     source_interface: args.source_interface,
+                    search: args.search,
                 },
                 PaginationParams {
                     page: args.page,
@@ -398,6 +472,34 @@ pub async fn call_tool(
                 },
             )
             .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "audit_health_check" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let res = AuditService::run_workbench(pool, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "audit_provenance_trace" => {
+            let args: AuditTraceArgs = parse_args(arguments)?;
+            let res = AuditService::trace_provenance(
+                pool,
+                ctx,
+                args.organization_id,
+                &args.resource_type,
+                args.resource_id,
+            )
+            .await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "audit_workpaper_list" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let res = AuditService::list_workpapers(pool, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "audit_workpaper_upsert" => {
+            let args: AuditWorkpaperArgs = parse_args(arguments)?;
+            let res = AuditService::upsert_workpaper(pool, ctx, args.organization_id, args.payload)
+                .await?;
             Ok(serde_json::to_value(res).unwrap_or(Value::Null))
         }
         "error_log_list" => {

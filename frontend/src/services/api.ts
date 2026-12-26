@@ -4,8 +4,11 @@ import type {
   AccountingPeriod,
   AccountingSummary,
   AgingReport,
-  AuthResponse,
   AuditLog,
+  AuditProvenanceChain,
+  AuditWorkbenchReport,
+  AuditWorkpaper,
+  AuthResponse,
   BalanceSheetReport,
   BankAccount,
   BankReconciliation,
@@ -331,15 +334,78 @@ export const api = {
   revokeMcpToken: (id: string) =>
     request<void>(`/api/v1/mcp-tokens/${id}/revoke`, { method: "POST" }),
 
-  listAuditLogs: (params?: { source_interface?: string; resource_type?: string; page?: number }) => {
+  listAuditLogs: (params?: {
+    organization_id?: string;
+    source_interface?: string;
+    resource_type?: string;
+    search?: string;
+    page?: number;
+  }) => {
     const qs = new URLSearchParams();
+    if (params?.organization_id) qs.set("organization_id", params.organization_id);
     if (params?.source_interface) qs.set("source_interface", params.source_interface);
     if (params?.resource_type) qs.set("resource_type", params.resource_type);
+    if (params?.search) qs.set("search", params.search);
     if (params?.page) qs.set("page", String(params.page));
     const query = qs.toString();
     return request<PaginatedResponse<AuditLog>>(
       `/api/v1/audit-logs${query ? `?${query}` : ""}`
     );
+  },
+
+  getAuditWorkbench: (orgId: string) =>
+    request<AuditWorkbenchReport>(`/api/v1/organizations/${orgId}/audit/workbench`),
+
+  listAuditWorkpapers: (orgId: string) =>
+    request<AuditWorkpaper[]>(`/api/v1/organizations/${orgId}/audit/workpapers`),
+
+  upsertAuditWorkpaper: (
+    orgId: string,
+    body: {
+      finding_key: string;
+      category: string;
+      severity: string;
+      status: string;
+      title: string;
+      resource_type?: string | null;
+      resource_id?: string | null;
+      auditor_notes: string;
+    }
+  ) =>
+    request<AuditWorkpaper>(`/api/v1/organizations/${orgId}/audit/workpapers`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  traceAuditProvenance: (orgId: string, resourceType: string, resourceId: string) =>
+    request<AuditProvenanceChain>(
+      `/api/v1/organizations/${orgId}/audit/provenance?resource_type=${encodeURIComponent(
+        resourceType
+      )}&resource_id=${encodeURIComponent(resourceId)}`
+    ),
+
+  downloadAuditPack: async (
+    orgId: string,
+    format: "pdf" | "xlsx" | "csv" | "json"
+  ): Promise<void> => {
+    const token = getStoredAccessToken();
+    const res = await fetch(
+      `${API_BASE}/api/v1/organizations/${orgId}/audit/export?format=${format}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Audit export failed with status ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `audit-pack.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   },
 
   listErrorLogs: (params?: {

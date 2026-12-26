@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0] - Accountant Audit Workbench, Anomaly Screening & Provenance (2026-12-26)
+
+### Added
+- Created PostgreSQL migration `migrations/0015_create_audit_workbench.sql` introducing `audit_workpapers`, granting `audit:read` to `accountant`, and seeding `audit:review` permission across accountants, auditors, finance managers, and admins.
+- Implemented continuous audit engine (`AuditService::run_workbench`, `compute_audit_health_score`) verifying 8 automated control checks (Double-Entry Equilibrium, Balance Sheet `A=L+E`, Segregation of Duties maker vs checker, duplicate vendor bills within 7 days, high-value/round-sum outliers, weekend/backdated period cutoff, bank reconciliation completeness, and statutory tax/MCP oversight).
+- Added document-to-GL provenance tracing (`AuditService::trace_provenance`), auditor workpaper sign-off workflows (`upsert_workpaper`), and 1-click PDF/XLSX/CSV/JSON Audit Readiness Pack exports (`export_audit_pack`), exposed via REST (`/audit/workbench|workpapers|provenance|export`) and 4 new MCP tools (`audit_health_check`, `audit_provenance_trace`, `audit_workpaper_list`, `audit_workpaper_upsert`).
+- Upgraded `AuditPage` (`/audit`) onto the centralized Design System with Audit Health KPI cards, Control Checklist, Anomaly Review & Workpaper sign-off modals, Provenance Chain Tracer modal, Before/After JSON Diff viewer, and expanded `AuditPage.test.tsx` + `audit_workbench_tests.rs`.
+
 ## [0.8.1] - Per-Ledger Activity & Transaction Count Reporting (2026-12-26)
 
 ### Added

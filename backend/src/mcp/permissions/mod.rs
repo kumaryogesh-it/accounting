@@ -9,7 +9,11 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "organization_update" | "organization_settings_update" => Some("organization:update"),
         "organization_archive" => Some("organization:archive"),
         "currency_list" => Some("organization:list"),
-        "audit_log_list" => Some("audit:read"),
+        "audit_log_list"
+        | "audit_health_check"
+        | "audit_provenance_trace"
+        | "audit_workpaper_list" => Some("audit:read"),
+        "audit_workpaper_upsert" => Some("audit:review"),
         "error_log_list" => Some("error_log:read"),
         "error_log_resolve" => Some("error_log:manage"),
         // Phase 2: Chart of Accounts

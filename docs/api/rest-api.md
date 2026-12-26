@@ -35,7 +35,10 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET /api/v1/mcp-tokens` — Lists scoped MCP tokens for the current tenant (`mcp_token:read`).
 - `POST /api/v1/mcp-tokens` — Creates a scoped MCP token and returns the plaintext token once (`mcp_token:manage`).
 - `POST /api/v1/mcp-tokens/:id/revoke` — Revokes an MCP token (`mcp_token:manage`).
-- `GET /api/v1/audit-logs` — Paginated immutable audit log query (`audit:read`).
+- `GET /api/v1/audit-logs` — Paginated immutable audit log query with organization, interface, resource, and text search filters (`audit:read`).
+- `GET /api/v1/organizations/{org_id}/audit/workbench` — Runs automated CPA control checks (Double-Entry, Balance Sheet, SoD, duplicate bills, high-value/round-sum outliers, cutoff, bank recon, tax/MCP oversight) and returns Health Score (`audit:read`).
+- `GET/POST /api/v1/organizations/{org_id}/audit/workpapers` — Lists and creates/updates auditor sign-off reviews and notes (`audit:read` / `audit:review`).
+- `GET /api/v1/organizations/{org_id}/audit/provenance` & `GET .../audit/export` — Traces document -> GL journal -> audit logs and exports PDF/XLSX/CSV/JSON Audit Readiness Packs (`audit:read`).
 - `GET /api/v1/error-logs` — Paginated persistent error log query (`error_log:read`).
 - `POST /api/v1/error-logs/{id}/resolve` — Marks an error log resolved (`error_log:manage`).
 - `POST /api/v1/error-logs/client` — Ingests frontend/proxy runtime and 5xx error diagnostics.

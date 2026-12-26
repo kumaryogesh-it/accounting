@@ -1225,3 +1225,87 @@ export interface LedgerActivityReport {
   total_credits: string;
   accounts: LedgerActivityAccountRow[];
 }
+
+export interface AuditControlCheck {
+  check_code: string;
+  title: string;
+  category: string;
+  status: "passed" | "warning" | "failed";
+  summary: string;
+  issue_count: number;
+}
+
+export interface AuditFinding {
+  finding_key: string;
+  category: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  title: string;
+  description: string;
+  recommendation: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  reference: string | null;
+  amount: string | null;
+  currency_code: string | null;
+  event_date: string | null;
+  workpaper_status: string;
+  auditor_notes: string;
+}
+
+export interface AuditWorkpaper {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  finding_key: string;
+  category: string;
+  severity: string;
+  status: string;
+  title: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  auditor_notes: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AuditWorkbenchReport {
+  organization_id: string;
+  organization_name: string;
+  currency_code: string;
+  health_score: number;
+  controls_passed: number;
+  total_controls: number;
+  open_findings_count: number;
+  cleared_findings_count: number;
+  mcp_assisted_events_count: number;
+  generated_at: string;
+  control_checks: AuditControlCheck[];
+  findings: AuditFinding[];
+  workpapers: AuditWorkpaper[];
+}
+
+export interface ProvenanceJournalSummary {
+  journal_id: string;
+  journal_number: string;
+  posting_date: string;
+  status: string;
+  description: string;
+  total_debit: string;
+  total_credit: string;
+  is_balanced: boolean;
+  line_count: number;
+}
+
+export interface AuditProvenanceChain {
+  organization_id: string;
+  resource_type: string;
+  resource_id: string;
+  document_number: string | null;
+  document_status: string | null;
+  document_amount: string | null;
+  journal: ProvenanceJournalSummary | null;
+  audit_events: AuditLog[];
+  workpapers: AuditWorkpaper[];
+}

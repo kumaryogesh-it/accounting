@@ -36,7 +36,8 @@ Every `tools/call` checks:
 | `organization_settings_get` | `organization:read` | Retrieve organization accounting & localization settings |
 | `organization_settings_update` | `organization:update` | Update organization accounting & localization settings |
 | `currency_list` | `organization:list` | List supported ISO 4217 currencies |
-| `audit_log_list` | `audit:read` | Query immutable audit logs for the tenant/organization |
+| `audit_log_list`, `audit_health_check`, `audit_provenance_trace`, `audit_workpaper_list` | `audit:read` | Query immutable audit logs, run automated CPA control & anomaly checks, trace document provenance, and list workpapers |
+| `audit_workpaper_upsert` | `audit:review` | Sign off or flag audit findings (`in_review`, `cleared`, `flagged`, `resolved`) with auditor notes |
 | `error_log_list` | `error_log:read` | Query persistent error logs for the tenant |
 | `error_log_resolve` | `error_log:manage` | Mark an error log entry as resolved |
 | `account_list`, `account_get`, `account_hierarchy_get`, `account_balance_get` | `account:read` | Inspect Chart of Accounts, tree hierarchy, and posted balances |
