@@ -1,4 +1,4 @@
-.PHONY: test test-backend test-frontend test-mcp lint dev-backend dev-frontend db-reset
+.PHONY: test test-backend test-frontend test-mcp lint seed dev-backend dev-frontend db-reset
 
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 TEST_DATABASE_URL ?= postgres://postgres@localhost:5432/accounting_test
@@ -30,6 +30,10 @@ db-reset:
 	psql -U postgres -c "CREATE DATABASE accounting_dev;"
 	psql -U postgres -c "DROP DATABASE IF EXISTS accounting_test;"
 	psql -U postgres -c "CREATE DATABASE accounting_test;"
+
+## Seed realistic demo data into local development database (idempotent)
+seed:
+	cd backend && DATABASE_URL=$(DATABASE_URL) cargo run --bin seed_demo
 
 ## Run local backend dev server
 dev-backend:

@@ -9,3 +9,4 @@
 - Implemented REST API endpoints under `/api/v1` with OpenAPI documentation at `/docs`.
 - Implemented React + TypeScript + Vite + Tailwind CSS web application for authentication, tenant overview, organization management, MCP token management, and audit log viewing.
 - Added comprehensive automated tests across Rust unit utilities, REST API endpoints, RBAC/per-organization overrides, all 11 MCP tools, resources, prompts, live STDIO subprocess transport, and frontend Vitest + React Testing Library suites, unified behind `make test` and `scripts/test.sh`.
+- Added idempotent `seed_demo` CLI (`make seed`) populating multi-tenant demo entities, RBAC team members, scoped MCP tokens, and web/MCP audit events, plus entity profile editing and audit log pagination/filtering in the web UI.

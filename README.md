@@ -34,13 +34,18 @@ See [docs/architecture/system-architecture.md](docs/architecture/system-architec
 cp .env.example .env
 ```
 
-### 2. Backend
+### 2. Backend & Demo Seed Data
 ```bash
-cd backend
-cargo test
-cargo run
+make test     # Run all backend, MCP, DB, and frontend tests
+make seed     # Populate realistic demo tenant, users, organizations, MCP tokens & audit logs
+make dev-backend
 ```
-The backend runs migrations automatically on startup (configurable) and listens on `http://localhost:8080`.
+Demo credentials seeded by `make seed`:
+- Admin: `admin@apexglobal.io` / `DemoPass123!` (`org_admin`)
+- Other roles: `manager@apexglobal.io`, `accountant@apexglobal.io`, `auditor@apexglobal.io`, `viewer@apexglobal.io` / `DemoPass123!`
+- Second tenant: `nordic@nordicventures.io` / `DemoPass123!`
+
+The backend runs migrations automatically on startup and listens on `http://localhost:8080`.
 - OpenAPI / Swagger UI: `http://localhost:8080/docs`
 - Health check: `http://localhost:8080/health`
 - MCP Streamable HTTP endpoint: `http://localhost:8080/mcp`

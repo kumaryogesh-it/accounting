@@ -52,6 +52,7 @@ pub async fn setup_test_app() -> (axum::Router, PgPool) {
     (app, pool)
 }
 
+#[allow(dead_code)]
 pub async fn send_json(
     app: &axum::Router,
     method: &str,
@@ -86,10 +87,12 @@ pub async fn send_json(
     (status, json)
 }
 
+#[allow(dead_code)]
 pub fn unique_email(prefix: &str) -> String {
     format!("{}_{}@example.com", prefix, Uuid::new_v4().simple())
 }
 
+#[allow(dead_code)]
 pub async fn register_tenant_admin(
     app: &axum::Router,
     prefix: &str,
