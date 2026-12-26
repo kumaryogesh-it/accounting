@@ -70,5 +70,11 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `POST .../auto-match`, `POST .../match`, `DELETE .../matches/{match_id}` — Automatically, manually, or partially matches statement rows against posted GL journal lines without mutating posted entries.
 - `POST .../adjustments`, `POST .../complete` — Posts auditable double-entry bank fee/interest adjustment journals and completes reconciliation once `difference == 0`.
 
+## Phase 3: Financial Statements & Exports (`/api/v1/organizations/{org_id}/reports/...`)
+- `GET /reports/profit-and-loss` — Generates the Profit & Loss (Income) statement from posted General Ledger lines with optional comparative period variance, `% of revenue`, and reporting currency translation (`report:read`).
+- `GET /reports/balance-sheet` — Generates the Balance Sheet (`Assets = Liabilities + Equity`, including Current Period Earnings) as of a date with optional comparative period (`report:read`).
+- `GET /reports/cash-flow` — Generates the Cash Flow statement supporting both `indirect` and `direct` methods with cash balance reconciliation (`report:read`).
+- `GET /reports/export` — Streams downloadable `pdf`, `xlsx`, `csv`, or `json` exports for `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ar_aging`, and `ap_aging` (`report:export`).
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

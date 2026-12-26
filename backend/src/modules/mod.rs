@@ -10,5 +10,6 @@ pub mod general_ledger;
 pub mod journal_entries;
 pub mod organizations;
 pub mod rbac;
+pub mod reporting;
 pub mod tenants;
 pub mod users;

@@ -54,6 +54,9 @@ use crate::modules::{
         OrganizationSettings, UpdateOrganizationRequest, UpdateOrganizationSettingsRequest,
     },
     rbac::model::{Permission, Role, RoleWithPermissions},
+    reporting::model::{
+        BalanceSheetReport, CashFlowLine, CashFlowReport, ProfitAndLossReport, StatementAccountLine,
+    },
     tenants::model::{AddTenantMemberRequest, Tenant, TenantMember, UpdateTenantRequest},
     users::model::{UpdateUserPreferencesRequest, UserProfile},
 };
@@ -186,6 +189,10 @@ impl Modify for BearerSecurityAddon {
         crate::api::banking::unmatch_item,
         crate::api::banking::record_adjustment,
         crate::api::banking::complete_reconciliation,
+        crate::api::reports::profit_and_loss,
+        crate::api::reports::balance_sheet,
+        crate::api::reports::cash_flow,
+        crate::api::reports::export_report,
     ),
     components(
         schemas(
@@ -302,6 +309,11 @@ impl Modify for BearerSecurityAddon {
             AgingReport,
             StatementEntry,
             PartyStatement,
+            StatementAccountLine,
+            ProfitAndLossReport,
+            BalanceSheetReport,
+            CashFlowLine,
+            CashFlowReport,
         )
     )
 )]

@@ -737,3 +737,90 @@ export interface PartyStatement {
   closing_balance: string;
   entries: StatementEntry[];
 }
+
+export interface StatementAccountLine {
+  account_id: string | null;
+  code: string;
+  name: string;
+  account_type: string;
+  reporting_classification: string | null;
+  amount: string;
+  comparative_amount: string | null;
+  variance: string | null;
+  percentage_of_revenue: string | null;
+}
+
+export interface ProfitAndLossReport {
+  organization_id: string;
+  organization_name: string;
+  currency_code: string;
+  from_date: string;
+  to_date: string;
+  compare_from_date: string | null;
+  compare_to_date: string | null;
+  revenue_lines: StatementAccountLine[];
+  cogs_lines: StatementAccountLine[];
+  operating_expense_lines: StatementAccountLine[];
+  other_income_lines: StatementAccountLine[];
+  other_expense_lines: StatementAccountLine[];
+  total_revenue: string;
+  total_cogs: string;
+  gross_profit: string;
+  gross_margin_percent: string | null;
+  total_operating_expenses: string;
+  operating_income: string;
+  total_other_income: string;
+  total_other_expenses: string;
+  net_profit: string;
+  comparative_net_profit: string | null;
+  net_margin_percent: string | null;
+}
+
+export interface BalanceSheetReport {
+  organization_id: string;
+  organization_name: string;
+  currency_code: string;
+  as_of_date: string;
+  comparative_as_of_date: string | null;
+  current_assets: StatementAccountLine[];
+  non_current_assets: StatementAccountLine[];
+  current_liabilities: StatementAccountLine[];
+  non_current_liabilities: StatementAccountLine[];
+  equity_lines: StatementAccountLine[];
+  total_current_assets: string;
+  total_non_current_assets: string;
+  total_assets: string;
+  total_current_liabilities: string;
+  total_non_current_liabilities: string;
+  total_liabilities: string;
+  current_period_earnings: string;
+  total_equity: string;
+  total_liabilities_and_equity: string;
+  comparative_total_assets: string | null;
+  is_balanced: boolean;
+}
+
+export interface CashFlowLine {
+  label: string;
+  account_code: string | null;
+  amount: string;
+}
+
+export interface CashFlowReport {
+  organization_id: string;
+  organization_name: string;
+  currency_code: string;
+  method: string;
+  from_date: string;
+  to_date: string;
+  operating_activities: CashFlowLine[];
+  investing_activities: CashFlowLine[];
+  financing_activities: CashFlowLine[];
+  net_cash_from_operating: string;
+  net_cash_from_investing: string;
+  net_cash_from_financing: string;
+  net_change_in_cash: string;
+  opening_cash_balance: string;
+  closing_cash_balance: string;
+  reconciles_to_cash: boolean;
+}

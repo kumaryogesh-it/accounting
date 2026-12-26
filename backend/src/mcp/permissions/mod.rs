@@ -75,6 +75,11 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         | "bank_reconciliation_unmatch"
         | "bank_reconciliation_adjust"
         | "bank_reconciliation_complete" => Some("banking:manage"),
+        // Phase 3: Financial Statements & Exports
+        "report_profit_and_loss" | "report_balance_sheet" | "report_cash_flow" => {
+            Some("report:read")
+        }
+        "report_export" => Some("report:export"),
         _ => None,
     }
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] - Financial Statements & Export Engine (2026-12-26)
+
+### Added
+- Added PostgreSQL migration `0011_add_reporting_permissions.sql` introducing `report:read` and `report:export` RBAC permissions.
+- Implemented centralized `ReportingService` (`backend/src/modules/reporting/`) computed strictly from posted General Ledger entries with exact `rust_decimal::Decimal` arithmetic: Profit & Loss (with comparative variance & revenue percentages), Balance Sheet (verifying `Assets = Liabilities + Equity` including Current Period Earnings), and Cash Flow Statement (supporting both `indirect` and `direct` methods with cash reconciliation).
+- Implemented pure-Rust multi-format exporter (`backend/src/common/export.rs`) generating CSV, OOXML Excel `.xlsx`, PDF 1.4, and JSON report payloads with organization, period, currency, and generation metadata.
+- Exposed REST endpoints (`/reports/profit-and-loss`, `/reports/balance-sheet`, `/reports/cash-flow`, `/reports/export`) and MCP tools (`report_profit_and_loss`, `report_balance_sheet`, `report_cash_flow`, `report_export`).
+- Built `/reports` (`ReportsPage`) dedicated Financial Reports hub in the React web app with Profit & Loss, Balance Sheet, Cash Flow (Indirect/Direct), Trial Balance, and AR/AP Aging tabs, interactive account-level GL drill-down modal, and one-click PDF/XLSX/CSV/JSON downloads.
+- Added automated Rust/PostgreSQL/MCP integration tests (`reporting_tests.rs`), unit tests (`common::export::tests`), and Vitest UI tests (`ReportsPage.test.tsx`).
+
 ## [0.4.2] - Dedicated Accounts Receivable & Accounts Payable Sections (2026-12-26)
 
 ### Added

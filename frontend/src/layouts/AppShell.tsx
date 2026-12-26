@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
   Bot,
   Building2,
@@ -84,6 +85,12 @@ export function AppShell() {
           label: t.nav.ledger,
           icon: Scale,
           show: hasPermission("ledger:read"),
+        },
+        {
+          to: "/reports",
+          label: t.nav.reports,
+          icon: BarChart3,
+          show: hasPermission("report:read") || hasPermission("ledger:read"),
         },
         {
           to: "/accounting/periods",

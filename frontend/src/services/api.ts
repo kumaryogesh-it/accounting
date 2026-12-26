@@ -6,12 +6,14 @@ import type {
   AgingReport,
   AuthResponse,
   AuditLog,
+  BalanceSheetReport,
   BankAccount,
   BankReconciliation,
   BankTransaction,
   BankTransactionImportResult,
   Bill,
   BillDetail,
+  CashFlowReport,
   ConvertCurrencyResponse,
   CreateMcpTokenResponse,
   Currency,
@@ -32,6 +34,7 @@ import type {
   PaginatedResponse,
   PartyStatement,
   Permission,
+  ProfitAndLossReport,
   ReconciliationDetail,
   ResolvedExchangeRate,
   RoleWithPermissions,
@@ -909,4 +912,115 @@ export const api = {
     request<PartyStatement>(
       `/api/v1/organizations/${orgId}/suppliers/${supplierId}/statement`
     ),
+
+  getProfitAndLoss: (
+    orgId: string,
+    params?: {
+      from_date?: string;
+      to_date?: string;
+      compare_from_date?: string;
+      compare_to_date?: string;
+      reporting_currency?: string;
+    }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.from_date) qs.set("from_date", params.from_date);
+    if (params?.to_date) qs.set("to_date", params.to_date);
+    if (params?.compare_from_date) qs.set("compare_from_date", params.compare_from_date);
+    if (params?.compare_to_date) qs.set("compare_to_date", params.compare_to_date);
+    if (params?.reporting_currency) qs.set("reporting_currency", params.reporting_currency);
+    return request<ProfitAndLossReport>(
+      `/api/v1/organizations/${orgId}/reports/profit-and-loss${
+        qs.toString() ? `?${qs.toString()}` : ""
+      }`
+    );
+  },
+
+  getBalanceSheet: (
+    orgId: string,
+    params?: {
+      as_of_date?: string;
+      comparative_as_of_date?: string;
+      reporting_currency?: string;
+    }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.as_of_date) qs.set("as_of_date", params.as_of_date);
+    if (params?.comparative_as_of_date) {
+      qs.set("comparative_as_of_date", params.comparative_as_of_date);
+    }
+    if (params?.reporting_currency) qs.set("reporting_currency", params.reporting_currency);
+    return request<BalanceSheetReport>(
+      `/api/v1/organizations/${orgId}/reports/balance-sheet${
+        qs.toString() ? `?${qs.toString()}` : ""
+      }`
+    );
+  },
+
+  getCashFlow: (
+    orgId: string,
+    params?: {
+      from_date?: string;
+      to_date?: string;
+      method?: string;
+      reporting_currency?: string;
+    }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.from_date) qs.set("from_date", params.from_date);
+    if (params?.to_date) qs.set("to_date", params.to_date);
+    if (params?.method) qs.set("method", params.method);
+    if (params?.reporting_currency) qs.set("reporting_currency", params.reporting_currency);
+    return request<CashFlowReport>(
+      `/api/v1/organizations/${orgId}/reports/cash-flow${
+        qs.toString() ? `?${qs.toString()}` : ""
+      }`
+    );
+  },
+
+  downloadReportExport: async (
+    orgId: string,
+    params: {
+      report: "profit_and_loss" | "balance_sheet" | "cash_flow" | "trial_balance" | "ar_aging" | "ap_aging";
+      format: "csv" | "xlsx" | "pdf" | "json";
+      from_date?: string;
+      to_date?: string;
+      as_of_date?: string;
+      method?: string;
+      reporting_currency?: string;
+    }
+  ): Promise<void> => {
+    const qs = new URLSearchParams();
+    qs.set("report", params.report);
+    qs.set("format", params.format);
+    if (params.from_date) qs.set("from_date", params.from_date);
+    if (params.to_date) qs.set("to_date", params.to_date);
+    if (params.as_of_date) qs.set("as_of_date", params.as_of_date);
+    if (params.method) qs.set("method", params.method);
+    if (params.reporting_currency) qs.set("reporting_currency", params.reporting_currency);
+
+    const token = getStoredAccessToken();
+    const res = await fetch(
+      `${API_BASE}/api/v1/organizations/${orgId}/reports/export?${qs.toString()}`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Export failed with status ${res.status}`);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const filename = match?.[1] ?? `${params.report}.${params.format}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };

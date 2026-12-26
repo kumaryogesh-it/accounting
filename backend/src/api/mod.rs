@@ -14,6 +14,7 @@ pub mod payables;
 pub mod periods;
 pub mod rbac;
 pub mod receivables;
+pub mod reports;
 pub mod tenants;
 
 use axum::{
@@ -325,6 +326,23 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}/complete",
             post(banking::complete_reconciliation),
+        )
+        // Financial Reports & Exports (Phase 3)
+        .route(
+            "/organizations/{org_id}/reports/profit-and-loss",
+            get(reports::profit_and_loss),
+        )
+        .route(
+            "/organizations/{org_id}/reports/balance-sheet",
+            get(reports::balance_sheet),
+        )
+        .route(
+            "/organizations/{org_id}/reports/cash-flow",
+            get(reports::cash_flow),
+        )
+        .route(
+            "/organizations/{org_id}/reports/export",
+            get(reports::export_report),
         )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))

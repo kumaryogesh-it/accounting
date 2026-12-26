@@ -1,6 +1,7 @@
 pub mod accounting;
 pub mod banking;
 pub mod billing;
+pub mod reports;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -214,6 +215,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(accounting::accounting_tool_definitions());
     defs.extend(billing::billing_tool_definitions());
     defs.extend(banking::banking_tool_definitions());
+    defs.extend(reports::reporting_tool_definitions());
     defs
 }
 
@@ -423,7 +425,12 @@ pub async fn call_tool(
                 billing::call_billing_tool(pool, ctx, other, arguments.clone()).await
             {
                 res
-            } else if let Some(res) = banking::call_banking_tool(pool, ctx, other, arguments).await
+            } else if let Some(res) =
+                banking::call_banking_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                reports::call_reporting_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {

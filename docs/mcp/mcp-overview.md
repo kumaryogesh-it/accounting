@@ -53,6 +53,8 @@ Every `tools/call` checks:
 | `bill_list`, `bill_get`, `bill_create`, `bill_update`, `bill_approve`, `bill_pay`, `bill_cancel`, `report_accounts_payable` | `bill:*` | Enter, approve (posting GL), pay, cancel supplier bills, and run AP aging |
 | `bank_account_list`, `bank_account_create`, `bank_transaction_list`, `bank_transaction_import` | `banking:*` | Manage bank accounts and import CSV/JSON statements with duplicate detection |
 | `bank_reconciliation_list`, `bank_reconciliation_get`, `bank_reconciliation_start`, `bank_reconciliation_auto_match`, `bank_reconciliation_match`, `bank_reconciliation_unmatch`, `bank_reconciliation_adjust`, `bank_reconciliation_complete` | `banking:read` / `banking:manage` | Reconcile bank statements against posted GL lines and post fee/interest adjustments |
+| `report_profit_and_loss`, `report_balance_sheet`, `report_cash_flow` | `report:read` | Generate Profit & Loss, Balance Sheet, and Cash Flow (indirect/direct) statements from posted GL entries |
+| `report_export` | `report:export` | Export financial statements (`profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ar_aging`, `ap_aging`) as `csv`, `xlsx`, `pdf`, or `json` |
 
 ## Implemented MCP Resources & Prompts
 
