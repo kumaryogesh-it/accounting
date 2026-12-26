@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod audit;
 pub mod auth;
+pub mod banking;
 pub mod currencies;
 pub mod error_logs;
 pub mod health;
@@ -267,6 +268,47 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/bills/{bill_id}/cancel",
             post(payables::cancel_bill),
+        )
+        // Banking & Reconciliation (Phase 4)
+        .route(
+            "/organizations/{org_id}/bank-accounts",
+            get(banking::list_bank_accounts).post(banking::create_bank_account),
+        )
+        .route(
+            "/organizations/{org_id}/bank-accounts/{bank_account_id}/transactions",
+            get(banking::list_transactions),
+        )
+        .route(
+            "/organizations/{org_id}/bank-accounts/{bank_account_id}/transactions/import",
+            post(banking::import_transactions),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations",
+            get(banking::list_reconciliations).post(banking::start_reconciliation),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}",
+            get(banking::get_reconciliation),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}/auto-match",
+            post(banking::auto_match),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}/match",
+            post(banking::match_item),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}/matches/{match_id}",
+            axum::routing::delete(banking::unmatch_item),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}/adjustments",
+            post(banking::record_adjustment),
+        )
+        .route(
+            "/organizations/{org_id}/bank-reconciliations/{reconciliation_id}/complete",
+            post(banking::complete_reconciliation),
         )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))

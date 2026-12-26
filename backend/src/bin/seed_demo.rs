@@ -23,6 +23,13 @@ use accounting_backend::{
             },
             service::AccountsReceivableService,
         },
+        banking::{
+            model::{
+                BankTransactionInput, CreateBankAccountRequest, ImportBankTransactionsRequest,
+                StartReconciliationRequest,
+            },
+            service::BankingService,
+        },
         chart_of_accounts::service::ChartOfAccountsService,
         currencies::{model::SetExchangeRateRequest, service::CurrencyService},
         journal_entries::{
@@ -454,6 +461,17 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
 
     if inv_count == 0 {
         seed_ap_ar(pool, &web_ctx, org_us_id).await?;
+    }
+
+    // Phase 4 Banking & Bank Reconciliation Seed (idempotent)
+    let bank_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM bank_accounts WHERE tenant_id = $1")
+            .bind(tenant_id)
+            .fetch_one(pool)
+            .await?;
+
+    if bank_count == 0 {
+        seed_banking(pool, &web_ctx, org_us_id).await?;
     }
 
     Ok(())
@@ -1077,6 +1095,79 @@ async fn seed_ap_ar(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow
     )
     .await?;
     AccountsPayableService::approve_bill(pool, ctx, org_us_id, bill2.bill.id).await?;
+
+    Ok(())
+}
+
+async fn seed_banking(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow::Result<()> {
+    let cash_gl = acct_id(pool, org_us_id, "1010").await?;
+
+    let checking = BankingService::create_bank_account(
+        pool,
+        ctx,
+        org_us_id,
+        CreateBankAccountRequest {
+            account_name: "US Operating Checking".to_string(),
+            account_code: "APEX-CHK-USD".to_string(),
+            bank_name: "Mercury Business Bank".to_string(),
+            account_number_last4: Some("4821".to_string()),
+            currency_code: Some("USD".to_string()),
+            gl_account_id: Some(cash_gl),
+            opening_balance: Some(Decimal::ZERO),
+        },
+    )
+    .await?;
+
+    BankingService::import_transactions(
+        pool,
+        ctx,
+        org_us_id,
+        checking.id,
+        ImportBankTransactionsRequest {
+            transactions: Some(vec![
+                BankTransactionInput {
+                    transaction_date: NaiveDate::from_ymd_opt(2026, 12, 18).unwrap(),
+                    description: "Horizon Enterprise Wire Receipt".to_string(),
+                    amount: Decimal::new(500000, 2),
+                    reference: Some("WIRE-HOR-5000".to_string()),
+                    external_id: Some("stmt-apex-01".to_string()),
+                },
+                BankTransactionInput {
+                    transaction_date: NaiveDate::from_ymd_opt(2026, 12, 19).unwrap(),
+                    description: "Stratosphere Cloud Hosting ACH".to_string(),
+                    amount: Decimal::new(-180000, 2),
+                    reference: Some("ACH-CLOUD-1201".to_string()),
+                    external_id: Some("stmt-apex-02".to_string()),
+                },
+                BankTransactionInput {
+                    transaction_date: NaiveDate::from_ymd_opt(2026, 12, 24).unwrap(),
+                    description: "Monthly Wire Maintenance Fee".to_string(),
+                    amount: Decimal::new(-2500, 2),
+                    reference: Some("FEE-DEC-26".to_string()),
+                    external_id: Some("stmt-apex-03".to_string()),
+                },
+            ]),
+            csv_content: None,
+        },
+    )
+    .await?;
+
+    let recon = BankingService::start_reconciliation(
+        pool,
+        ctx,
+        org_us_id,
+        StartReconciliationRequest {
+            bank_account_id: checking.id,
+            statement_start_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            statement_end_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            statement_ending_balance: Decimal::new(317500, 2),
+            opening_balance: Some(Decimal::ZERO),
+            notes: Some("December 2026 bank reconciliation workspace".to_string()),
+        },
+    )
+    .await?;
+
+    BankingService::auto_match(pool, ctx, org_us_id, recon.reconciliation.id).await?;
 
     Ok(())
 }

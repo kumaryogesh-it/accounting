@@ -21,3 +21,4 @@
 | `0007` | `migrations/0007_create_core_accounting.sql` | Creates `chart_of_accounts`, `accounting_periods`, `journal_entries`, `journal_lines`, double-entry & immutability triggers, and Phase 2 RBAC permissions. |
 | `0008` | `migrations/0008_multi_currency_and_localization.sql` | Expands ISO 4217 currencies, adds `organization_currencies`, `exchange_rates`, `currency_revaluations`, journal FX metadata, regional formatting settings, and currency RBAC permissions. |
 | `0009` | `migrations/0009_create_ap_ar_invoicing.sql` | Adds `customers`, `suppliers`, `invoices`, `invoice_lines`, `bills`, `bill_lines`, `payments`, and fine-grained AP/AR RBAC permissions. |
+| `0010` | `migrations/0010_create_banking_and_reconciliation.sql` | Adds `bank_accounts`, `bank_transactions` (with duplicate `import_hash`), `bank_reconciliations`, `bank_reconciliation_matches`, and banking RBAC permissions. |

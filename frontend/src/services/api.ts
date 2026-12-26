@@ -5,6 +5,10 @@ import type {
   AccountingSummary,
   AuthResponse,
   AuditLog,
+  BankAccount,
+  BankReconciliation,
+  BankTransaction,
+  BankTransactionImportResult,
   Bill,
   BillDetail,
   ConvertCurrencyResponse,
@@ -26,6 +30,7 @@ import type {
   OrganizationSettings,
   PaginatedResponse,
   Permission,
+  ReconciliationDetail,
   ResolvedExchangeRate,
   RoleWithPermissions,
   Supplier,
@@ -749,4 +754,137 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reason }),
     }),
+
+  // Phase 4: Banking & Bank Reconciliation
+  listBankAccounts: (orgId: string) =>
+    request<BankAccount[]>(`/api/v1/organizations/${orgId}/bank-accounts`),
+
+  createBankAccount: (
+    orgId: string,
+    body: {
+      account_name: string;
+      account_code: string;
+      bank_name: string;
+      account_number_last4?: string;
+      currency_code?: string;
+      gl_account_id?: string;
+      opening_balance?: string;
+    }
+  ) =>
+    request<BankAccount>(`/api/v1/organizations/${orgId}/bank-accounts`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listBankTransactions: (
+    orgId: string,
+    bankAccountId: string,
+    params?: { status?: string }
+  ) => {
+    const qs = new URLSearchParams({ per_page: "100" });
+    if (params?.status) qs.set("status", params.status);
+    return request<PaginatedResponse<BankTransaction>>(
+      `/api/v1/organizations/${orgId}/bank-accounts/${bankAccountId}/transactions?${qs.toString()}`
+    );
+  },
+
+  importBankTransactions: (
+    orgId: string,
+    bankAccountId: string,
+    body: {
+      csv_content?: string;
+      transactions?: Array<{
+        transaction_date: string;
+        description: string;
+        amount: string;
+        reference?: string;
+      }>;
+    }
+  ) =>
+    request<BankTransactionImportResult>(
+      `/api/v1/organizations/${orgId}/bank-accounts/${bankAccountId}/transactions/import`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  listBankReconciliations: (orgId: string, bankAccountId?: string) => {
+    const qs = bankAccountId ? `?bank_account_id=${encodeURIComponent(bankAccountId)}` : "";
+    return request<BankReconciliation[]>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations${qs}`
+    );
+  },
+
+  getBankReconciliation: (orgId: string, reconId: string) =>
+    request<ReconciliationDetail>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}`
+    ),
+
+  startBankReconciliation: (
+    orgId: string,
+    body: {
+      bank_account_id: string;
+      statement_start_date: string;
+      statement_end_date: string;
+      statement_ending_balance: string;
+      opening_balance?: string;
+      notes?: string;
+    }
+  ) =>
+    request<ReconciliationDetail>(`/api/v1/organizations/${orgId}/bank-reconciliations`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  autoMatchReconciliation: (orgId: string, reconId: string) =>
+    request<ReconciliationDetail>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}/auto-match`,
+      { method: "POST" }
+    ),
+
+  matchReconciliationItem: (
+    orgId: string,
+    reconId: string,
+    body: { bank_transaction_id: string; journal_line_id: string; amount?: string }
+  ) =>
+    request<ReconciliationDetail>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}/match`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  unmatchReconciliationItem: (orgId: string, reconId: string, matchId: string) =>
+    request<ReconciliationDetail>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}/matches/${matchId}`,
+      { method: "DELETE" }
+    ),
+
+  recordBankAdjustment: (
+    orgId: string,
+    reconId: string,
+    body: {
+      bank_transaction_id?: string;
+      adjustment_date: string;
+      amount: string;
+      offset_account_id: string;
+      description: string;
+      reference?: string;
+    }
+  ) =>
+    request<ReconciliationDetail>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}/adjustments`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  completeBankReconciliation: (orgId: string, reconId: string) =>
+    request<ReconciliationDetail>(
+      `/api/v1/organizations/${orgId}/bank-reconciliations/${reconId}/complete`,
+      { method: "POST" }
+    ),
 };

@@ -9,6 +9,7 @@ import {
   FileSearch,
   FileSpreadsheet,
   Globe,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Plus,
@@ -48,6 +49,12 @@ export function AppShell() {
       label: t.nav.bills,
       icon: Truck,
       show: hasPermission("bill:read"),
+    },
+    {
+      to: "/banking",
+      label: t.nav.banking,
+      icon: Landmark,
+      show: hasPermission("banking:read"),
     },
     {
       to: "/accounting/accounts",

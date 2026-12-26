@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1] - Banking & Bank Reconciliation (2026-12-26)
+
+### Added
+- Added PostgreSQL migration `0010_create_banking_and_reconciliation.sql` (`bank_accounts`, `bank_transactions` with unique `import_hash`, `bank_reconciliations`, `bank_reconciliation_matches`, and `banking:read`/`banking:manage` permissions).
+- Implemented `BankingService` with bank account management, header-aware CSV/JSON statement imports with duplicate detection, auto-match, manual/partial matching, unmatching, auditable double-entry fee/interest adjustment journals, and zero-difference completion enforcement.
+- Exposed 10 REST/OpenAPI endpoints (`/bank-accounts`, `/bank-reconciliations`, ...) and 12 MCP tools (`bank_*`, `bank_reconciliation_*`).
+- Built `BankingPage` (`/banking`) interactive reconciliation UI, seeded demo bank statement & in-progress reconciliation in `seed_demo`, and added automated Rust, MCP, and Vitest tests.
+
 ## [0.4.0] - Accounts Receivable (Invoices) & Accounts Payable (Bills) (2026-12-26)
 
 ### Added

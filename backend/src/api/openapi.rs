@@ -23,6 +23,12 @@ use crate::modules::{
         UpdateCustomerRequest, UpdateInvoiceRequest,
     },
     audit::model::AuditLog,
+    banking::model::{
+        BankAccount, BankReconciliation, BankReconciliationMatchView, BankTransaction,
+        BankTransactionImportResult, BankTransactionInput, CreateBankAccountRequest,
+        ImportBankTransactionsRequest, MatchReconciliationRequest, ReconciliationDetail,
+        RecordBankAdjustmentRequest, StartReconciliationRequest, UnreconciledGlLine,
+    },
     chart_of_accounts::model::{
         Account, AccountBalance, AccountHierarchyNode, ApplyTemplateRequest, CreateAccountRequest,
         UpdateAccountRequest,
@@ -160,6 +166,18 @@ impl Modify for BearerSecurityAddon {
         crate::api::payables::approve_bill,
         crate::api::payables::pay_bill,
         crate::api::payables::cancel_bill,
+        crate::api::banking::list_bank_accounts,
+        crate::api::banking::create_bank_account,
+        crate::api::banking::list_transactions,
+        crate::api::banking::import_transactions,
+        crate::api::banking::list_reconciliations,
+        crate::api::banking::start_reconciliation,
+        crate::api::banking::get_reconciliation,
+        crate::api::banking::auto_match,
+        crate::api::banking::match_item,
+        crate::api::banking::unmatch_item,
+        crate::api::banking::record_adjustment,
+        crate::api::banking::complete_reconciliation,
     ),
     components(
         schemas(
@@ -256,6 +274,20 @@ impl Modify for BearerSecurityAddon {
             PayBillRequest,
             PaginatedResponse<Supplier>,
             PaginatedResponse<Bill>,
+            BankAccount,
+            CreateBankAccountRequest,
+            BankTransaction,
+            BankTransactionInput,
+            ImportBankTransactionsRequest,
+            BankTransactionImportResult,
+            BankReconciliation,
+            BankReconciliationMatchView,
+            UnreconciledGlLine,
+            ReconciliationDetail,
+            StartReconciliationRequest,
+            MatchReconciliationRequest,
+            RecordBankAdjustmentRequest,
+            PaginatedResponse<BankTransaction>,
         )
     )
 )]

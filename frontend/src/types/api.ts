@@ -568,3 +568,103 @@ export interface BillDetail extends Bill {
   lines: BillLine[];
   payments: PaymentRecord[];
 }
+
+export interface BankAccount {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  account_name: string;
+  account_code: string;
+  bank_name: string;
+  account_number_last4: string;
+  currency_code: string;
+  gl_account_id: string;
+  gl_account_code: string;
+  gl_account_name: string;
+  opening_balance: string;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BankTransaction {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  bank_account_id: string;
+  transaction_date: string;
+  description: string;
+  reference: string | null;
+  amount: string;
+  currency_code: string;
+  external_id: string | null;
+  status: "unmatched" | "matched" | "reconciled";
+  matched_amount: string;
+  reconciliation_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BankTransactionImportResult {
+  imported_count: number;
+  duplicate_skipped_count: number;
+  transactions: BankTransaction[];
+}
+
+export interface BankReconciliation {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  bank_account_id: string;
+  statement_start_date: string;
+  statement_end_date: string;
+  opening_balance: string;
+  statement_ending_balance: string;
+  cleared_balance: string;
+  difference: string;
+  status: "in_progress" | "completed" | "cancelled";
+  notes: string;
+  started_by: string | null;
+  completed_by: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BankReconciliationMatchView {
+  id: string;
+  reconciliation_id: string;
+  bank_transaction_id: string;
+  bank_transaction_date: string;
+  bank_description: string;
+  bank_amount: string;
+  journal_line_id: string;
+  journal_entry_id: string;
+  journal_number: string;
+  posting_date: string;
+  journal_description: string;
+  matched_amount: string;
+  match_type: string;
+  created_at: string;
+}
+
+export interface UnreconciledGlLine {
+  journal_line_id: string;
+  journal_entry_id: string;
+  journal_number: string;
+  posting_date: string;
+  description: string;
+  reference_number: string | null;
+  signed_amount: string;
+  already_matched_amount: string;
+  remaining_amount: string;
+}
+
+export interface ReconciliationDetail extends BankReconciliation {
+  bank_account: BankAccount;
+  matches: BankReconciliationMatchView[];
+  unmatched_bank_transactions: BankTransaction[];
+  unreconciled_gl_lines: UnreconciledGlLine[];
+}

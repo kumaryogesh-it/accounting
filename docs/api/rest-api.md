@@ -61,5 +61,12 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET/POST /bills`, `GET/PATCH /bills/{id}` — Supplier bill entry & draft editing (`bill:read` / `bill:create`).
 - `POST /bills/{id}/approve`, `POST /bills/{id}/payments`, `POST /bills/{id}/cancel` — Approves (posting Debit Expense & Tax / Credit AP), records vendor payments (posting Debit AP / Credit Cash), or cancels unpaid bills (reversing posted GL entries).
 
+## Phase 4: Banking & Bank Reconciliation (`/api/v1/organizations/{org_id}/...`)
+- `GET/POST /bank-accounts` — Lists and creates bank accounts linked to active asset GL accounts (`banking:read` / `banking:manage`).
+- `GET /bank-accounts/{id}/transactions` & `POST .../transactions/import` — Lists and imports bank statement rows (JSON or CSV) with SHA-256 duplicate detection.
+- `GET/POST /bank-reconciliations`, `GET /bank-reconciliations/{id}` — Manages statement reconciliation sessions and lists unmatched bank/GL items.
+- `POST .../auto-match`, `POST .../match`, `DELETE .../matches/{match_id}` — Automatically, manually, or partially matches statement rows against posted GL journal lines without mutating posted entries.
+- `POST .../adjustments`, `POST .../complete` — Posts auditable double-entry bank fee/interest adjustment journals and completes reconciliation once `difference == 0`.
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

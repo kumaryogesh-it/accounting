@@ -58,6 +58,19 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "bill_approve" => Some("bill:approve"),
         "bill_pay" => Some("bill:pay"),
         "bill_cancel" => Some("bill:cancel"),
+        // Phase 4: Banking & Bank Reconciliation
+        "bank_account_list"
+        | "bank_transaction_list"
+        | "bank_reconciliation_list"
+        | "bank_reconciliation_get" => Some("banking:read"),
+        "bank_account_create"
+        | "bank_transaction_import"
+        | "bank_reconciliation_start"
+        | "bank_reconciliation_auto_match"
+        | "bank_reconciliation_match"
+        | "bank_reconciliation_unmatch"
+        | "bank_reconciliation_adjust"
+        | "bank_reconciliation_complete" => Some("banking:manage"),
         _ => None,
     }
 }
