@@ -134,6 +134,11 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "credit_note_list" => Some("credit_note:read"),
         "credit_note_create" | "credit_note_apply" => Some("credit_note:manage"),
         "credit_note_approve" => Some("credit_note:approve"),
+        "debit_note_list" | "debit_note_get" => Some("debit_note:read"),
+        "debit_note_create" | "debit_note_apply" | "debit_note_void" => Some("debit_note:manage"),
+        "debit_note_approve" => Some("debit_note:approve"),
+        "payment_voucher_list" => Some("payment:read"),
+        "payment_voucher_create" => Some("payment:create"),
         // Bank Rules & Recurring Templates
         "bank_rule_list" => Some("bank_rule:read"),
         "bank_rule_create" | "bank_rule_apply" => Some("bank_rule:manage"),

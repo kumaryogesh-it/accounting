@@ -24,6 +24,7 @@ pub mod recurring;
 pub mod reports;
 pub mod taxation;
 pub mod tenants;
+pub mod vouchers;
 
 use axum::{
     http::{header, HeaderValue, Method},
@@ -325,6 +326,31 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/credit-notes/{credit_note_id}/void",
             post(commercial::void_credit_note),
+        )
+        .route(
+            "/organizations/{org_id}/debit-notes",
+            get(commercial::list_debit_notes).post(commercial::create_debit_note),
+        )
+        .route(
+            "/organizations/{org_id}/debit-notes/{debit_note_id}",
+            get(commercial::get_debit_note),
+        )
+        .route(
+            "/organizations/{org_id}/debit-notes/{debit_note_id}/approve",
+            post(commercial::approve_debit_note),
+        )
+        .route(
+            "/organizations/{org_id}/debit-notes/{debit_note_id}/apply",
+            post(commercial::apply_debit_note),
+        )
+        .route(
+            "/organizations/{org_id}/debit-notes/{debit_note_id}/void",
+            post(commercial::void_debit_note),
+        )
+        // Vouchers: Unified Payments & Receipts
+        .route(
+            "/organizations/{org_id}/payments",
+            get(vouchers::list_payments).post(vouchers::create_payment),
         )
         // Accounts Payable: Suppliers & Bills (Phase 4)
         .route(

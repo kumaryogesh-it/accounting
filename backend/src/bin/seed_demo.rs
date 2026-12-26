@@ -570,6 +570,14 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
         seed_documents(pool, config, &web_ctx, org_us_id).await?;
     }
 
+    let dn_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM debit_notes WHERE tenant_id = $1")
+        .bind(web_ctx.tenant_id)
+        .fetch_one(pool)
+        .await?;
+    if dn_count == 0 {
+        seed_vouchers_and_debit_notes(pool, &web_ctx, org_us_id).await?;
+    }
+
     Ok(())
 }
 
@@ -1845,6 +1853,128 @@ Total Amount: 1350.00
         true,
     )
     .await?;
+
+    Ok(())
+}
+
+async fn seed_vouchers_and_debit_notes(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    org_id: Uuid,
+) -> anyhow::Result<()> {
+    use accounting_backend::modules::commercial::model::{
+        CreateDebitNoteRequest, DebitNoteLineInput,
+    };
+    use accounting_backend::modules::vouchers::{
+        model::CreatePaymentVoucherRequest, service::VouchersService,
+    };
+
+    let sup_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM suppliers WHERE organization_id = $1 AND is_active = TRUE ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(org_id)
+    .fetch_optional(pool)
+    .await?;
+
+    let cash_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = '1010' LIMIT 1",
+    )
+    .bind(org_id)
+    .fetch_optional(pool)
+    .await?;
+
+    let rev_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = '4010' LIMIT 1",
+    )
+    .bind(org_id)
+    .fetch_optional(pool)
+    .await?;
+
+    let exp_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = '6030' LIMIT 1",
+    )
+    .bind(org_id)
+    .fetch_optional(pool)
+    .await?;
+
+    if let (Some(sid), Some(exp)) = (sup_id, exp_id) {
+        let dn = CommercialService::create_debit_note(
+            pool,
+            ctx,
+            org_id,
+            CreateDebitNoteRequest {
+                debit_type: "vendor_debit".to_string(),
+                customer_id: None,
+                supplier_id: Some(sid),
+                invoice_id: None,
+                bill_id: None,
+                reference_number: Some("DN-REF-2026".to_string()),
+                issue_date: NaiveDate::from_ymd_opt(2026, 12, 18).unwrap(),
+                currency_code: Some("USD".to_string()),
+                exchange_rate: None,
+                reason: Some("Hardware unit return credit adjustment".to_string()),
+                control_account_id: None,
+                lines: vec![DebitNoteLineInput {
+                    description: "Returned cloud rack switch unit".to_string(),
+                    quantity: Decimal::ONE,
+                    unit_price: Decimal::new(25000, 2),
+                    tax_rate: Decimal::ZERO,
+                    tax_code_id: None,
+                    account_id: exp,
+                }],
+            },
+        )
+        .await?;
+        CommercialService::approve_debit_note(pool, ctx, org_id, dn.debit_note.id).await?;
+    }
+
+    if let (Some(cash), Some(rev), Some(exp)) = (cash_id, rev_id, exp_id) {
+        VouchersService::create_payment_voucher(
+            pool,
+            ctx,
+            org_id,
+            CreatePaymentVoucherRequest {
+                payment_type: "customer_receipt".to_string(),
+                payment_date: NaiveDate::from_ymd_opt(2026, 12, 19).unwrap(),
+                amount: Decimal::new(45000, 2),
+                currency_code: Some("USD".to_string()),
+                exchange_rate: None,
+                cash_account_id: Some(cash),
+                invoice_id: None,
+                bill_id: None,
+                customer_id: None,
+                supplier_id: None,
+                offset_account_id: Some(rev),
+                payment_method: Some("bank_transfer".to_string()),
+                reference: Some("RCP-DEMO-01".to_string()),
+                notes: Some("Direct workshop training receipt voucher".to_string()),
+            },
+        )
+        .await?;
+
+        VouchersService::create_payment_voucher(
+            pool,
+            ctx,
+            org_id,
+            CreatePaymentVoucherRequest {
+                payment_type: "supplier_payment".to_string(),
+                payment_date: NaiveDate::from_ymd_opt(2026, 12, 19).unwrap(),
+                amount: Decimal::new(12000, 2),
+                currency_code: Some("USD".to_string()),
+                exchange_rate: None,
+                cash_account_id: Some(cash),
+                invoice_id: None,
+                bill_id: None,
+                customer_id: None,
+                supplier_id: None,
+                offset_account_id: Some(exp),
+                payment_method: Some("card".to_string()),
+                reference: Some("PAY-DEMO-01".to_string()),
+                notes: Some("Direct courier dispatch payment voucher".to_string()),
+            },
+        )
+        .await?;
+    }
 
     Ok(())
 }

@@ -1730,3 +1730,99 @@ export interface DocumentDetail {
   document: DocumentRecord;
   extraction: DocumentExtraction | null;
 }
+
+export interface DebitNote {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  debit_type: "vendor_debit" | "sales_debit";
+  debit_note_number: string;
+  customer_id: string | null;
+  supplier_id: string | null;
+  party_name: string;
+  invoice_id: string | null;
+  bill_id: string | null;
+  reference_number: string | null;
+  issue_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  amount_applied: string;
+  functional_total: string;
+  status: string;
+  reason: string;
+  control_account_id: string | null;
+  journal_entry_id: string | null;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DebitNoteLine {
+  id: string;
+  debit_note_id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_code_id: string | null;
+  line_subtotal: string;
+  tax_amount: string;
+  line_total: string;
+  account_id: string;
+}
+
+export interface DebitNoteApplication {
+  id: string;
+  debit_note_id: string;
+  target_type: string;
+  target_id: string;
+  applied_amount: string;
+  applied_date: string;
+  applied_by: string;
+  created_at: string;
+}
+
+export interface DebitNoteDetail {
+  debit_note: DebitNote;
+  lines: DebitNoteLine[];
+  applications: DebitNoteApplication[];
+}
+
+export interface PaymentVoucher {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  payment_number: string;
+  payment_type: "supplier_payment" | "customer_receipt";
+  invoice_id: string | null;
+  invoice_number: string | null;
+  bill_id: string | null;
+  bill_number: string | null;
+  customer_id: string | null;
+  customer_name: string | null;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  payment_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  amount: string;
+  functional_amount: string;
+  payment_method: string;
+  reference: string | null;
+  notes: string;
+  cash_account_id: string;
+  cash_account_code: string;
+  cash_account_name: string;
+  offset_account_id: string | null;
+  offset_account_code: string | null;
+  offset_account_name: string | null;
+  journal_entry_id: string;
+  created_by: string | null;
+  created_at: string;
+}

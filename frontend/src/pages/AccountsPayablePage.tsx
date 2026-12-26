@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, Clock, FileCheck, Repeat, Truck, Users } from "lucide-react";
+import { ArrowUpRight, ClipboardList, Clock, FileCheck, FileMinus2, Repeat, Truck, Users } from "lucide-react";
 import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { BillsPage } from "./BillsPage";
 import { AgingReportView, PartyDirectoryAndStatement } from "../components/SubledgerViews";
-import { CreditNotesPanel, PurchaseOrdersPanel } from "../components/CommercialPanels";
+import { CreditNotesPanel, DebitNotesPanel, PurchaseOrdersPanel } from "../components/CommercialPanels";
+import { VoucherPaymentsPanel } from "../components/VoucherPaymentsPanel";
 import { RecurringTemplatesPanel } from "../components/RecurringAndRulesPanels";
 import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
 
@@ -17,7 +18,7 @@ export function AccountsPayablePage() {
   const { hasPermission } = useAuth();
 
   const [tab, setTab] = useState<
-    "bills" | "purchase_orders" | "credits" | "recurring" | "suppliers" | "aging"
+    "bills" | "purchase_orders" | "payments" | "debits" | "credits" | "recurring" | "suppliers" | "aging"
   >("bills");
   const [asOfDate, setAsOfDate] = useState("2026-12-31");
   const [supplierSearch, setSupplierSearch] = useState("");
@@ -75,6 +76,16 @@ export function AccountsPayablePage() {
                 icon: <ClipboardList className="w-3.5 h-3.5" />,
               },
               {
+                id: "payments",
+                label: "Payments",
+                icon: <ArrowUpRight className="w-3.5 h-3.5" />,
+              },
+              {
+                id: "debits",
+                label: "Debit Notes",
+                icon: <FileMinus2 className="w-3.5 h-3.5" />,
+              },
+              {
                 id: "credits",
                 label: "Vendor Credits",
                 icon: <FileCheck className="w-3.5 h-3.5" />,
@@ -118,6 +129,10 @@ export function AccountsPayablePage() {
       {tab === "purchase_orders" && (
         <PurchaseOrdersPanel orgId={activeOrgId} onConvertedToBill={() => setTab("bills")} />
       )}
+      {tab === "payments" && (
+        <VoucherPaymentsPanel orgId={activeOrgId} mode="supplier_payment" />
+      )}
+      {tab === "debits" && <DebitNotesPanel orgId={activeOrgId} debitType="vendor_debit" />}
       {tab === "credits" && <CreditNotesPanel orgId={activeOrgId} creditType="vendor_credit" />}
       {tab === "recurring" && <RecurringTemplatesPanel orgId={activeOrgId} templateType="bill" />}
       {tab === "suppliers" && (

@@ -13,7 +13,7 @@ interface DraftLine {
   credit_amount: string;
 }
 
-export function JournalsPage() {
+export function JournalsPage({ embedded = false }: { embedded?: boolean }) {
   const { activeOrg, activeOrgId } = useActiveOrg();
   const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
@@ -122,15 +122,47 @@ export function JournalsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Double-Entry Journal Entries</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} ({activeOrg?.functional_currency}) — Every posted journal enforces Total Debits = Total Credits
-          </p>
-        </div>
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Double-Entry Journal Entries</h1>
+            <p className="text-sm text-slate-500 mt-1">
+              {activeOrg?.name} ({activeOrg?.functional_currency}) — Every posted journal enforces Total Debits = Total Credits
+            </p>
+          </div>
 
-        <div className="flex gap-2">
+          <div className="flex gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
+            >
+              <option value="">All Statuses</option>
+              <option value="draft">Draft</option>
+              <option value="pending_approval">Pending Approval</option>
+              <option value="approved">Approved</option>
+              <option value="posted">Posted</option>
+              <option value="reversed">Reversed</option>
+            </select>
+
+            {hasPermission("journal:create") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setShowCreate((v) => !v);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
+              >
+                <Plus className="w-4 h-4" />
+                New Journal Entry
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -158,7 +190,7 @@ export function JournalsPage() {
             </button>
           )}
         </div>
-      </div>
+      )}
 
       {errorMsg && (
         <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">

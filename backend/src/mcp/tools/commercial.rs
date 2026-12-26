@@ -9,8 +9,9 @@ use crate::common::{context::AuthContext, error::AppError, pagination::Paginatio
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::commercial::{
     model::{
-        ApplyCreditNoteRequest, CreateCreditNoteRequest, CreatePurchaseOrderRequest,
-        CreateQuoteRequest, CreditNoteFilter, PurchaseOrderFilter, QuoteFilter,
+        ApplyCreditNoteRequest, ApplyDebitNoteRequest, CreateCreditNoteRequest,
+        CreateDebitNoteRequest, CreatePurchaseOrderRequest, CreateQuoteRequest, CreditNoteFilter,
+        DebitNoteFilter, PurchaseOrderFilter, QuoteFilter,
     },
     service::CommercialService,
 };
@@ -188,6 +189,90 @@ pub fn commercial_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "debit_note_list",
+            description: "List purchase/vendor debit notes and sales debit notes for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "debit_type": { "type": "string", "enum": ["vendor_debit", "sales_debit"] },
+                    "status": { "type": "string" },
+                    "page": { "type": "integer", "minimum": 1, "default": 1 },
+                    "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "debit_note_get",
+            description: "Fetch a debit note header, line items, and bill applications.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "debit_note_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "debit_note_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "debit_note_create",
+            description: "Create a draft purchase debit note (for a supplier) or supplementary sales debit note (for a customer).",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "payload"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "payload": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "debit_note_approve",
+            description: "Approve a draft debit note and post its balanced double-entry journal to the general ledger.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "debit_note_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "debit_note_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "debit_note_apply",
+            description: "Apply an approved vendor debit note against an open supplier bill.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "debit_note_id", "target_id", "amount"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "debit_note_id": { "type": "string", "format": "uuid" },
+                    "target_id": { "type": "string", "format": "uuid" },
+                    "amount": { "type": "string" },
+                    "applied_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "debit_note_void",
+            description: "Void a draft debit note before posting.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "debit_note_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "debit_note_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
 }
 
@@ -268,6 +353,34 @@ struct CnIdArgs {
 struct CnApplyArgs {
     organization_id: Uuid,
     credit_note_id: Uuid,
+    target_id: Uuid,
+    amount: Decimal,
+    applied_date: Option<NaiveDate>,
+}
+#[derive(Deserialize)]
+struct DnListArgs {
+    organization_id: Uuid,
+    debit_type: Option<String>,
+    status: Option<String>,
+    #[serde(default = "d1")]
+    page: i64,
+    #[serde(default = "d25")]
+    per_page: i64,
+}
+#[derive(Deserialize)]
+struct DnCreateArgs {
+    organization_id: Uuid,
+    payload: CreateDebitNoteRequest,
+}
+#[derive(Deserialize)]
+struct DnIdArgs {
+    organization_id: Uuid,
+    debit_note_id: Uuid,
+}
+#[derive(Deserialize)]
+struct DnApplyArgs {
+    organization_id: Uuid,
+    debit_note_id: Uuid,
     target_id: Uuid,
     amount: Decimal,
     applied_date: Option<NaiveDate>,
@@ -476,6 +589,104 @@ pub async fn call_commercial_tool(
                         amount: args.amount,
                         applied_date: args.applied_date,
                     },
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "debit_note_list" => Some(
+            async {
+                let args: DnListArgs = parse(arguments)?;
+                let res = CommercialService::list_debit_notes(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    DebitNoteFilter {
+                        debit_type: args.debit_type,
+                        status: args.status,
+                        customer_id: None,
+                        supplier_id: None,
+                    },
+                    PaginationParams {
+                        page: args.page,
+                        per_page: args.per_page,
+                    },
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "debit_note_get" => Some(
+            async {
+                let args: DnIdArgs = parse(arguments)?;
+                let res = CommercialService::get_debit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.debit_note_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "debit_note_create" => Some(
+            async {
+                let args: DnCreateArgs = parse(arguments)?;
+                let res = CommercialService::create_debit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.payload,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "debit_note_approve" => Some(
+            async {
+                let args: DnIdArgs = parse(arguments)?;
+                let res = CommercialService::approve_debit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.debit_note_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "debit_note_apply" => Some(
+            async {
+                let args: DnApplyArgs = parse(arguments)?;
+                let res = CommercialService::apply_debit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.debit_note_id,
+                    ApplyDebitNoteRequest {
+                        target_id: args.target_id,
+                        amount: args.amount,
+                        applied_date: args.applied_date,
+                    },
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "debit_note_void" => Some(
+            async {
+                let args: DnIdArgs = parse(arguments)?;
+                let res = CommercialService::void_debit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.debit_note_id,
                 )
                 .await?;
                 Ok(serde_json::to_value(res).unwrap_or(Value::Null))

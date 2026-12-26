@@ -289,12 +289,14 @@ pub enum SequenceKind {
     Invoice,
     Bill,
     Payment,
+    Receipt,
     Quote,
     PurchaseOrder,
     CreditNote,
+    DebitNote,
 }
 
-/// Generates a sequential, unique per-organization document number (`INV-YYYY-00001`, `BILL-...`, `PAY-...`, `QUO-...`, `PO-...`, `CN-...`).
+/// Generates a sequential, unique per-organization document number (`INV-YYYY-00001`, `BILL-...`, `PAY-...`, `RCP-...`, `QUO-...`, `PO-...`, `CN-...`, `DN-...`).
 pub async fn next_document_number_tx(
     tx: &mut Transaction<'_, Postgres>,
     kind: SequenceKind,
@@ -318,7 +320,14 @@ pub async fn next_document_number_tx(
                 .await?
         }
         SequenceKind::Payment => {
-            sqlx::query_scalar("SELECT COUNT(*) FROM payments WHERE organization_id = $1 AND EXTRACT(YEAR FROM payment_date) = $2")
+            sqlx::query_scalar("SELECT COUNT(*) FROM payments WHERE organization_id = $1 AND payment_type = 'supplier_payment' AND EXTRACT(YEAR FROM payment_date) = $2")
+                .bind(org_id)
+                .bind(year)
+                .fetch_one(&mut **tx)
+                .await?
+        }
+        SequenceKind::Receipt => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM payments WHERE organization_id = $1 AND payment_type = 'customer_receipt' AND EXTRACT(YEAR FROM payment_date) = $2")
                 .bind(org_id)
                 .bind(year)
                 .fetch_one(&mut **tx)
@@ -345,15 +354,24 @@ pub async fn next_document_number_tx(
                 .fetch_one(&mut **tx)
                 .await?
         }
+        SequenceKind::DebitNote => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM debit_notes WHERE organization_id = $1 AND EXTRACT(YEAR FROM issue_date) = $2")
+                .bind(org_id)
+                .bind(year)
+                .fetch_one(&mut **tx)
+                .await?
+        }
     };
 
     let prefix = match kind {
         SequenceKind::Invoice => "INV",
         SequenceKind::Bill => "BILL",
         SequenceKind::Payment => "PAY",
+        SequenceKind::Receipt => "RCP",
         SequenceKind::Quote => "QUO",
         SequenceKind::PurchaseOrder => "PO",
         SequenceKind::CreditNote => "CN",
+        SequenceKind::DebitNote => "DN",
     };
 
     let mut seq = count + 1;
@@ -377,7 +395,7 @@ pub async fn next_document_number_tx(
                     .fetch_optional(&mut **tx)
                     .await?
                 }
-                SequenceKind::Payment => sqlx::query_scalar(
+                SequenceKind::Payment | SequenceKind::Receipt => sqlx::query_scalar(
                     "SELECT id FROM payments WHERE organization_id = $1 AND payment_number = $2",
                 )
                 .bind(org_id)
@@ -400,6 +418,13 @@ pub async fn next_document_number_tx(
                 .await?,
                 SequenceKind::CreditNote => sqlx::query_scalar(
                     "SELECT id FROM credit_notes WHERE organization_id = $1 AND credit_note_number = $2",
+                )
+                .bind(org_id)
+                .bind(&candidate)
+                .fetch_optional(&mut **tx)
+                .await?,
+                SequenceKind::DebitNote => sqlx::query_scalar(
+                    "SELECT id FROM debit_notes WHERE organization_id = $1 AND debit_note_number = $2",
                 )
                 .bind(org_id)
                 .bind(&candidate)

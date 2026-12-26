@@ -22,3 +22,4 @@ pub mod reporting;
 pub mod taxation;
 pub mod tenants;
 pub mod users;
+pub mod vouchers;

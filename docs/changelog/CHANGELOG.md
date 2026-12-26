@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.0] - Unified Vouchers Center, Debit Notes & Standalone Payment/Receipt Vouchers (2026-12-27)
+
+### Added
+- **Migration `0021_create_debit_notes_and_vouchers.sql`**:
+  - Added `debit_notes`, `debit_note_lines`, `debit_note_applications` supporting both Purchase Debit Notes (`vendor_debit`) and Supplementary Sales Debit Notes (`sales_debit`), plus RBAC permissions (`debit_note:read`, `debit_note:manage`, `debit_note:approve`).
+  - Extended `payments` with `customer_id`, `supplier_id`, and `offset_account_id` (`payment:read`, `payment:create`) so standalone Receipt (`RCP-YYYY-NNNNN`) and Payment (`PAY-YYYY-NNNNN`) vouchers work for open bills/invoices, customer/supplier advances, and direct Cash/Bank GL entries.
+- **Rust Backend Services (`commercial` & `vouchers`)**:
+  - Implemented `CommercialService` Debit Note workflow (`list_debit_notes`, `get_debit_note`, `create_debit_note`, `approve_debit_note`, `apply_debit_note`, `void_debit_note`) posting balanced double-entry journals (`DR AP / CR Expense + Tax` or `DR AR / CR Revenue + Tax`).
+  - Implemented `VouchersService` (`list_payment_vouchers`, `create_payment_voucher`) delegating bill/invoice settlement to AP/AR services while posting direct/advance cash & bank vouchers atomically.
+- **REST API & MCP Tools**:
+  - Added `/api/v1/organizations/{org_id}/debit-notes*` and `/api/v1/organizations/{org_id}/payments` endpoints documented in OpenAPI.
+  - Added 8 MCP tools: `debit_note_list`, `debit_note_get`, `debit_note_create`, `debit_note_approve`, `debit_note_apply`, `debit_note_void`, `payment_voucher_list`, and `payment_voucher_create`.
+- **Frontend Unified Vouchers Hub (`/vouchers`) & AP/AR Tabs**:
+  - Added [VouchersPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/VouchersPage.tsx) and [VoucherPaymentsPanel.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/VoucherPaymentsPanel.tsx) providing 1-click tabs to create **Quotation**, **Sales**, **Purchase**, **Payment**, **Receipt**, **Credit Note**, **Debit Note**, and **Journal Entry** transactions, plus `Debit Notes` and `Payments`/`Receipts` tabs in AP and AR.
+- **Tests**: Added [vouchers_debit_notes_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/vouchers_debit_notes_tests.rs) and [VouchersPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/VouchersPage.test.tsx).
+
 ## [0.14.0] - OCR Document Reader & Automated Bill Capture (2026-12-27)
 
 ### Added

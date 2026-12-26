@@ -3,6 +3,7 @@ export const en = {
   tagline: "AI-First Global Accounting Platform",
   nav: {
     dashboard: "Dashboard",
+    vouchers: "Vouchers & Entries",
     invoices: "Accounts Receivable",
     bills: "Accounts Payable",
     documents: "Documents & OCR",
@@ -59,6 +60,7 @@ export const ar: Translations = {
   tagline: "منصة المحاسبة العالمية المدعومة بالذكاء الاصطناعي",
   nav: {
     dashboard: "لوحة التحكم",
+    vouchers: "السندات والقيود",
     invoices: "حسابات القبض (AR)",
     bills: "حسابات الدفع (AP)",
     documents: "المستندات و OCR",
@@ -113,6 +115,7 @@ export const es: Translations = {
   tagline: "Plataforma Global de Contabilidad con IA",
   nav: {
     dashboard: "Panel",
+    vouchers: "Comprobantes y Asientos",
     invoices: "Cuentas por Cobrar",
     bills: "Cuentas por Pagar",
     documents: "Documentos y OCR",
@@ -167,6 +170,7 @@ export const fr: Translations = {
   tagline: "Plateforme Comptable Mondiale IA-Native",
   nav: {
     dashboard: "Tableau de Bord",
+    vouchers: "Pièces & Écritures",
     invoices: "Comptes Clients (AR)",
     bills: "Comptes Fournisseurs (AP)",
     documents: "Documents & OCR",
@@ -221,6 +225,7 @@ export const hi: Translations = {
   tagline: "AI-प्रथम वैश्विक लेखांकन प्लेटफ़ॉर्म",
   nav: {
     dashboard: "डैशबोर्ड",
+    vouchers: "वाउचर और प्रविष्टियाँ",
     invoices: "प्राप्य खाते (AR)",
     bills: "देय खाते (AP)",
     documents: "दस्तावेज़ और OCR",

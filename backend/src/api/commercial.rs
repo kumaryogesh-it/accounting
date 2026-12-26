@@ -18,9 +18,11 @@ use crate::modules::{
     accounts_receivable::model::InvoiceDetail,
     commercial::{
         model::{
-            ApplyCreditNoteRequest, CreateCreditNoteRequest, CreatePurchaseOrderRequest,
-            CreateQuoteRequest, CreditNote, CreditNoteDetail, CreditNoteFilter, PurchaseOrder,
-            PurchaseOrderDetail, PurchaseOrderFilter, Quote, QuoteDetail, QuoteFilter,
+            ApplyCreditNoteRequest, ApplyDebitNoteRequest, CreateCreditNoteRequest,
+            CreateDebitNoteRequest, CreatePurchaseOrderRequest, CreateQuoteRequest, CreditNote,
+            CreditNoteDetail, CreditNoteFilter, DebitNote, DebitNoteDetail, DebitNoteFilter,
+            PurchaseOrder, PurchaseOrderDetail, PurchaseOrderFilter, Quote, QuoteDetail,
+            QuoteFilter,
         },
         service::CommercialService,
     },
@@ -400,5 +402,120 @@ pub async fn void_credit_note(
 ) -> Result<Json<CreditNoteDetail>, AppError> {
     let res =
         CommercialService::void_credit_note(&state.pool, &ctx, org_id, credit_note_id).await?;
+    Ok(Json(res))
+}
+
+// =============================================================================
+// Debit Notes (Purchase/Vendor Debit Notes & Supplementary Sales Debit Notes)
+// =============================================================================
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/debit-notes",
+    tag = "Commercial",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), DebitNoteFilter, PaginationParams),
+    responses((status = 200, description = "Paginated debit notes", body = PaginatedResponse<DebitNote>))
+)]
+pub async fn list_debit_notes(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(filter): Query<DebitNoteFilter>,
+    Query(pagination): Query<PaginationParams>,
+) -> Result<Json<PaginatedResponse<DebitNote>>, AppError> {
+    let res =
+        CommercialService::list_debit_notes(&state.pool, &ctx, org_id, filter, pagination).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/debit-notes",
+    tag = "Commercial",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path)),
+    request_body = CreateDebitNoteRequest,
+    responses((status = 201, description = "Debit note created as draft", body = DebitNoteDetail))
+)]
+pub async fn create_debit_note(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Json(req): Json<CreateDebitNoteRequest>,
+) -> Result<(StatusCode, Json<DebitNoteDetail>), AppError> {
+    let res = CommercialService::create_debit_note(&state.pool, &ctx, org_id, req).await?;
+    Ok((StatusCode::CREATED, Json(res)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/debit-notes/{debit_note_id}",
+    tag = "Commercial",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("debit_note_id" = Uuid, Path)),
+    responses((status = 200, description = "Debit note detail", body = DebitNoteDetail))
+)]
+pub async fn get_debit_note(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, debit_note_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<DebitNoteDetail>, AppError> {
+    let res = CommercialService::get_debit_note(&state.pool, &ctx, org_id, debit_note_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/debit-notes/{debit_note_id}/approve",
+    tag = "Commercial",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("debit_note_id" = Uuid, Path)),
+    responses((status = 200, description = "Debit note approved and posted to ledger", body = DebitNoteDetail))
+)]
+pub async fn approve_debit_note(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, debit_note_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<DebitNoteDetail>, AppError> {
+    let res =
+        CommercialService::approve_debit_note(&state.pool, &ctx, org_id, debit_note_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/debit-notes/{debit_note_id}/apply",
+    tag = "Commercial",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("debit_note_id" = Uuid, Path)),
+    request_body = ApplyDebitNoteRequest,
+    responses((status = 200, description = "Debit note applied to supplier bill", body = DebitNoteDetail))
+)]
+pub async fn apply_debit_note(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, debit_note_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<ApplyDebitNoteRequest>,
+) -> Result<Json<DebitNoteDetail>, AppError> {
+    let res =
+        CommercialService::apply_debit_note(&state.pool, &ctx, org_id, debit_note_id, req).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/debit-notes/{debit_note_id}/void",
+    tag = "Commercial",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), ("debit_note_id" = Uuid, Path)),
+    responses((status = 200, description = "Draft debit note voided", body = DebitNoteDetail))
+)]
+pub async fn void_debit_note(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path((org_id, debit_note_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<DebitNoteDetail>, AppError> {
+    let res = CommercialService::void_debit_note(&state.pool, &ctx, org_id, debit_note_id).await?;
     Ok(Json(res))
 }

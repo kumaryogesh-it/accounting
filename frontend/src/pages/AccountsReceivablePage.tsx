@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, FileCheck, FileText, Receipt, Repeat, Users } from "lucide-react";
+import { ArrowDownLeft, Clock, FileCheck, FileMinus2, FileText, Receipt, Repeat, Users } from "lucide-react";
 import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { InvoicesPage } from "./InvoicesPage";
 import { AgingReportView, PartyDirectoryAndStatement } from "../components/SubledgerViews";
-import { CreditNotesPanel, QuotesPanel } from "../components/CommercialPanels";
+import { CreditNotesPanel, DebitNotesPanel, QuotesPanel } from "../components/CommercialPanels";
+import { VoucherPaymentsPanel } from "../components/VoucherPaymentsPanel";
 import { RecurringTemplatesPanel } from "../components/RecurringAndRulesPanels";
 import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
 
@@ -17,7 +18,7 @@ export function AccountsReceivablePage() {
   const { hasPermission } = useAuth();
 
   const [tab, setTab] = useState<
-    "invoices" | "quotes" | "credits" | "recurring" | "customers" | "aging"
+    "invoices" | "quotes" | "receipts" | "credits" | "debits" | "recurring" | "customers" | "aging"
   >("invoices");
   const [asOfDate, setAsOfDate] = useState("2026-12-31");
   const [customerSearch, setCustomerSearch] = useState("");
@@ -79,9 +80,19 @@ export function AccountsReceivablePage() {
                 icon: <FileText className="w-3.5 h-3.5" />,
               },
               {
+                id: "receipts",
+                label: "Receipts",
+                icon: <ArrowDownLeft className="w-3.5 h-3.5" />,
+              },
+              {
                 id: "credits",
                 label: "Credit Notes",
                 icon: <FileCheck className="w-3.5 h-3.5" />,
+              },
+              {
+                id: "debits",
+                label: "Debit Notes",
+                icon: <FileMinus2 className="w-3.5 h-3.5" />,
               },
               {
                 id: "recurring",
@@ -122,7 +133,11 @@ export function AccountsReceivablePage() {
       {tab === "quotes" && (
         <QuotesPanel orgId={activeOrgId} onConvertedToInvoice={() => setTab("invoices")} />
       )}
+      {tab === "receipts" && (
+        <VoucherPaymentsPanel orgId={activeOrgId} mode="customer_receipt" />
+      )}
       {tab === "credits" && <CreditNotesPanel orgId={activeOrgId} creditType="sales_credit" />}
+      {tab === "debits" && <DebitNotesPanel orgId={activeOrgId} debitType="sales_debit" />}
       {tab === "recurring" && <RecurringTemplatesPanel orgId={activeOrgId} templateType="invoice" />}
       {tab === "customers" && (
         <PartyDirectoryAndStatement

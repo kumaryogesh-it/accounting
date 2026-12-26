@@ -33,6 +33,8 @@ import type {
   Currency,
   CurrencyRevaluation,
   Customer,
+  DebitNote,
+  DebitNoteDetail,
   DocumentDetail,
   DocumentRecord,
   Employee,
@@ -61,6 +63,7 @@ import type {
   OrganizationTaxProfile,
   PaginatedResponse,
   PartyStatement,
+  PaymentVoucher,
   PayrollRun,
   PayrollRunDetail,
   Permission,
@@ -2021,5 +2024,112 @@ export const api = {
     request<BillDetail>(`/api/v1/organizations/${orgId}/documents/${docId}/create-bill`, {
       method: "POST",
       body: JSON.stringify(body ?? {}),
+    }),
+
+  // Debit Notes & Payment/Receipt Vouchers
+  listDebitNotes: (
+    orgId: string,
+    params?: { debit_type?: string; status?: string }
+  ) => {
+    const qs = new URLSearchParams({ per_page: "100" });
+    if (params?.debit_type) qs.set("debit_type", params.debit_type);
+    if (params?.status) qs.set("status", params.status);
+    return request<PaginatedResponse<DebitNote>>(
+      `/api/v1/organizations/${orgId}/debit-notes?${qs.toString()}`
+    );
+  },
+
+  createDebitNote: (
+    orgId: string,
+    body: {
+      debit_type: "vendor_debit" | "sales_debit";
+      customer_id?: string;
+      supplier_id?: string;
+      invoice_id?: string;
+      bill_id?: string;
+      reference_number?: string;
+      issue_date: string;
+      currency_code?: string;
+      exchange_rate?: string;
+      reason?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        tax_code_id?: string;
+        account_id: string;
+      }>;
+    }
+  ) =>
+    request<DebitNoteDetail>(`/api/v1/organizations/${orgId}/debit-notes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  approveDebitNote: (orgId: string, debitNoteId: string) =>
+    request<DebitNoteDetail>(
+      `/api/v1/organizations/${orgId}/debit-notes/${debitNoteId}/approve`,
+      { method: "POST" }
+    ),
+
+  applyDebitNote: (
+    orgId: string,
+    debitNoteId: string,
+    body: { target_id: string; amount: string; applied_date?: string }
+  ) =>
+    request<DebitNoteDetail>(
+      `/api/v1/organizations/${orgId}/debit-notes/${debitNoteId}/apply`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  voidDebitNote: (orgId: string, debitNoteId: string) =>
+    request<DebitNoteDetail>(
+      `/api/v1/organizations/${orgId}/debit-notes/${debitNoteId}/void`,
+      { method: "POST" }
+    ),
+
+  listPaymentVouchers: (
+    orgId: string,
+    params?: {
+      payment_type?: "supplier_payment" | "customer_receipt";
+      customer_id?: string;
+      supplier_id?: string;
+    }
+  ) => {
+    const qs = new URLSearchParams({ per_page: "100" });
+    if (params?.payment_type) qs.set("payment_type", params.payment_type);
+    if (params?.customer_id) qs.set("customer_id", params.customer_id);
+    if (params?.supplier_id) qs.set("supplier_id", params.supplier_id);
+    return request<PaginatedResponse<PaymentVoucher>>(
+      `/api/v1/organizations/${orgId}/payments?${qs.toString()}`
+    );
+  },
+
+  createPaymentVoucher: (
+    orgId: string,
+    body: {
+      payment_type: "supplier_payment" | "customer_receipt";
+      payment_date: string;
+      amount: string;
+      currency_code?: string;
+      exchange_rate?: string;
+      cash_account_id?: string;
+      invoice_id?: string;
+      bill_id?: string;
+      customer_id?: string;
+      supplier_id?: string;
+      offset_account_id?: string;
+      payment_method?: string;
+      reference?: string;
+      notes?: string;
+    }
+  ) =>
+    request<PaymentVoucher>(`/api/v1/organizations/${orgId}/payments`, {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 };

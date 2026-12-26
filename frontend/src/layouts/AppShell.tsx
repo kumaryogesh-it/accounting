@@ -12,6 +12,7 @@ import {
   Calendar,
   Coins,
   Command,
+  FilePlus2,
   FileScan,
   FileSearch,
   FileSpreadsheet,
@@ -74,7 +75,19 @@ export function AppShell() {
   const navSections = [
     {
       heading: "Overview",
-      items: [{ to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true }],
+      items: [
+        { to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+        {
+          to: "/vouchers",
+          label: t.nav.vouchers,
+          icon: FilePlus2,
+          show:
+            hasPermission("invoice:read") ||
+            hasPermission("bill:read") ||
+            hasPermission("journal:read") ||
+            hasPermission("payment:read"),
+        },
+      ].filter((item) => item.show),
     },
     {
       heading: "Receivables & Payables",

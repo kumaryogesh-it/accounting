@@ -285,3 +285,116 @@ pub struct CreditNoteFilter {
     pub customer_id: Option<Uuid>,
     pub supplier_id: Option<Uuid>,
 }
+
+// =============================================================================
+// Debit Notes (Vendor/Purchase Debit Notes & Sales Debit Notes)
+// =============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct DebitNote {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub organization_id: Uuid,
+    pub debit_type: String,
+    pub debit_note_number: String,
+    pub customer_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+    pub party_name: String,
+    pub invoice_id: Option<Uuid>,
+    pub bill_id: Option<Uuid>,
+    pub reference_number: Option<String>,
+    pub issue_date: NaiveDate,
+    pub currency_code: String,
+    pub exchange_rate: Decimal,
+    pub subtotal: Decimal,
+    pub tax_total: Decimal,
+    pub total_amount: Decimal,
+    pub amount_applied: Decimal,
+    pub functional_total: Decimal,
+    pub status: String,
+    pub reason: String,
+    pub control_account_id: Option<Uuid>,
+    pub journal_entry_id: Option<Uuid>,
+    pub created_by: Uuid,
+    pub approved_by: Option<Uuid>,
+    pub approved_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct DebitNoteLine {
+    pub id: Uuid,
+    pub debit_note_id: Uuid,
+    pub line_number: i32,
+    pub description: String,
+    pub quantity: Decimal,
+    pub unit_price: Decimal,
+    pub tax_rate: Decimal,
+    pub tax_code_id: Option<Uuid>,
+    pub line_subtotal: Decimal,
+    pub tax_amount: Decimal,
+    pub line_total: Decimal,
+    pub account_id: Uuid,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct DebitNoteApplication {
+    pub id: Uuid,
+    pub debit_note_id: Uuid,
+    pub target_type: String,
+    pub target_id: Uuid,
+    pub applied_amount: Decimal,
+    pub applied_date: NaiveDate,
+    pub applied_by: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DebitNoteDetail {
+    pub debit_note: DebitNote,
+    pub lines: Vec<DebitNoteLine>,
+    pub applications: Vec<DebitNoteApplication>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct DebitNoteLineInput {
+    pub description: String,
+    pub quantity: Decimal,
+    pub unit_price: Decimal,
+    #[serde(default)]
+    pub tax_rate: Decimal,
+    pub tax_code_id: Option<Uuid>,
+    pub account_id: Uuid,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CreateDebitNoteRequest {
+    pub debit_type: String,
+    pub customer_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+    pub invoice_id: Option<Uuid>,
+    pub bill_id: Option<Uuid>,
+    pub reference_number: Option<String>,
+    pub issue_date: NaiveDate,
+    pub currency_code: Option<String>,
+    pub exchange_rate: Option<Decimal>,
+    pub reason: Option<String>,
+    pub control_account_id: Option<Uuid>,
+    pub lines: Vec<DebitNoteLineInput>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct ApplyDebitNoteRequest {
+    pub target_id: Uuid,
+    pub amount: Decimal,
+    pub applied_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+pub struct DebitNoteFilter {
+    pub debit_type: Option<String>,
+    pub status: Option<String>,
+    pub customer_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+}

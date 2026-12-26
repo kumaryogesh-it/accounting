@@ -25,7 +25,7 @@ import {
   Select,
   statusBadgeVariant,
 } from "./ui";
-import type { CreditNote, PurchaseOrder, Quote } from "../types/api";
+import type { CreditNote, DebitNote, PurchaseOrder, Quote } from "../types/api";
 
 interface DraftDocLine {
   description: string;
@@ -920,6 +920,302 @@ export function CreditNotesPanel({
             <Button variant="ghost" onClick={() => setApplyTargetCn(null)}>Cancel</Button>
             <Button onClick={() => applyMut.mutate()} loading={applyMut.isPending} disabled={!targetDocId || !applyAmount}>
               Apply Credit
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+export function DebitNotesPanel({
+  orgId,
+  debitType,
+}: {
+  orgId: string;
+  debitType: "vendor_debit" | "sales_debit";
+}) {
+  const { hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  const isVendorDebit = debitType === "vendor_debit";
+  const [showCreate, setShowCreate] = useState(false);
+  const [applyTargetDn, setApplyTargetDn] = useState<DebitNote | null>(null);
+  const [targetBillId, setTargetBillId] = useState("");
+  const [applyAmount, setApplyAmount] = useState("");
+  const [applyDate, setApplyDate] = useState("2026-12-26");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [partyId, setPartyId] = useState("");
+  const [issueDate, setIssueDate] = useState("2026-12-26");
+  const [reason, setReason] = useState("");
+  const [lines, setLines] = useState<DraftDocLine[]>([
+    { description: "", quantity: "1", unit_price: "0.00", tax_rate: "0", tax_code_id: "", account_id: "" },
+  ]);
+
+  const { data: debitNotes, isLoading } = useQuery({
+    queryKey: ["debit-notes", orgId, debitType],
+    queryFn: () => api.listDebitNotes(orgId, { debit_type: debitType }),
+    enabled: Boolean(orgId) && hasPermission("debit_note:read"),
+  });
+
+  const { data: suppliers } = useQuery({
+    queryKey: ["suppliers", orgId],
+    queryFn: () => api.listSuppliers(orgId, { is_active: true }),
+    enabled: Boolean(orgId) && isVendorDebit && hasPermission("supplier:read"),
+  });
+
+  const { data: customers } = useQuery({
+    queryKey: ["customers", orgId],
+    queryFn: () => api.listCustomers(orgId, { is_active: true }),
+    enabled: Boolean(orgId) && !isVendorDebit && hasPermission("customer:read"),
+  });
+
+  const { data: bills } = useQuery({
+    queryKey: ["bills", orgId],
+    queryFn: () => api.listBills(orgId, {}),
+    enabled: Boolean(orgId) && isVendorDebit && hasPermission("bill:read"),
+  });
+
+  const { data: accounts } = useQuery({
+    queryKey: ["accounts", orgId],
+    queryFn: () => api.listAccounts(orgId, { per_page: 200 }),
+    enabled: Boolean(orgId),
+  });
+
+  const eligibleAccounts = (accounts?.items ?? []).filter((a) =>
+    isVendorDebit
+      ? a.is_active && (a.account_type === "expenses" || a.account_type === "cost_of_goods_sold")
+      : a.is_active && (a.account_type === "revenue" || a.account_type === "other_income")
+  );
+  const defaultAcctId = eligibleAccounts[0]?.id ?? "";
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["debit-notes", orgId] });
+    queryClient.invalidateQueries({ queryKey: ["bills", orgId] });
+    queryClient.invalidateQueries({ queryKey: ["invoices", orgId] });
+    queryClient.invalidateQueries({ queryKey: ["ap-aging", orgId] });
+    queryClient.invalidateQueries({ queryKey: ["ar-aging", orgId] });
+  };
+
+  const createMut = useMutation({
+    mutationFn: () =>
+      api.createDebitNote(orgId, {
+        debit_type: debitType,
+        supplier_id: isVendorDebit ? partyId : undefined,
+        customer_id: !isVendorDebit ? partyId : undefined,
+        issue_date: issueDate,
+        reason: reason.trim() || undefined,
+        lines: lines.map((l) => ({
+          description: l.description.trim(),
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+          tax_rate: l.tax_rate || "0",
+          account_id: l.account_id || defaultAcctId,
+        })),
+      }),
+    onSuccess: (res) => {
+      invalidate();
+      setShowCreate(false);
+      setReason("");
+      setLines([{ description: "", quantity: "1", unit_price: "0.00", tax_rate: "0", tax_code_id: "", account_id: "" }]);
+      setNotice(`${res.debit_note.debit_note_number} created as draft.`);
+      setErrorMsg(null);
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : "Failed to create debit note"),
+  });
+
+  const approveMut = useMutation({
+    mutationFn: (dnId: string) => api.approveDebitNote(orgId, dnId),
+    onSuccess: (res) => {
+      invalidate();
+      setNotice(`${res.debit_note.debit_note_number} approved and posted to GL.`);
+      setErrorMsg(null);
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : "Approval failed"),
+  });
+
+  const applyMut = useMutation({
+    mutationFn: () =>
+      api.applyDebitNote(orgId, applyTargetDn!.id, {
+        target_id: targetBillId,
+        amount: applyAmount,
+        applied_date: applyDate,
+      }),
+    onSuccess: (res) => {
+      invalidate();
+      setApplyTargetDn(null);
+      setNotice(`Applied debit note to supplier bill (${res.debit_note.status}).`);
+      setErrorMsg(null);
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : "Apply debit note failed"),
+  });
+
+  const openBills = (bills?.items ?? []).filter(
+    (b) =>
+      b.supplier_id === applyTargetDn?.supplier_id &&
+      (b.status === "approved" || b.status === "partially_paid") &&
+      Number(b.total_amount) - Number(b.amount_paid) > 0
+  );
+
+  return (
+    <div className="space-y-4">
+      {notice && (
+        <Alert
+          tone="success"
+          action={<Button size="sm" variant="ghost" onClick={() => setNotice(null)}>Dismiss</Button>}
+        >
+          {notice}
+        </Alert>
+      )}
+      {errorMsg && (
+        <Alert
+          tone="error"
+          action={<Button size="sm" variant="ghost" onClick={() => setErrorMsg(null)}>Dismiss</Button>}
+        >
+          {errorMsg}
+        </Alert>
+      )}
+
+      <Card>
+        <CardHeader
+          title={isVendorDebit ? "Purchase Debit Notes" : "Sales Debit Notes"}
+          subtitle={
+            isVendorDebit
+              ? "Issue debit notes to suppliers for purchase returns or overcharges and offset open AP bills"
+              : "Issue supplementary debit notes to customers for price revisions or additional charges"
+          }
+          action={
+            hasPermission("debit_note:manage") && (
+              <Button
+                size="sm"
+                icon={<FilePlus2 className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  const first = isVendorDebit ? suppliers?.items?.[0]?.id : customers?.items?.[0]?.id;
+                  if (!partyId && first) setPartyId(first);
+                  setShowCreate(true);
+                }}
+              >
+                New Debit Note
+              </Button>
+            )
+          }
+        />
+        <CardBody>
+          <DataTable<DebitNote>
+            loading={isLoading}
+            data={debitNotes?.items ?? []}
+            rowKey={(dn) => dn.id}
+            emptyTitle={isVendorDebit ? "No purchase debit notes" : "No sales debit notes"}
+            emptyDescription="Create a debit note for returns, supplementary billing, or vendor adjustments."
+            columns={[
+              { key: "number", header: "Debit #", render: (dn) => <span className="font-mono font-semibold">{dn.debit_note_number}</span> },
+              { key: "party", header: isVendorDebit ? "Supplier" : "Customer", render: (dn) => dn.party_name },
+              { key: "date", header: "Date", render: (dn) => dn.issue_date },
+              { key: "total", header: "Total Debit", align: "right", render: (dn) => <span className="font-mono font-semibold">{dn.total_amount} {dn.currency_code}</span> },
+              { key: "applied", header: "Applied", align: "right", render: (dn) => <span className="font-mono">{dn.amount_applied}</span> },
+              { key: "status", header: "Status", render: (dn) => <Badge variant={statusBadgeVariant(dn.status)}>{dn.status}</Badge> },
+              {
+                key: "actions",
+                header: "Actions",
+                align: "right",
+                render: (dn) => (
+                  <div className="flex justify-end gap-1.5">
+                    {dn.status === "draft" && hasPermission("debit_note:approve") && (
+                      <Button size="sm" variant="outline" icon={<CheckCircle2 className="w-3 h-3" />} onClick={() => approveMut.mutate(dn.id)}>
+                        Approve & Post GL
+                      </Button>
+                    )}
+                    {isVendorDebit && (dn.status === "approved" || dn.status === "partially_applied") && hasPermission("debit_note:manage") && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          setApplyTargetDn(dn);
+                          setApplyAmount((Number(dn.total_amount) - Number(dn.amount_applied)).toFixed(2));
+                          setTargetBillId("");
+                        }}
+                      >
+                        Apply to Bill
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </CardBody>
+      </Card>
+
+      <Modal open={showCreate} onClose={() => setShowCreate(false)} title={isVendorDebit ? "New Purchase Debit Note" : "New Sales Debit Note"} maxWidth="max-w-3xl">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Field label={isVendorDebit ? "Supplier" : "Customer"} className="md:col-span-2">
+              <Select value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+                <option value="">Select {isVendorDebit ? "supplier" : "customer"}...</option>
+                {(isVendorDebit ? suppliers?.items ?? [] : customers?.items ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Debit Date">
+              <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+            </Field>
+          </div>
+          <Field label="Reason">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Goods returned, freight surcharge, rate adjustment" />
+          </Field>
+          <div className="space-y-2">
+            {lines.map((line, i) => (
+              <div key={i} className="grid grid-cols-12 gap-2 items-center">
+                <Input className="col-span-5" placeholder="Description" value={line.description} onChange={(e) => setLines(lines.map((x, idx) => (idx === i ? { ...x, description: e.target.value } : x)))} />
+                <Input className="col-span-2" type="number" step="0.01" value={line.quantity} onChange={(e) => setLines(lines.map((x, idx) => (idx === i ? { ...x, quantity: e.target.value } : x)))} />
+                <Input className="col-span-2" type="number" step="0.01" value={line.unit_price} onChange={(e) => setLines(lines.map((x, idx) => (idx === i ? { ...x, unit_price: e.target.value } : x)))} />
+                <Select className="col-span-3" value={line.account_id || defaultAcctId} onChange={(e) => setLines(lines.map((x, idx) => (idx === i ? { ...x, account_id: e.target.value } : x)))}>
+                  {eligibleAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>{a.code} {a.name}</option>
+                  ))}
+                </Select>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <Button variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Button>
+            <Button onClick={() => createMut.mutate()} loading={createMut.isPending} disabled={!partyId || lines.some((l) => !l.description.trim())}>
+              Create Debit Note
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(applyTargetDn)}
+        onClose={() => setApplyTargetDn(null)}
+        title={`Apply ${applyTargetDn?.debit_note_number ?? ""} to Open Bill`}
+      >
+        <div className="space-y-4">
+          <Field label="Open Supplier Bill">
+            <Select value={targetBillId} onChange={(e) => setTargetBillId(e.target.value)}>
+              <option value="">Select open bill...</option>
+              {openBills.map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.bill_number} — Balance: {(Number(doc.total_amount) - Number(doc.amount_paid)).toFixed(2)} {doc.currency_code}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Amount to Apply">
+              <Input type="number" step="0.01" value={applyAmount} onChange={(e) => setApplyAmount(e.target.value)} />
+            </Field>
+            <Field label="Application Date">
+              <Input type="date" value={applyDate} onChange={(e) => setApplyDate(e.target.value)} />
+            </Field>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setApplyTargetDn(null)}>Cancel</Button>
+            <Button onClick={() => applyMut.mutate()} loading={applyMut.isPending} disabled={!targetBillId || !applyAmount}>
+              Apply Debit Note
             </Button>
           </div>
         </div>

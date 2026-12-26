@@ -13,6 +13,7 @@ import { ChartOfAccountsPage } from "./pages/ChartOfAccountsPage";
 import { PeriodsPage } from "./pages/PeriodsPage";
 import { JournalsPage } from "./pages/JournalsPage";
 import { LedgerPage } from "./pages/LedgerPage";
+import { VouchersPage } from "./pages/VouchersPage";
 import { CurrenciesPage } from "./pages/CurrenciesPage";
 import { AccountsReceivablePage } from "./pages/AccountsReceivablePage";
 import { AccountsPayablePage } from "./pages/AccountsPayablePage";
@@ -66,6 +67,7 @@ export function App() {
                     }
                   >
                     <Route index element={<DashboardPage />} />
+                    <Route path="vouchers" element={<VouchersPage />} />
                     <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
                     <Route path="accounting/periods" element={<PeriodsPage />} />
                     <Route path="accounting/journals" element={<JournalsPage />} />

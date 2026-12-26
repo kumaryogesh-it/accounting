@@ -23,6 +23,10 @@ use crate::modules::{
         },
         service::AccountsReceivableService,
     },
+    vouchers::{
+        model::{CreatePaymentVoucherRequest, PaymentVoucherFilter},
+        service::VouchersService,
+    },
 };
 
 fn org_prop() -> Value {
@@ -505,6 +509,49 @@ pub fn billing_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "payment_voucher_list",
+            description: "List outgoing supplier/direct payment vouchers and incoming customer/direct receipt vouchers.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "payment_type": { "type": "string", "enum": ["supplier_payment", "customer_receipt"] },
+                    "customer_id": { "type": "string", "format": "uuid" },
+                    "supplier_id": { "type": "string", "format": "uuid" },
+                    "page": { "type": "integer", "minimum": 1, "default": 1 },
+                    "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "payment_voucher_create",
+            description: "Create and post an outgoing Payment voucher (against bill, supplier advance, or expense account) or incoming Receipt voucher (against invoice, customer advance, or income account).",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "payment_type", "payment_date", "amount"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "payment_type": { "type": "string", "enum": ["supplier_payment", "customer_receipt"] },
+                    "payment_date": { "type": "string", "format": "date" },
+                    "amount": { "type": "string" },
+                    "currency_code": { "type": "string" },
+                    "exchange_rate": { "type": "string" },
+                    "cash_account_id": { "type": "string", "format": "uuid" },
+                    "invoice_id": { "type": "string", "format": "uuid" },
+                    "bill_id": { "type": "string", "format": "uuid" },
+                    "customer_id": { "type": "string", "format": "uuid" },
+                    "supplier_id": { "type": "string", "format": "uuid" },
+                    "offset_account_id": { "type": "string", "format": "uuid" },
+                    "payment_method": { "type": "string" },
+                    "reference": { "type": "string" },
+                    "notes": { "type": "string" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
 }
 
@@ -665,6 +712,23 @@ struct BillCancelArgs {
     organization_id: Uuid,
     bill_id: Uuid,
     reason: Option<String>,
+}
+#[derive(Deserialize)]
+struct PaymentVoucherListArgs {
+    organization_id: Uuid,
+    payment_type: Option<String>,
+    customer_id: Option<Uuid>,
+    supplier_id: Option<Uuid>,
+    #[serde(default = "default_page")]
+    page: i64,
+    #[serde(default = "default_per_page")]
+    per_page: i64,
+}
+#[derive(Deserialize)]
+struct PaymentVoucherCreateArgs {
+    organization_id: Uuid,
+    #[serde(flatten)]
+    payload: CreatePaymentVoucherRequest,
 }
 
 pub async fn call_billing_tool(
@@ -1088,6 +1152,42 @@ pub async fn call_billing_tool(
                     a.supplier_id,
                     a.start_date,
                     a.end_date,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "payment_voucher_list" => Some(
+            async {
+                let a: PaymentVoucherListArgs = parse(arguments)?;
+                let r = VouchersService::list_payment_vouchers(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    PaymentVoucherFilter {
+                        payment_type: a.payment_type,
+                        customer_id: a.customer_id,
+                        supplier_id: a.supplier_id,
+                    },
+                    PaginationParams {
+                        page: a.page,
+                        per_page: a.per_page,
+                    },
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "payment_voucher_create" => Some(
+            async {
+                let a: PaymentVoucherCreateArgs = parse(arguments)?;
+                let r = VouchersService::create_payment_voucher(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.payload,
                 )
                 .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
