@@ -562,6 +562,14 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
         seed_assets_and_budgets(pool, &web_ctx, org_us_id).await?;
     }
 
+    let doc_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE tenant_id = $1")
+        .bind(web_ctx.tenant_id)
+        .fetch_one(pool)
+        .await?;
+    if doc_count == 0 {
+        seed_documents(pool, config, &web_ctx, org_us_id).await?;
+    }
+
     Ok(())
 }
 
@@ -1795,6 +1803,46 @@ async fn seed_assets_and_budgets(
                 },
             ],
         },
+    )
+    .await?;
+
+    Ok(())
+}
+
+async fn seed_documents(
+    pool: &PgPool,
+    config: &AppConfig,
+    ctx: &AuthContext,
+    org_id: Uuid,
+) -> anyhow::Result<()> {
+    let invoice_text = "\
+SUPPLIER INVOICE
+CloudScale Infrastructure Inc.
+Tax ID: US-94-3829104
+Invoice Number: INV-OCR-9042
+Invoice Date: 2026-12-15
+Due Date: 2027-01-14
+Currency: USD
+
+Description                        Qty    Unit Price    Amount
+Cloud Compute Cluster                2        500.00   1000.00
+Managed PostgreSQL Backups           1        250.00    250.00
+
+Subtotal: 1250.00
+Tax (8%): 100.00
+Total Amount: 1350.00
+";
+
+    accounting_backend::modules::documents::service::DocumentsService::store_uploaded_bytes(
+        pool,
+        config,
+        ctx,
+        org_id,
+        "cloudscale_inv_ocr_9042.txt",
+        Some("text/plain"),
+        Some("supplier_invoice"),
+        invoice_text.as_bytes().to_vec(),
+        true,
     )
     .await?;
 

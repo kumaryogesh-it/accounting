@@ -12,6 +12,7 @@ pub struct AppConfig {
     pub jwt_access_ttl_seconds: i64,
     pub jwt_refresh_ttl_seconds: i64,
     pub cors_allowed_origins: Vec<String>,
+    pub object_storage_dir: String,
 }
 
 impl AppConfig {
@@ -44,6 +45,9 @@ impl AppConfig {
             .filter(|s| !s.is_empty())
             .collect();
 
+        let object_storage_dir =
+            env::var("OBJECT_STORAGE_DIR").unwrap_or_else(|_| "./storage/documents".to_string());
+
         Ok(Self {
             app_env,
             host,
@@ -54,6 +58,7 @@ impl AppConfig {
             jwt_access_ttl_seconds,
             jwt_refresh_ttl_seconds,
             cors_allowed_origins,
+            object_storage_dir,
         })
     }
 }

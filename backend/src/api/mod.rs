@@ -5,6 +5,7 @@ pub mod auth;
 pub mod banking;
 pub mod commercial;
 pub mod currencies;
+pub mod documents;
 pub mod error_logs;
 pub mod health;
 pub mod integrations;
@@ -477,6 +478,31 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/budgets/{budget_id}/vs-actual",
             get(assets_budgets::budget_vs_actual),
+        )
+        // Documents & OCR (Phase 6)
+        .route(
+            "/organizations/{org_id}/documents",
+            get(documents::list_documents).post(documents::upload_document),
+        )
+        .route(
+            "/organizations/{org_id}/documents/{document_id}",
+            get(documents::get_document),
+        )
+        .route(
+            "/organizations/{org_id}/documents/{document_id}/download",
+            get(documents::download_document),
+        )
+        .route(
+            "/organizations/{org_id}/documents/{document_id}/process",
+            post(documents::process_ocr),
+        )
+        .route(
+            "/organizations/{org_id}/documents/{document_id}/extraction",
+            axum::routing::patch(documents::correct_extraction),
+        )
+        .route(
+            "/organizations/{org_id}/documents/{document_id}/create-bill",
+            post(documents::create_bill_from_document),
         )
         .route(
             "/organizations/{org_id}/reports/ledger-activity",

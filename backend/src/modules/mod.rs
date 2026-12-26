@@ -7,6 +7,7 @@ pub mod budgets;
 pub mod chart_of_accounts;
 pub mod commercial;
 pub mod currencies;
+pub mod documents;
 pub mod error_logs;
 pub mod fixed_assets;
 pub mod general_ledger;

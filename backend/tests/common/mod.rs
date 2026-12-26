@@ -32,6 +32,10 @@ pub async fn setup_test_app() -> (axum::Router, PgPool) {
         jwt_access_ttl_seconds: 900,
         jwt_refresh_ttl_seconds: 604800,
         cors_allowed_origins: vec![],
+        object_storage_dir: std::env::temp_dir()
+            .join("accounting_test_storage")
+            .to_string_lossy()
+            .to_string(),
     };
 
     let pool = create_pool(&db_url, 5)

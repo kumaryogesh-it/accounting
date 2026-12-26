@@ -1669,3 +1669,64 @@ export interface CashFlowForecastReport {
   current_cash_balance: string;
   horizons: CashFlowForecastHorizon[];
 }
+
+export interface DocumentRecord {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  category: string;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  sha256_hash: string;
+  storage_key: string;
+  ocr_status: "uploaded" | "processing" | "extracted" | "reviewed" | "converted_to_bill" | "failed";
+  ocr_engine: string | null;
+  extracted_text: string | null;
+  confidence_score: string | null;
+  duplicate_bill_id: string | null;
+  linked_bill_id: string | null;
+  error_message: string | null;
+  uploaded_by: string;
+  processed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExtractedLineItem {
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  line_total: string;
+  expense_account_id?: string | null;
+  tax_code_id?: string | null;
+}
+
+export interface DocumentExtraction {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  document_id: string;
+  matched_supplier_id: string | null;
+  supplier_name: string | null;
+  supplier_tax_id: string | null;
+  invoice_number: string | null;
+  issue_date: string | null;
+  due_date: string | null;
+  currency_code: string | null;
+  subtotal: string | null;
+  tax_total: string | null;
+  total_amount: string | null;
+  line_items_json: ExtractedLineItem[];
+  field_confidences: Record<string, number>;
+  validation_warnings: string[];
+  engine_version: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentDetail {
+  document: DocumentRecord;
+  extraction: DocumentExtraction | null;
+}

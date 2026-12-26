@@ -33,6 +33,8 @@ import type {
   Currency,
   CurrencyRevaluation,
   Customer,
+  DocumentDetail,
+  DocumentRecord,
   Employee,
   ErrorLog,
   ExchangeRate,
@@ -1944,4 +1946,80 @@ export const api = {
       `/api/v1/organizations/${orgId}/reports/cash-flow-forecast${qs}`
     );
   },
+
+  // Documents & OCR (Phase 6)
+  listDocuments: (orgId: string, params?: { category?: string; ocr_status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.category) qs.set("category", params.category);
+    if (params?.ocr_status) qs.set("ocr_status", params.ocr_status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<DocumentRecord[]>(`/api/v1/organizations/${orgId}/documents${suffix}`);
+  },
+
+  getDocument: (orgId: string, docId: string) =>
+    request<DocumentDetail>(`/api/v1/organizations/${orgId}/documents/${docId}`),
+
+  uploadDocument: (
+    orgId: string,
+    body: {
+      file_name: string;
+      mime_type?: string;
+      content_base64: string;
+      category?: string;
+      auto_process?: boolean;
+    }
+  ) =>
+    request<DocumentDetail>(`/api/v1/organizations/${orgId}/documents`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  processDocumentOcr: (orgId: string, docId: string) =>
+    request<DocumentDetail>(`/api/v1/organizations/${orgId}/documents/${docId}/process`, {
+      method: "POST",
+    }),
+
+  correctDocumentExtraction: (
+    orgId: string,
+    docId: string,
+    body: {
+      matched_supplier_id?: string | null;
+      supplier_name?: string;
+      supplier_tax_id?: string;
+      invoice_number?: string;
+      issue_date?: string;
+      due_date?: string;
+      currency_code?: string;
+      subtotal?: string;
+      tax_total?: string;
+      total_amount?: string;
+      line_items?: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        line_total: string;
+      }>;
+    }
+  ) =>
+    request<DocumentDetail>(`/api/v1/organizations/${orgId}/documents/${docId}/extraction`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  createBillFromDocument: (
+    orgId: string,
+    docId: string,
+    body?: {
+      supplier_id?: string;
+      expense_account_id?: string;
+      tax_code_id?: string;
+      notes?: string;
+      auto_create_supplier?: boolean;
+    }
+  ) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/documents/${docId}/create-bill`, {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
+    }),
 };

@@ -12,6 +12,7 @@ import {
   Calendar,
   Coins,
   Command,
+  FileScan,
   FileSearch,
   FileSpreadsheet,
   Globe,
@@ -89,6 +90,12 @@ export function AppShell() {
           label: t.nav.bills,
           icon: Truck,
           show: hasPermission("bill:read"),
+        },
+        {
+          to: "/documents",
+          label: t.nav.documents,
+          icon: FileScan,
+          show: hasPermission("document:read"),
         },
         {
           to: "/banking",

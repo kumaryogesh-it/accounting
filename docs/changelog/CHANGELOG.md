@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0] - OCR Document Reader & Automated Bill Capture (2026-12-27)
+
+### Added
+- **Migration `0020_create_documents_and_ocr.sql`**: Added `documents`, `document_extractions`, `bills.source_document_id`, audit triggers, and RBAC permissions (`document:read`, `document:upload`, `document:process`, `document:manage`).
+- **Multi-Engine OCR & File Reader (`modules::documents`)**:
+  - Pure-Rust PDF text & compressed stream (`flate2` / `BT..ET`) extractor, UTF-8 `TXT`/`CSV`/`JSON` reader, Apple Vision (`VNRecognizeTextRequest` + `PDFKit` via `scripts/apple_ocr.swift`) on macOS, and `pdftotext`/`tesseract` CLI fallbacks.
+  - Deterministic structured invoice/receipt field extractor (`supplier_name`, `supplier_tax_id`, `invoice_number`, `issue_date`, `due_date`, `currency_code`, `subtotal`, `tax_total`, `total_amount`, line items, confidence score, validation warnings, supplier matching, and duplicate bill detection).
+- **Safe AP Draft Bill Push (`DocumentsService::create_bill_from_document`)**: Validates extracted fields, stores object-storage provenance under `OBJECT_STORAGE_DIR` (`storage/documents`), and creates an editable **Draft Bill** (`status = 'draft'`) through `AccountsPayableService::create_bill` without ever auto-posting unapproved entries.
+- **REST API & MCP Tools**: Added `/api/v1/organizations/{org_id}/documents` endpoints (multipart upload, base64 upload, OCR process, field correction, draft bill push) and 6 MCP tools (`document_list`, `document_get`, `document_upload`, `document_ocr_process`, `document_extract_fields`, `document_create_bill`).
+- **Web UI (`DocumentsPage.tsx`)**: Added **Documents & OCR** page (`/documents`) with file upload, live OCR scan, editable extracted invoice fields & line items, validation alerts, and Draft Bill creation shortcut.
+- **Tests**: Added `backend/tests/documents_ocr_tests.rs` (PDF OCR -> Draft Bill -> Approve -> Trial Balance, duplicate detection + MCP extraction/bill creation, Apple Vision PNG OCR, tenant isolation) and `frontend/src/pages/DocumentsPage.test.tsx`.
+
 ## [0.13.0] - Fixed Assets Register, Budgets vs Actual & 30/90/180-Day Cash Flow Forecast (2026-12-26)
 
 ### Added

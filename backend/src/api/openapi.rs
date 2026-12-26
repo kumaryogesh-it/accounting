@@ -55,6 +55,10 @@ use crate::modules::{
         ConvertCurrencyRequest, ConvertCurrencyResponse, CurrencyRevaluation, ExchangeRate,
         ResolvedExchangeRate, RevalueCurrencyRequest, SetExchangeRateRequest,
     },
+    documents::model::{
+        CorrectExtractionRequest, CreateBillFromDocumentRequest, DocumentDetail,
+        DocumentExtraction, DocumentRecord, ExtractedLineItem, UploadDocumentRequest,
+    },
     error_logs::model::{ClientErrorReportRequest, ErrorLog},
     fixed_assets::model::{
         AssetDepreciationEntry, DisposeAssetRequest, FixedAsset, FixedAssetDetail,
@@ -288,6 +292,13 @@ impl Modify for BearerSecurityAddon {
         crate::api::assets_budgets::create_budget,
         crate::api::assets_budgets::get_budget,
         crate::api::assets_budgets::budget_vs_actual,
+        crate::api::documents::list_documents,
+        crate::api::documents::upload_document,
+        crate::api::documents::get_document,
+        crate::api::documents::download_document,
+        crate::api::documents::process_ocr,
+        crate::api::documents::correct_extraction,
+        crate::api::documents::create_bill_from_document,
         crate::api::integrations::list_providers,
         crate::api::integrations::list_integrations,
         crate::api::integrations::connect_integration,
@@ -567,6 +578,13 @@ impl Modify for BearerSecurityAddon {
             CreateBudgetRequest,
             BudgetVarianceRow,
             BudgetVsActualReport,
+            DocumentRecord,
+            ExtractedLineItem,
+            DocumentExtraction,
+            DocumentDetail,
+            UploadDocumentRequest,
+            CorrectExtractionRequest,
+            CreateBillFromDocumentRequest,
         )
     )
 )]

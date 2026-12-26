@@ -149,6 +149,11 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "budget_list" | "report_budget_vs_actual" => Some("budget:read"),
         "budget_create" => Some("budget:manage"),
         "report_cash_flow_forecast" => Some("report:read"),
+        // Documents & OCR
+        "document_list" | "document_get" => Some("document:read"),
+        "document_upload" => Some("document:upload"),
+        "document_ocr_process" | "document_extract_fields" => Some("document:process"),
+        "document_create_bill" => Some("document:manage"),
         _ => None,
     }
 }
