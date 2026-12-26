@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod audit;
 pub mod auth;
+pub mod currencies;
 pub mod error_logs;
 pub mod health;
 pub mod journals;
@@ -67,6 +68,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
+        .route(
+            "/auth/me/preferences",
+            axum::routing::patch(auth::update_preferences),
+        )
         // Tenants
         .route(
             "/tenants/current",
@@ -177,8 +182,28 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             "/organizations/{org_id}/ledger/summary",
             get(ledger::summary),
         )
-        // Currencies
+        // Currencies & FX (Phase 5)
         .route("/currencies", get(organizations::list_currencies))
+        .route(
+            "/organizations/{org_id}/currencies/exchange-rates",
+            get(currencies::list_rates).post(currencies::set_rate),
+        )
+        .route(
+            "/organizations/{org_id}/currencies/exchange-rates/lookup",
+            get(currencies::lookup_rate),
+        )
+        .route(
+            "/organizations/{org_id}/currencies/convert",
+            post(currencies::convert),
+        )
+        .route(
+            "/organizations/{org_id}/currencies/revaluations",
+            get(currencies::list_revaluations),
+        )
+        .route(
+            "/organizations/{org_id}/currencies/revalue",
+            post(currencies::revalue),
+        )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))
         .route("/rbac/permissions", get(rbac::list_permissions))

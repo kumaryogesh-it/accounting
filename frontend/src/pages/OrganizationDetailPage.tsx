@@ -270,6 +270,9 @@ export function OrganizationDetailPage() {
             >
               <option value="en">English (en)</option>
               <option value="ar">Arabic (ar)</option>
+              <option value="es">Spanish (es)</option>
+              <option value="fr">French (fr)</option>
+              <option value="hi">Hindi (hi)</option>
             </select>
           </div>
 

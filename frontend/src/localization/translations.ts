@@ -8,6 +8,7 @@ export const en = {
     periods: "Accounting Periods",
     journals: "Journal Entries",
     ledger: "Ledger & Trial Balance",
+    currencies: "Currencies & FX",
     team: "Team & Roles",
     mcp: "MCP & AI Agents",
     audit: "Audit Trail",
@@ -16,7 +17,7 @@ export const en = {
   },
   dashboard: {
     title: "Workspace Foundation",
-    subtitle: "Multi-tenant accounting core & MCP-native control plane",
+    subtitle: "Multi-tenant double-entry accounting core & MCP-native control plane",
     activeOrgs: "Active Organizations",
     supportedCurrencies: "ISO 4217 Currencies",
     mcpTokens: "Active MCP Tokens",
@@ -31,9 +32,19 @@ export const en = {
     active: "Active",
     archived: "Archived",
   },
+  currencies: {
+    title: "Multi-Currency & Foreign Exchange",
+    subtitle: "Manage ISO 4217 exchange rates, currency conversion, and unrealized FX revaluation",
+    addRate: "Record Exchange Rate",
+    converter: "Currency Converter",
+    revaluation: "Foreign Currency Revaluation",
+    runRevaluation: "Run Revaluation",
+  },
 };
 
-export const ar = {
+export type Translations = typeof en;
+
+export const ar: Translations = {
   appName: "ليدجر AI",
   tagline: "منصة المحاسبة العالمية المدعومة بالذكاء الاصطناعي",
   nav: {
@@ -43,6 +54,7 @@ export const ar = {
     periods: "الفترات المحاسبية",
     journals: "قيود اليومية",
     ledger: "الأستاذ وميزان المراجعة",
+    currencies: "العملات وأسعار الصرف",
     team: "الفريق والصلاحيات",
     mcp: "خادم MCP والوكلاء",
     audit: "سجل التدقيق",
@@ -51,7 +63,7 @@ export const ar = {
   },
   dashboard: {
     title: "أساس مساحة العمل",
-    subtitle: "نواة المحاسبة متعددة المستأجرين وواجهة MCP",
+    subtitle: "نواة المحاسبة بالقيد المزدوج متعددة المستأجرين وواجهة MCP",
     activeOrgs: "المنشآت النشطة",
     supportedCurrencies: "العملات المدعومة ISO 4217",
     mcpTokens: "رموز MCP النشطة",
@@ -66,7 +78,154 @@ export const ar = {
     active: "نشط",
     archived: "مؤرشف",
   },
+  currencies: {
+    title: "تعدد العملات والصرف الأجنبي",
+    subtitle: "إدارة أسعار الصرف ISO 4217 وتحويل العملات وإعادة التقييم",
+    addRate: "تسجيل سعر صرف",
+    converter: "محول العملات",
+    revaluation: "إعادة تقييم العملات الأجنبية",
+    runRevaluation: "تشغيل إعادة التقييم",
+  },
 };
 
-export type LocaleKey = "en" | "ar";
-export type Translations = typeof en;
+export const es: Translations = {
+  appName: "LedgerAI",
+  tagline: "Plataforma Global de Contabilidad con IA",
+  nav: {
+    dashboard: "Panel",
+    organizations: "Organizaciones",
+    accounts: "Plan de Cuentas",
+    periods: "Períodos Contables",
+    journals: "Asientos Contables",
+    ledger: "Mayor y Balance",
+    currencies: "Monedas y Divisas",
+    team: "Equipo y Roles",
+    mcp: "MCP y Agentes IA",
+    audit: "Auditoría",
+    errors: "Registros de Error",
+    logout: "Cerrar Sesión",
+  },
+  dashboard: {
+    title: "Base del Espacio de Trabajo",
+    subtitle: "Núcleo contable multi-inquilino de partida doble y plano MCP",
+    activeOrgs: "Organizaciones Activas",
+    supportedCurrencies: "Monedas ISO 4217",
+    mcpTokens: "Tokens MCP Activos",
+    recentAudit: "Eventos de Auditoría Recientes",
+  },
+  organizations: {
+    title: "Organizaciones",
+    subtitle: "Administre entidades legales, monedas funcionales y marcos contables",
+    createBtn: "Nueva Organización",
+    searchPlaceholder: "Buscar por nombre o código...",
+    allStatuses: "Todos los Estados",
+    active: "Activo",
+    archived: "Archivado",
+  },
+  currencies: {
+    title: "Multimoneda y Tipo de Cambio",
+    subtitle: "Gestione tipos de cambio ISO 4217, conversión y revaluación cambiaria",
+    addRate: "Registrar Tipo de Cambio",
+    converter: "Conversor de Monedas",
+    revaluation: "Revaluación de Moneda Extranjera",
+    runRevaluation: "Ejecutar Revaluación",
+  },
+};
+
+export const fr: Translations = {
+  appName: "LedgerAI",
+  tagline: "Plateforme Comptable Mondiale IA-Native",
+  nav: {
+    dashboard: "Tableau de Bord",
+    organizations: "Organisations",
+    accounts: "Plan Comptable",
+    periods: "Périodes Comptables",
+    journals: "Écritures Comptables",
+    ledger: "Grand Livre & Balance",
+    currencies: "Devises & Change",
+    team: "Équipe & Rôles",
+    mcp: "MCP & Agents IA",
+    audit: "Journal d'Audit",
+    errors: "Journaux d'Erreurs",
+    logout: "Déconnexion",
+  },
+  dashboard: {
+    title: "Fondation de l'Espace",
+    subtitle: "Moteur comptable en partie double multi-tenant et plan MCP",
+    activeOrgs: "Organisations Actives",
+    supportedCurrencies: "Devises ISO 4217",
+    mcpTokens: "Jetons MCP Actifs",
+    recentAudit: "Événements d'Audit Récents",
+  },
+  organizations: {
+    title: "Organisations",
+    subtitle: "Gérer les entités légales, devises fonctionnelles et normes comptables",
+    createBtn: "Nouvelle Organisation",
+    searchPlaceholder: "Rechercher par nom ou code...",
+    allStatuses: "Tous les Statuts",
+    active: "Actif",
+    archived: "Archivé",
+  },
+  currencies: {
+    title: "Multidevise et Taux de Change",
+    subtitle: "Gérer les taux ISO 4217, la conversion et la réévaluation des devises",
+    addRate: "Enregistrer un Taux",
+    converter: "Convertisseur de Devises",
+    revaluation: "Réévaluation en Devise Étrangère",
+    runRevaluation: "Exécuter la Réévaluation",
+  },
+};
+
+export const hi: Translations = {
+  appName: "LedgerAI",
+  tagline: "AI-प्रथम वैश्विक लेखांकन प्लेटफ़ॉर्म",
+  nav: {
+    dashboard: "डैशबोर्ड",
+    organizations: "संस्थाएं",
+    accounts: "खाता चार्ट",
+    periods: "लेखांकन अवधियाँ",
+    journals: "जर्नल प्रविष्टियाँ",
+    ledger: "खाताबही और तलपट",
+    currencies: "मुद्रा और विनिमय दर",
+    team: "टीम और भूमिकाएँ",
+    mcp: "MCP और AI एजेंट",
+    audit: "ऑडिट लॉग",
+    errors: "त्रुटि लॉग",
+    logout: "लॉग आउट",
+  },
+  dashboard: {
+    title: "कार्यक्षेत्र आधार",
+    subtitle: "मल्टी-टेनेंट दोहरी प्रविष्टि लेखांकन कोर और MCP नियंत्रण तल",
+    activeOrgs: "सक्रिय संस्थाएं",
+    supportedCurrencies: "ISO 4217 मुद्राएं",
+    mcpTokens: "सक्रिय MCP टोकन",
+    recentAudit: "हाल की ऑडिट घटनाएं",
+  },
+  organizations: {
+    title: "संस्थाएं",
+    subtitle: "कानूनी इकाइयाँ, कार्यात्मक मुद्राएं और लेखांकन मानक प्रबंधित करें",
+    createBtn: "नई संस्था",
+    searchPlaceholder: "नाम या कोड से खोजें...",
+    allStatuses: "सभी स्थितियाँ",
+    active: "सक्रिय",
+    archived: "संग्रहीत",
+  },
+  currencies: {
+    title: "बहु-मुद्रा और विदेशी मुद्रा विनिमय",
+    subtitle: "ISO 4217 विनिमय दरें, मुद्रा रूपांतरण और विदेशी मुद्रा पुनर्मूल्यांकन प्रबंधित करें",
+    addRate: "विनिमय दर दर्ज करें",
+    converter: "मुद्रा परिवर्तक",
+    revaluation: "विदेशी मुद्रा पुनर्मूल्यांकन",
+    runRevaluation: "पुनर्मूल्यांकन चलाएं",
+  },
+};
+
+export const DICTIONARIES = { en, ar, es, fr, hi } as const;
+export type LocaleKey = keyof typeof DICTIONARIES;
+export const SUPPORTED_LOCALES: Array<{ code: LocaleKey; label: string; rtl: boolean }> = [
+  { code: "en", label: "English (EN)", rtl: false },
+  { code: "ar", label: "العربية (AR)", rtl: true },
+  { code: "es", label: "Español (ES)", rtl: false },
+  { code: "fr", label: "Français (FR)", rtl: false },
+  { code: "hi", label: "हिन्दी (HI)", rtl: false },
+];

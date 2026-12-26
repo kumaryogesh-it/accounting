@@ -13,6 +13,7 @@ use accounting_backend::{
     modules::{
         accounting_periods::{model::GenerateFiscalYearRequest, service::AccountingPeriodService},
         chart_of_accounts::service::ChartOfAccountsService,
+        currencies::{model::SetExchangeRateRequest, service::CurrencyService},
         journal_entries::{
             model::{CreateJournalRequest, JournalLineInput, ReverseJournalRequest},
             service::JournalService,
@@ -329,7 +330,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
                 accounting_basis: None,
                 accounting_framework: None,
                 require_journal_approval: Some(true),
-                extra_settings: None,
+                ..Default::default()
             },
         )
         .await?;
@@ -417,6 +418,97 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
     } else {
         println!("Demo Phase 2 accounting data already exists; skipping duplicate seed.");
     }
+
+    // Phase 5 Multi-Currency FX Seed (idempotent)
+    let fx_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM exchange_rates WHERE tenant_id = $1")
+            .bind(tenant_id)
+            .fetch_one(pool)
+            .await?;
+
+    if fx_count == 0 {
+        seed_multi_currency(pool, &web_ctx, org_us_id).await?;
+    }
+
+    Ok(())
+}
+
+async fn seed_multi_currency(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    org_us_id: Uuid,
+) -> anyhow::Result<()> {
+    let pairs = [
+        (
+            "EUR",
+            "USD",
+            Decimal::new(10850, 4),
+            "2026-12-01",
+            "monthly",
+        ),
+        (
+            "GBP",
+            "USD",
+            Decimal::new(12700, 4),
+            "2026-12-01",
+            "monthly",
+        ),
+        ("INR", "USD", Decimal::new(118, 4), "2026-12-01", "monthly"),
+        ("AED", "USD", Decimal::new(2723, 4), "2026-12-01", "monthly"),
+        ("JPY", "USD", Decimal::new(64, 4), "2026-12-01", "monthly"),
+    ];
+
+    for (from, to, rate, date_str, rtype) in pairs {
+        CurrencyService::set_exchange_rate(
+            pool,
+            ctx,
+            org_us_id,
+            SetExchangeRateRequest {
+                from_currency: from.to_string(),
+                to_currency: to.to_string(),
+                rate,
+                effective_date: NaiveDate::parse_from_str(date_str, "%Y-%m-%d")?,
+                rate_type: Some(rtype.to_string()),
+                source: Some("ecb_demo_feed".to_string()),
+            },
+        )
+        .await?;
+    }
+
+    // Post a multi-currency EUR invoice journal in APEX-US (functional USD)
+    let ar = acct_id(pool, org_us_id, "1100").await?;
+    let svc_rev = acct_id(pool, org_us_id, "4020").await?;
+    let je_eur = JournalService::create(
+        pool,
+        ctx,
+        org_us_id,
+        CreateJournalRequest {
+            transaction_date: NaiveDate::from_ymd_opt(2026, 12, 20).unwrap(),
+            posting_date: Some(NaiveDate::from_ymd_opt(2026, 12, 20).unwrap()),
+            period_id: None,
+            currency_code: Some("EUR".to_string()),
+            exchange_rate: None,
+            reference_number: Some("INV-EU-2026-09".to_string()),
+            description: "European Client Retainer (EUR -> USD @ 1.0850)".to_string(),
+            lines: vec![
+                JournalLineInput {
+                    account_id: ar,
+                    description: Some("EUR Receivable".to_string()),
+                    debit_amount: Decimal::new(1000000, 2),
+                    credit_amount: Decimal::ZERO,
+                },
+                JournalLineInput {
+                    account_id: svc_rev,
+                    description: Some("Consulting Revenue (EUR)".to_string()),
+                    debit_amount: Decimal::ZERO,
+                    credit_amount: Decimal::new(1000000, 2),
+                },
+            ],
+        },
+    )
+    .await?;
+    JournalService::approve(pool, ctx, org_us_id, je_eur.entry.id).await?;
+    JournalService::post(pool, ctx, org_us_id, je_eur.entry.id).await?;
 
     Ok(())
 }

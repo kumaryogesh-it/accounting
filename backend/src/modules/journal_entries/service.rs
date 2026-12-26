@@ -12,6 +12,7 @@ use crate::common::{
 };
 use crate::modules::{
     audit::{model::AuditEvent, service::AuditService},
+    currencies::service::CurrencyService,
     journal_entries::model::{
         CreateJournalRequest, JournalEntry, JournalEntryDetail, JournalFilter, JournalLine,
         JournalLineInput, JournalValidationResult, ReverseJournalRequest, UpdateJournalRequest,
@@ -131,7 +132,7 @@ impl JournalService {
         let items = sqlx::query_as::<_, JournalEntry>(
             r#"
             SELECT id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                   period_id, currency_code, exchange_rate, reference_number, description,
+                   period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                    source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                    status, total_debit, total_credit, created_by, approved_by, approved_at,
                    posted_by, posted_at, created_at, updated_at
@@ -204,10 +205,21 @@ impl JournalService {
             .map(|c| c.to_uppercase())
             .unwrap_or_else(|| org_currency.clone());
 
-        let exchange_rate = if currency_code == org_currency {
-            Decimal::ONE
+        let (exchange_rate, rate_date, rate_source) = if currency_code == org_currency {
+            (Decimal::ONE, req.transaction_date, "functional".to_string())
+        } else if let Some(manual_rate) = req.exchange_rate {
+            (manual_rate, req.transaction_date, "manual".to_string())
         } else {
-            req.exchange_rate.unwrap_or(Decimal::ONE)
+            let resolved = CurrencyService::resolve_rate_internal(
+                pool,
+                ctx.tenant_id,
+                org_id,
+                &currency_code,
+                &org_currency,
+                req.transaction_date,
+            )
+            .await?;
+            (resolved.rate, resolved.effective_date, resolved.source)
         };
 
         let ValidatedJournalTotals {
@@ -229,15 +241,15 @@ impl JournalService {
             r#"
             INSERT INTO journal_entries (
                 tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                period_id, currency_code, exchange_rate, reference_number, description,
-                source_type, status, total_debit, total_credit, created_by
+                period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source,
+                reference_number, description, source_type, status, total_debit, total_credit, created_by
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', 'draft', $11, $12, $13)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'manual', 'draft', $13, $14, $15)
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
-                      source_type, source_id, reversed_journal_id, reversed_by_journal_id,
-                      status, total_debit, total_credit, created_by, approved_by, approved_at,
-                      posted_by, posted_at, created_at, updated_at
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source,
+                      reference_number, description, source_type, source_id, reversed_journal_id,
+                      reversed_by_journal_id, status, total_debit, total_credit, created_by,
+                      approved_by, approved_at, posted_by, posted_at, created_at, updated_at
             "#,
         )
         .bind(ctx.tenant_id)
@@ -248,6 +260,8 @@ impl JournalService {
         .bind(period_id)
         .bind(&currency_code)
         .bind(exchange_rate)
+        .bind(rate_date)
+        .bind(&rate_source)
         .bind(req.reference_number.as_deref())
         .bind(req.description.trim())
         .bind(total_debit)
@@ -375,7 +389,7 @@ impl JournalService {
                 total_credit = $10
             WHERE id = $1 AND tenant_id = $2 AND organization_id = $3
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                       source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                       status, total_debit, total_credit, created_by, approved_by, approved_at,
                       posted_by, posted_at, created_at, updated_at
@@ -486,7 +500,7 @@ impl JournalService {
             SET status = 'pending_approval'
             WHERE id = $1 AND tenant_id = $2 AND organization_id = $3
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                       source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                       status, total_debit, total_credit, created_by, approved_by, approved_at,
                       posted_by, posted_at, created_at, updated_at
@@ -540,7 +554,7 @@ impl JournalService {
             SET status = 'approved', approved_by = $4, approved_at = NOW()
             WHERE id = $1 AND tenant_id = $2 AND organization_id = $3
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                       source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                       status, total_debit, total_credit, created_by, approved_by, approved_at,
                       posted_by, posted_at, created_at, updated_at
@@ -647,7 +661,7 @@ impl JournalService {
             SET status = 'posted', posted_by = $4, posted_at = NOW()
             WHERE id = $1 AND tenant_id = $2 AND organization_id = $3
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                       source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                       status, total_debit, total_credit, created_by, approved_by, approved_at,
                       posted_by, posted_at, created_at, updated_at
@@ -739,19 +753,20 @@ impl JournalService {
             r#"
             INSERT INTO journal_entries (
                 tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                period_id, currency_code, exchange_rate, reference_number, description,
-                source_type, reversed_journal_id, status, total_debit, total_credit,
-                created_by, approved_by, approved_at
+                period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source,
+                reference_number, description, source_type, reversed_journal_id, status,
+                total_debit, total_credit, created_by, approved_by, approved_at
             )
             VALUES (
                 $1, $2, $3, $4, $4, $5, $6, $7, $8, $9,
-                'reversal', $10, 'approved', $11, $12, $13, $13, NOW()
+                $10, $11, 'reversal', $12, 'approved',
+                $13, $14, $15, $15, NOW()
             )
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
-                      source_type, source_id, reversed_journal_id, reversed_by_journal_id,
-                      status, total_debit, total_credit, created_by, approved_by, approved_at,
-                      posted_by, posted_at, created_at, updated_at
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source,
+                      reference_number, description, source_type, source_id, reversed_journal_id,
+                      reversed_by_journal_id, status, total_debit, total_credit, created_by,
+                      approved_by, approved_at, posted_by, posted_at, created_at, updated_at
             "#,
         )
         .bind(ctx.tenant_id)
@@ -761,6 +776,8 @@ impl JournalService {
         .bind(rev_period_id)
         .bind(&orig.currency_code)
         .bind(orig.exchange_rate)
+        .bind(orig.exchange_rate_date)
+        .bind(&orig.exchange_rate_source)
         .bind(&orig.reference_number)
         .bind(&desc)
         .bind(orig.id)
@@ -804,7 +821,7 @@ impl JournalService {
             SET status = 'posted', posted_by = $4, posted_at = NOW()
             WHERE id = $1 AND tenant_id = $2 AND organization_id = $3
             RETURNING id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                      period_id, currency_code, exchange_rate, reference_number, description,
+                      period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                       source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                       status, total_debit, total_credit, created_by, approved_by, approved_at,
                       posted_by, posted_at, created_at, updated_at
@@ -1081,7 +1098,7 @@ impl JournalService {
         sqlx::query_as::<_, JournalEntry>(
             r#"
             SELECT id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                   period_id, currency_code, exchange_rate, reference_number, description,
+                   period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                    source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                    status, total_debit, total_credit, created_by, approved_by, approved_at,
                    posted_by, posted_at, created_at, updated_at
@@ -1106,7 +1123,7 @@ impl JournalService {
         sqlx::query_as::<_, JournalEntry>(
             r#"
             SELECT id, tenant_id, organization_id, journal_number, transaction_date, posting_date,
-                   period_id, currency_code, exchange_rate, reference_number, description,
+                   period_id, currency_code, exchange_rate, exchange_rate_date, exchange_rate_source, reference_number, description,
                    source_type, source_id, reversed_journal_id, reversed_by_journal_id,
                    status, total_debit, total_credit, created_by, approved_by, approved_at,
                    posted_by, posted_at, created_at, updated_at

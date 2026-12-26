@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ar, en } from "./translations";
+import { DICTIONARIES, SUPPORTED_LOCALES, en } from "./translations";
+import { formatDecimalString, formatIsoDate } from "./format";
 import { I18nProvider, useI18n } from "../hooks/useI18n";
 
 function LocaleProbe() {
@@ -11,18 +12,27 @@ function LocaleProbe() {
       <span data-testid="rtl">{String(isRtl)}</span>
       <span data-testid="title">{t.dashboard.title}</span>
       <button onClick={() => setLocale("ar")}>Switch AR</button>
+      <button onClick={() => setLocale("es")}>Switch ES</button>
+      <button onClick={() => setLocale("fr")}>Switch FR</button>
+      <button onClick={() => setLocale("hi")}>Switch HI</button>
     </div>
   );
 }
 
-describe("Localization & RTL support", () => {
-  it("keeps identical keys across EN and AR dictionaries", () => {
-    expect(Object.keys(ar.nav).sort()).toEqual(Object.keys(en.nav).sort());
-    expect(Object.keys(ar.dashboard).sort()).toEqual(Object.keys(en.dashboard).sort());
-    expect(Object.keys(ar.organizations).sort()).toEqual(Object.keys(en.organizations).sort());
+describe("Localization, RTL & Regional Formatting", () => {
+  it("keeps identical keys across all 5 supported languages", () => {
+    const sections = ["nav", "dashboard", "organizations", "currencies"] as const;
+    for (const loc of SUPPORTED_LOCALES) {
+      const dict = DICTIONARIES[loc.code];
+      for (const section of sections) {
+        expect(Object.keys(dict[section]).sort()).toEqual(
+          Object.keys(en[section]).sort()
+        );
+      }
+    }
   });
 
-  it("updates document dir and language when switching to Arabic", () => {
+  it("updates document dir and language across RTL (ar) and LTR (es/fr/hi) locales", () => {
     render(
       <I18nProvider>
         <LocaleProbe />
@@ -36,5 +46,27 @@ describe("Localization & RTL support", () => {
     expect(screen.getByTestId("locale").textContent).toBe("ar");
     expect(screen.getByTestId("rtl").textContent).toBe("true");
     expect(document.documentElement.dir).toBe("rtl");
+
+    fireEvent.click(screen.getByText("Switch ES"));
+    expect(screen.getByTestId("locale").textContent).toBe("es");
+    expect(screen.getByTestId("rtl").textContent).toBe("false");
+    expect(document.documentElement.dir).toBe("ltr");
+
+    fireEvent.click(screen.getByText("Switch HI"));
+    expect(screen.getByTestId("locale").textContent).toBe("hi");
+    expect(document.documentElement.lang).toBe("hi");
+  });
+
+  it("formats regional numbers, currency symbol placement, and dates", () => {
+    expect(
+      formatDecimalString("1234567.89", "EUR", {
+        thousandsSeparator: " ",
+        decimalSeparator: ",",
+        symbolPosition: "after",
+      })
+    ).toBe("1 234 567,89 EUR");
+
+    expect(formatIsoDate("2026-12-26", "DD/MM/YYYY")).toBe("26/12/2026");
+    expect(formatIsoDate("2026-12-26", "MM/DD/YYYY")).toBe("12/26/2026");
   });
 });

@@ -45,6 +45,8 @@ Every `tools/call` checks:
 | `period_list`, `period_create`, `period_generate_fiscal_year`, `period_lock`, `period_close`, `period_reopen` | `period:*` | Manage and lock/close/reopen accounting periods |
 | `journal_list`, `journal_get`, `journal_validate`, `journal_create`, `journal_update`, `journal_submit`, `journal_approve`, `journal_post`, `journal_reverse`, `journal_delete_draft` | `journal:*` | Full double-entry journal lifecycle and reversals |
 | `ledger_get`, `ledger_search`, `ledger_account_transactions`, `ledger_trial_balance`, `ledger_account_balance` | `ledger:read` | Query posted General Ledger and Trial Balance |
+| `currency_get_exchange_rate`, `currency_convert` | `currency:read` | Lookup historical/inverse exchange rates and convert monetary amounts |
+| `currency_update_exchange_rate`, `currency_revaluation` | `currency:manage` | Record dated FX rates and run foreign-currency balance revaluations |
 
 ## Implemented MCP Resources & Prompts
 

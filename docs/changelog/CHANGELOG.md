@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0] - Multi-Currency & Multi-Language Support (2026-12-26)
+
+### Added
+- Added migration `0008_multi_currency_and_localization.sql` with expanded ISO 4217 currencies, `organization_currencies`, `exchange_rates`, `currency_revaluations`, journal FX rate provenance, regional formatting columns, and `currency:read`/`currency:manage` permissions.
+- Implemented `CurrencyService` (`currencies/service.rs`) supporting dated/inverse exchange rate lookup, exact `Decimal` conversion, and automated unrealized FX gain/loss revaluation double-entry journals.
+- Integrated automatic exchange rate resolution into `JournalService::create` while preserving original transaction currency & functional currency totals.
+- Exposed REST endpoints (`/currencies/exchange-rates`, `/convert`, `/revalue`, `/auth/me/preferences`) and MCP tools (`currency_get_exchange_rate`, `currency_update_exchange_rate`, `currency_convert`, `currency_revaluation`).
+- Added 5-language UI support (`en`, `ar` RTL, `es`, `fr`, `hi`), regional display formatters, multi-currency journal creation, and the Currencies & FX page.
+
 ## [0.2.0] - Phase 2: Core Double-Entry Accounting Engine (2026-12-26)
 
 ### Added

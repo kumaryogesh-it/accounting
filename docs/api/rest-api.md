@@ -46,5 +46,12 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET/POST /journals`, `GET/PATCH/DELETE /journals/{id}`, `POST /journals/{id}/validate|submit|approve|post|reverse`
 - `GET /ledger`, `GET /ledger/trial-balance`, `GET /ledger/summary`
 
+## Multi-Currency & User Preferences
+- `PATCH /api/v1/auth/me/preferences` — Updates the authenticated user's `preferred_language`.
+- `GET/POST /api/v1/organizations/{org_id}/currencies/exchange-rates` — Lists and creates dated exchange rates (`currency:read` / `currency:manage`).
+- `GET /api/v1/organizations/{org_id}/currencies/exchange-rates/lookup` — Resolves direct or inverse rate as of a date.
+- `POST /api/v1/organizations/{org_id}/currencies/convert` — Exact decimal currency conversion.
+- `GET /api/v1/organizations/{org_id}/currencies/revaluations` & `POST .../revalue` — Foreign currency balance revaluation posting FX gain/loss double-entry journals.
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

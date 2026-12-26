@@ -24,12 +24,19 @@ export function JournalsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [txDate, setTxDate] = useState("2026-12-26");
+  const [currencyCode, setCurrencyCode] = useState("");
+  const [exchangeRate, setExchangeRate] = useState("");
   const [reference, setReference] = useState("");
   const [description, setDescription] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([
     { account_id: "", description: "", debit_amount: "0.00", credit_amount: "0.00" },
     { account_id: "", description: "", debit_amount: "0.00", credit_amount: "0.00" },
   ]);
+
+  const { data: currencies } = useQuery({
+    queryKey: ["currencies"],
+    queryFn: api.listCurrencies,
+  });
 
   const { data: journals } = useQuery({
     queryKey: ["journals", activeOrgId, { statusFilter }],
@@ -56,6 +63,8 @@ export function JournalsPage() {
       api.createJournal(activeOrgId!, {
         transaction_date: txDate,
         posting_date: txDate,
+        currency_code: currencyCode || activeOrg?.functional_currency,
+        exchange_rate: exchangeRate.trim() || undefined,
         reference_number: reference || undefined,
         description,
         lines,
@@ -160,7 +169,7 @@ export function JournalsPage() {
       {showCreate && (
         <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
           <h2 className="text-base font-semibold text-slate-900">Create Double-Entry Journal</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Posting Date</label>
               <input
@@ -168,6 +177,43 @@ export function JournalsPage() {
                 value={txDate}
                 onChange={(e) => setTxDate(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Currency</label>
+              <select
+                value={currencyCode || activeOrg?.functional_currency || "USD"}
+                onChange={async (e) => {
+                  const next = e.target.value;
+                  setCurrencyCode(next);
+                  if (activeOrg && next !== activeOrg.functional_currency) {
+                    const resolved = await api
+                      .lookupExchangeRate(activeOrg.id, next, activeOrg.functional_currency, txDate)
+                      .catch(() => null);
+                    if (resolved) setExchangeRate(resolved.rate);
+                  } else {
+                    setExchangeRate("1");
+                  }
+                }}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+              >
+                {currencies?.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                FX Rate (to {activeOrg?.functional_currency})
+              </label>
+              <input
+                type="text"
+                value={exchangeRate}
+                onChange={(e) => setExchangeRate(e.target.value)}
+                placeholder="Auto"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
               />
             </div>
             <div>

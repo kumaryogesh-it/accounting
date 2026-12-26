@@ -39,6 +39,9 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         | "ledger_account_transactions"
         | "ledger_trial_balance"
         | "ledger_account_balance" => Some("ledger:read"),
+        // Phase 5: Multi-Currency & FX
+        "currency_get_exchange_rate" | "currency_convert" => Some("currency:read"),
+        "currency_update_exchange_rate" | "currency_revaluation" => Some("currency:manage"),
         _ => None,
     }
 }

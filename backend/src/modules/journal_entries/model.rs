@@ -17,6 +17,8 @@ pub struct JournalEntry {
     pub currency_code: String,
     #[schema(value_type = String)]
     pub exchange_rate: Decimal,
+    pub exchange_rate_date: Option<NaiveDate>,
+    pub exchange_rate_source: String,
     pub reference_number: Option<String>,
     pub description: String,
     pub source_type: String,

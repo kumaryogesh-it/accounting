@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { ar, en, type LocaleKey, type Translations } from "../localization/translations";
+import {
+  DICTIONARIES,
+  SUPPORTED_LOCALES,
+  type LocaleKey,
+  type Translations,
+} from "../localization/translations";
 
 interface I18nContextValue {
   locale: LocaleKey;
@@ -10,14 +15,19 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 
+function isSupportedLocale(val: string | null): val is LocaleKey {
+  return Boolean(val && val in DICTIONARIES);
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocale] = useState<LocaleKey>(() => {
     const saved = localStorage.getItem("accounting_locale");
-    return saved === "ar" ? "ar" : "en";
+    return isSupportedLocale(saved) ? saved : "en";
   });
 
-  const isRtl = locale === "ar";
-  const t = locale === "ar" ? ar : en;
+  const meta = SUPPORTED_LOCALES.find((l) => l.code === locale) ?? SUPPORTED_LOCALES[0];
+  const isRtl = meta.rtl;
+  const t = DICTIONARIES[locale];
 
   useEffect(() => {
     localStorage.setItem("accounting_locale", locale);

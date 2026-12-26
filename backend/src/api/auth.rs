@@ -6,6 +6,10 @@ use crate::auth::service::{
 };
 use crate::common::{context::SourceInterface, error::AppError};
 use crate::middleware::auth::{AppState, AuthenticatedUser};
+use crate::modules::users::{
+    model::{UpdateUserPreferencesRequest, UserProfile},
+    service::UserService,
+};
 
 #[utoipa::path(
     post,
@@ -85,5 +89,22 @@ pub async fn me(
     AuthenticatedUser(ctx): AuthenticatedUser,
 ) -> Result<Json<MeResponse>, AppError> {
     let res = AuthService::me(&state.pool, &ctx).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/auth/me/preferences",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    request_body = UpdateUserPreferencesRequest,
+    responses((status = 200, description = "User language preferences updated", body = UserProfile))
+)]
+pub async fn update_preferences(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Json(req): Json<UpdateUserPreferencesRequest>,
+) -> Result<Json<UserProfile>, AppError> {
+    let res = UserService::update_preferences(&state.pool, ctx.user_id, req).await?;
     Ok(Json(res))
 }

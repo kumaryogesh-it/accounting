@@ -18,6 +18,10 @@ use crate::modules::{
         Account, AccountBalance, AccountHierarchyNode, ApplyTemplateRequest, CreateAccountRequest,
         UpdateAccountRequest,
     },
+    currencies::model::{
+        ConvertCurrencyRequest, ConvertCurrencyResponse, CurrencyRevaluation, ExchangeRate,
+        ResolvedExchangeRate, RevalueCurrencyRequest, SetExchangeRateRequest,
+    },
     error_logs::model::{ClientErrorReportRequest, ErrorLog},
     general_ledger::model::{
         AccountingSummary, GeneralLedgerEntry, TrialBalanceLine, TrialBalanceReport,
@@ -32,7 +36,7 @@ use crate::modules::{
     },
     rbac::model::{Permission, Role, RoleWithPermissions},
     tenants::model::{AddTenantMemberRequest, Tenant, TenantMember, UpdateTenantRequest},
-    users::model::UserProfile,
+    users::model::{UpdateUserPreferencesRequest, UserProfile},
 };
 
 struct BearerSecurityAddon;
@@ -69,6 +73,7 @@ impl Modify for BearerSecurityAddon {
         crate::api::auth::refresh,
         crate::api::auth::logout,
         crate::api::auth::me,
+        crate::api::auth::update_preferences,
         crate::api::tenants::get_current,
         crate::api::tenants::update_current,
         crate::api::tenants::list_members,
@@ -117,6 +122,12 @@ impl Modify for BearerSecurityAddon {
         crate::api::ledger::list_entries,
         crate::api::ledger::trial_balance,
         crate::api::ledger::summary,
+        crate::api::currencies::list_rates,
+        crate::api::currencies::set_rate,
+        crate::api::currencies::lookup_rate,
+        crate::api::currencies::convert,
+        crate::api::currencies::list_revaluations,
+        crate::api::currencies::revalue,
     ),
     components(
         schemas(
@@ -179,6 +190,14 @@ impl Modify for BearerSecurityAddon {
             TrialBalanceLine,
             TrialBalanceReport,
             AccountingSummary,
+            UpdateUserPreferencesRequest,
+            ExchangeRate,
+            ResolvedExchangeRate,
+            SetExchangeRateRequest,
+            ConvertCurrencyRequest,
+            ConvertCurrencyResponse,
+            RevalueCurrencyRequest,
+            CurrencyRevaluation,
         )
     )
 )]

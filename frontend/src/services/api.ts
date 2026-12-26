@@ -5,9 +5,12 @@ import type {
   AccountingSummary,
   AuthResponse,
   AuditLog,
+  ConvertCurrencyResponse,
   CreateMcpTokenResponse,
   Currency,
+  CurrencyRevaluation,
   ErrorLog,
+  ExchangeRate,
   GeneralLedgerEntry,
   JournalEntry,
   JournalEntryDetail,
@@ -18,10 +21,12 @@ import type {
   OrganizationSettings,
   PaginatedResponse,
   Permission,
+  ResolvedExchangeRate,
   RoleWithPermissions,
   Tenant,
   TenantMember,
   TrialBalanceReport,
+  UserProfile,
 } from "../types/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -174,6 +179,11 @@ export const api = {
   },
 
   me: () => request<MeResponse>("/api/v1/auth/me"),
+  updateUserPreferences: (body: { preferred_language: string }) =>
+    request<UserProfile>("/api/v1/auth/me/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
 
   getTenant: () => request<Tenant>("/api/v1/tenants/current"),
   updateTenant: (body: { name?: string }) =>
@@ -408,6 +418,8 @@ export const api = {
     body: {
       transaction_date: string;
       posting_date?: string;
+      currency_code?: string;
+      exchange_rate?: string;
       reference_number?: string;
       description: string;
       lines: Array<{
@@ -479,4 +491,61 @@ export const api = {
 
   getAccountingSummary: (orgId: string) =>
     request<AccountingSummary>(`/api/v1/organizations/${orgId}/ledger/summary`),
+
+  // Phase 5: Multi-Currency & FX
+  listExchangeRates: (orgId: string) =>
+    request<ExchangeRate[]>(`/api/v1/organizations/${orgId}/currencies/exchange-rates`),
+
+  setExchangeRate: (
+    orgId: string,
+    body: {
+      from_currency: string;
+      to_currency: string;
+      rate: string;
+      effective_date: string;
+      rate_type?: string;
+      source?: string;
+    }
+  ) =>
+    request<ExchangeRate>(`/api/v1/organizations/${orgId}/currencies/exchange-rates`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  lookupExchangeRate: (
+    orgId: string,
+    fromCurrency: string,
+    toCurrency: string,
+    asOfDate?: string
+  ) => {
+    const qs = new URLSearchParams({
+      from_currency: fromCurrency,
+      to_currency: toCurrency,
+    });
+    if (asOfDate) qs.set("as_of_date", asOfDate);
+    return request<ResolvedExchangeRate>(
+      `/api/v1/organizations/${orgId}/currencies/exchange-rates/lookup?${qs.toString()}`
+    );
+  },
+
+  convertCurrency: (
+    orgId: string,
+    body: { amount: string; from_currency: string; to_currency: string; as_of_date?: string }
+  ) =>
+    request<ConvertCurrencyResponse>(`/api/v1/organizations/${orgId}/currencies/convert`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listRevaluations: (orgId: string) =>
+    request<CurrencyRevaluation[]>(`/api/v1/organizations/${orgId}/currencies/revaluations`),
+
+  runRevaluation: (
+    orgId: string,
+    body: { foreign_currency: string; revaluation_date: string; closing_rate?: string }
+  ) =>
+    request<CurrencyRevaluation>(`/api/v1/organizations/${orgId}/currencies/revalue`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };

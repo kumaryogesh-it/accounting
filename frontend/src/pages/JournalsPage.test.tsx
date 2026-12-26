@@ -73,6 +73,8 @@ describe("JournalsPage", () => {
           period_id: "p1",
           currency_code: "USD",
           exchange_rate: "1.0",
+          exchange_rate_date: "2026-12-26",
+          exchange_rate_source: "functional",
           reference_number: null,
           description: "Initial Paid-In Share Capital",
           source_type: "manual",

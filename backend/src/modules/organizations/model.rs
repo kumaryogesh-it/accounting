@@ -39,6 +39,11 @@ pub struct OrganizationSettings {
     pub timezone: String,
     pub date_format: String,
     pub number_format: String,
+    pub reporting_currency: Option<String>,
+    pub decimal_separator: String,
+    pub thousands_separator: String,
+    pub currency_symbol_position: String,
+    pub first_day_of_week: i16,
     pub fiscal_year_start_month: i16,
     pub accounting_basis: String,
     pub accounting_framework: String,
@@ -93,7 +98,7 @@ pub struct UpdateOrganizationRequest {
     pub country_code: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, Validate, ToSchema)]
 pub struct UpdateOrganizationSettingsRequest {
     #[validate(length(min = 2, max = 16))]
     pub default_language: Option<String>,
@@ -103,6 +108,15 @@ pub struct UpdateOrganizationSettingsRequest {
     pub date_format: Option<String>,
     #[validate(length(min = 2, max = 32))]
     pub number_format: Option<String>,
+    #[validate(length(equal = 3))]
+    pub reporting_currency: Option<String>,
+    #[validate(length(min = 1, max = 4))]
+    pub decimal_separator: Option<String>,
+    #[validate(length(min = 0, max = 4))]
+    pub thousands_separator: Option<String>,
+    pub currency_symbol_position: Option<String>,
+    #[validate(range(min = 0, max = 6))]
+    pub first_day_of_week: Option<i16>,
     #[validate(range(min = 1, max = 12))]
     pub fiscal_year_start_month: Option<i16>,
     pub accounting_basis: Option<String>,

@@ -5,6 +5,7 @@ import {
   Bot,
   Building2,
   Calendar,
+  Coins,
   FileSearch,
   FileSpreadsheet,
   Globe,
@@ -17,6 +18,8 @@ import {
 import { useAuth } from "../hooks/useAuth";
 import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useI18n } from "../hooks/useI18n";
+import { api } from "../services/api";
+import { SUPPORTED_LOCALES, type LocaleKey } from "../localization/translations";
 
 export function AppShell() {
   const { me, logout, hasPermission } = useAuth();
@@ -54,6 +57,12 @@ export function AppShell() {
       label: t.nav.periods,
       icon: Calendar,
       show: hasPermission("period:read"),
+    },
+    {
+      to: "/accounting/currencies",
+      label: t.nav.currencies,
+      icon: Coins,
+      show: hasPermission("currency:read"),
     },
     {
       to: "/organizations",
@@ -126,31 +135,27 @@ export function AppShell() {
         </nav>
 
         <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5" />
               Language
             </span>
-            <div className="flex rounded bg-slate-800 p-0.5">
-              <button
-                type="button"
-                onClick={() => setLocale("en")}
-                className={`px-2 py-0.5 rounded text-[11px] ${
-                  locale === "en" ? "bg-brand-500 text-white" : "text-slate-300"
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => setLocale("ar")}
-                className={`px-2 py-0.5 rounded text-[11px] ${
-                  locale === "ar" ? "bg-brand-500 text-white" : "text-slate-300"
-                }`}
-              >
-                AR
-              </button>
-            </div>
+            <select
+              aria-label="Language"
+              value={locale}
+              onChange={(e) => {
+                const next = e.target.value as LocaleKey;
+                setLocale(next);
+                api.updateUserPreferences({ preferred_language: next }).catch(() => undefined);
+              }}
+              className="px-2 py-1 rounded bg-slate-800 text-slate-200 text-xs border border-slate-700"
+            >
+              {SUPPORTED_LOCALES.map((loc) => (
+                <option key={loc.code} value={loc.code}>
+                  {loc.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <button

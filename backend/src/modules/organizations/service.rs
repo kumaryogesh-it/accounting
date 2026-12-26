@@ -184,13 +184,14 @@ impl OrganizationService {
             r#"
             INSERT INTO organization_settings (
                 organization_id, tenant_id, default_language, timezone,
-                fiscal_year_start_month, accounting_basis, accounting_framework
+                fiscal_year_start_month, accounting_basis, accounting_framework, reporting_currency
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING organization_id, tenant_id, default_language, timezone, date_format,
-                      number_format, fiscal_year_start_month, accounting_basis,
-                      accounting_framework, require_journal_approval, extra_settings,
-                      created_at, updated_at
+                      number_format, reporting_currency, decimal_separator, thousands_separator,
+                      currency_symbol_position, first_day_of_week, fiscal_year_start_month,
+                      accounting_basis, accounting_framework, require_journal_approval,
+                      extra_settings, created_at, updated_at
             "#,
         )
         .bind(organization.id)
@@ -200,6 +201,7 @@ impl OrganizationService {
         .bind(req.fiscal_year_start_month.unwrap_or(1))
         .bind(&accounting_basis)
         .bind(&accounting_framework)
+        .bind(&currency_code)
         .fetch_one(&mut *tx)
         .await?;
 
@@ -407,9 +409,10 @@ impl OrganizationService {
         let previous = sqlx::query_as::<_, OrganizationSettings>(
             r#"
             SELECT organization_id, tenant_id, default_language, timezone, date_format,
-                   number_format, fiscal_year_start_month, accounting_basis,
-                   accounting_framework, require_journal_approval, extra_settings,
-                   created_at, updated_at
+                   number_format, reporting_currency, decimal_separator, thousands_separator,
+                   currency_symbol_position, first_day_of_week, fiscal_year_start_month,
+                   accounting_basis, accounting_framework, require_journal_approval,
+                   extra_settings, created_at, updated_at
             FROM organization_settings
             WHERE organization_id = $1 AND tenant_id = $2
             FOR UPDATE
@@ -429,6 +432,14 @@ impl OrganizationService {
             .accounting_framework
             .map(|s| s.to_lowercase())
             .unwrap_or_else(|| previous.accounting_framework.clone());
+        let symbol_pos = req
+            .currency_symbol_position
+            .unwrap_or_else(|| previous.currency_symbol_position.clone());
+        if !matches!(symbol_pos.as_str(), "before" | "after") {
+            return Err(AppError::Validation(
+                "currency_symbol_position must be 'before' or 'after'".to_string(),
+            ));
+        }
 
         validate_accounting_basis(&accounting_basis)?;
         validate_accounting_framework(&accounting_framework)?;
@@ -440,16 +451,22 @@ impl OrganizationService {
                 timezone = $4,
                 date_format = $5,
                 number_format = $6,
-                fiscal_year_start_month = $7,
-                accounting_basis = $8,
-                accounting_framework = $9,
-                require_journal_approval = $10,
-                extra_settings = $11
+                reporting_currency = $7,
+                decimal_separator = $8,
+                thousands_separator = $9,
+                currency_symbol_position = $10,
+                first_day_of_week = $11,
+                fiscal_year_start_month = $12,
+                accounting_basis = $13,
+                accounting_framework = $14,
+                require_journal_approval = $15,
+                extra_settings = $16
             WHERE organization_id = $1 AND tenant_id = $2
             RETURNING organization_id, tenant_id, default_language, timezone, date_format,
-                      number_format, fiscal_year_start_month, accounting_basis,
-                      accounting_framework, require_journal_approval, extra_settings,
-                      created_at, updated_at
+                      number_format, reporting_currency, decimal_separator, thousands_separator,
+                      currency_symbol_position, first_day_of_week, fiscal_year_start_month,
+                      accounting_basis, accounting_framework, require_journal_approval,
+                      extra_settings, created_at, updated_at
             "#,
         )
         .bind(org_id)
@@ -467,6 +484,21 @@ impl OrganizationService {
             req.number_format
                 .unwrap_or_else(|| previous.number_format.clone()),
         )
+        .bind(
+            req.reporting_currency
+                .map(|c| c.to_uppercase())
+                .or_else(|| previous.reporting_currency.clone()),
+        )
+        .bind(
+            req.decimal_separator
+                .unwrap_or_else(|| previous.decimal_separator.clone()),
+        )
+        .bind(
+            req.thousands_separator
+                .unwrap_or_else(|| previous.thousands_separator.clone()),
+        )
+        .bind(&symbol_pos)
+        .bind(req.first_day_of_week.unwrap_or(previous.first_day_of_week))
         .bind(
             req.fiscal_year_start_month
                 .unwrap_or(previous.fiscal_year_start_month),
@@ -544,9 +576,10 @@ impl OrganizationService {
         sqlx::query_as::<_, OrganizationSettings>(
             r#"
             SELECT organization_id, tenant_id, default_language, timezone, date_format,
-                   number_format, fiscal_year_start_month, accounting_basis,
-                   accounting_framework, require_journal_approval, extra_settings,
-                   created_at, updated_at
+                   number_format, reporting_currency, decimal_separator, thousands_separator,
+                   currency_symbol_position, first_day_of_week, fiscal_year_start_month,
+                   accounting_basis, accounting_framework, require_journal_approval,
+                   extra_settings, created_at, updated_at
             FROM organization_settings
             WHERE organization_id = $1 AND tenant_id = $2
             "#,

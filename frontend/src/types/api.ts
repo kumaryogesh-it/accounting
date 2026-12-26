@@ -270,6 +270,8 @@ export interface JournalEntry {
   period_id: string;
   currency_code: string;
   exchange_rate: string;
+  exchange_rate_date: string | null;
+  exchange_rate_source: string;
   reference_number: string | null;
   description: string;
   source_type: string;
@@ -346,4 +348,51 @@ export interface AccountingSummary {
   posted_journal_count: number;
   draft_journal_count: number;
   trial_balance_balanced: boolean;
+}
+
+export interface ExchangeRate {
+  id: string;
+  tenant_id: string;
+  organization_id: string | null;
+  from_currency: string;
+  to_currency: string;
+  rate: string;
+  effective_date: string;
+  rate_type: string;
+  source: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ResolvedExchangeRate {
+  from_currency: string;
+  to_currency: string;
+  rate: string;
+  effective_date: string;
+  source: string;
+  is_inverse: boolean;
+}
+
+export interface ConvertCurrencyResponse {
+  original_amount: string;
+  from_currency: string;
+  converted_amount: string;
+  to_currency: string;
+  rate_used: string;
+  effective_date: string;
+  source: string;
+}
+
+export interface CurrencyRevaluation {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  revaluation_date: string;
+  foreign_currency: string;
+  functional_currency: string;
+  closing_rate: string;
+  unrealized_gain_loss: string;
+  journal_entry_id: string | null;
+  created_by: string | null;
+  created_at: string;
 }
