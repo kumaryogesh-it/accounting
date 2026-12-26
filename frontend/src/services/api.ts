@@ -14,6 +14,7 @@ import type {
   Bill,
   BillDetail,
   CashFlowReport,
+  ConnectionHealth,
   ConvertCurrencyResponse,
   CreateMcpTokenResponse,
   Currency,
@@ -22,6 +23,10 @@ import type {
   ErrorLog,
   ExchangeRate,
   GeneralLedgerEntry,
+  IntegrationDetail,
+  IntegrationMapping,
+  IntegrationRecord,
+  IntegrationSyncJob,
   Invoice,
   InvoiceDetail,
   JournalEntry,
@@ -35,7 +40,10 @@ import type {
   PartyStatement,
   Permission,
   ProfitAndLossReport,
+  ProviderCatalogEntry,
   ReconciliationDetail,
+  RemoteReadResponse,
+  RemoteWriteResponse,
   ResolvedExchangeRate,
   RoleWithPermissions,
   Supplier,
@@ -1023,4 +1031,167 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+
+  // Phase 7: External Accounting Integrations
+  listIntegrationProviders: () =>
+    request<ProviderCatalogEntry[]>("/api/v1/integrations/providers"),
+
+  listIntegrations: (orgId: string) =>
+    request<IntegrationRecord[]>(`/api/v1/organizations/${orgId}/integrations`),
+
+  getIntegration: (orgId: string, integrationId: string) =>
+    request<IntegrationDetail>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}`
+    ),
+
+  connectIntegration: (
+    orgId: string,
+    body: {
+      provider: string;
+      display_name?: string;
+      environment?: "production" | "sandbox" | "custom";
+      api_base_url?: string;
+      external_realm_id?: string;
+      client_id?: string;
+      client_secret?: string;
+      access_token?: string;
+      refresh_token?: string;
+      ai_read_enabled?: boolean;
+      ai_write_enabled?: boolean;
+    }
+  ) =>
+    request<IntegrationDetail>(`/api/v1/organizations/${orgId}/integrations`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  disconnectIntegration: (orgId: string, integrationId: string) =>
+    request<IntegrationRecord>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/disconnect`,
+      { method: "POST" }
+    ),
+
+  updateIntegrationAiPermissions: (
+    orgId: string,
+    integrationId: string,
+    body: { ai_read_enabled: boolean; ai_write_enabled: boolean }
+  ) =>
+    request<IntegrationRecord>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/ai-permissions`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  buildIntegrationAuthorizeUrl: (
+    orgId: string,
+    integrationId: string,
+    body: { redirect_uri: string; scopes?: string[]; use_pkce?: boolean }
+  ) =>
+    request<{
+      integration_id: string;
+      provider: string;
+      authorize_url: string;
+      state: string;
+      pkce_enabled: boolean;
+    }>(`/api/v1/organizations/${orgId}/integrations/${integrationId}/oauth/authorize-url`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  testIntegrationConnection: (orgId: string, integrationId: string) =>
+    request<ConnectionHealth>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/test`,
+      { method: "POST" }
+    ),
+
+  readRemoteIntegrationData: (
+    orgId: string,
+    integrationId: string,
+    entityType: "accounts" | "customers" | "suppliers" | "invoices" | "bills" | "journals",
+    limit = 50
+  ) =>
+    request<RemoteReadResponse>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/remote?entity_type=${encodeURIComponent(
+        entityType
+      )}&limit=${limit}`
+    ),
+
+  writeRemoteIntegrationData: (
+    orgId: string,
+    integrationId: string,
+    body: {
+      entity_type: "account" | "invoice" | "bill" | "journal";
+      local_entity_id?: string;
+      account?: { code: string; name: string; account_type: string; description?: string };
+      invoice?: {
+        customer_external_id: string;
+        invoice_number?: string;
+        issue_date: string;
+        due_date?: string;
+        currency_code?: string;
+        lines: Array<{
+          description: string;
+          quantity: string;
+          unit_price: string;
+          account_code_or_id?: string;
+        }>;
+      };
+      bill?: {
+        supplier_external_id: string;
+        bill_number?: string;
+        issue_date: string;
+        due_date?: string;
+        currency_code?: string;
+        lines: Array<{
+          description: string;
+          quantity: string;
+          unit_price: string;
+          account_code_or_id?: string;
+        }>;
+      };
+      journal?: {
+        entry_date: string;
+        reference?: string;
+        narration: string;
+        currency_code?: string;
+        lines: Array<{
+          account_code_or_id: string;
+          description: string;
+          debit_amount: string;
+          credit_amount: string;
+        }>;
+      };
+    }
+  ) =>
+    request<RemoteWriteResponse>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/remote`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  runIntegrationSync: (
+    orgId: string,
+    integrationId: string,
+    body: {
+      direction: "import" | "export" | "bidirectional";
+      entity_types?: string[];
+      limit?: number;
+    }
+  ) =>
+    request<IntegrationSyncJob>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/sync`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  listIntegrationMappings: (orgId: string, integrationId: string) =>
+    request<IntegrationMapping[]>(
+      `/api/v1/organizations/${orgId}/integrations/${integrationId}/mappings`
+    ),
 };

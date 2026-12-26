@@ -7,6 +7,7 @@ pub mod chart_of_accounts;
 pub mod currencies;
 pub mod error_logs;
 pub mod general_ledger;
+pub mod integrations;
 pub mod journal_entries;
 pub mod organizations;
 pub mod rbac;

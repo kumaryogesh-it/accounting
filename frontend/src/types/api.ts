@@ -824,3 +824,125 @@ export interface CashFlowReport {
   closing_cash_balance: string;
   reconciles_to_cash: boolean;
 }
+
+export interface ProviderCatalogEntry {
+  provider: string;
+  aliases: string[];
+  display_name: string;
+  auth_type: string;
+  authorize_url: string;
+  token_url: string;
+  default_api_base: string;
+  sandbox_api_base: string | null;
+  default_scopes: string[];
+  required_headers: string[];
+  supported_entities: string[];
+  supports_read: boolean;
+  supports_write: boolean;
+  documentation_notes: string;
+}
+
+export interface IntegrationRecord {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  provider: string;
+  display_name: string;
+  environment: "production" | "sandbox" | "custom";
+  api_base_url: string | null;
+  external_realm_id: string | null;
+  status: "connected" | "disconnected" | "error" | "expired";
+  ai_read_enabled: boolean;
+  ai_write_enabled: boolean;
+  config: Record<string, unknown>;
+  last_sync_at: string | null;
+  last_error: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IntegrationCredentialSummary {
+  client_id: string | null;
+  has_client_secret: boolean;
+  has_access_token: boolean;
+  has_refresh_token: boolean;
+  token_type: string;
+  expires_at: string | null;
+  scopes: string[];
+  extra_headers: Record<string, string>;
+}
+
+export interface IntegrationSyncJob {
+  id: string;
+  integration_id: string;
+  direction: string;
+  entity_types: string[];
+  status: string;
+  records_processed: number;
+  records_created: number;
+  records_updated: number;
+  records_failed: number;
+  source_interface: string;
+  summary: Record<string, unknown>;
+  started_at: string;
+  completed_at: string | null;
+}
+
+export interface IntegrationSyncLog {
+  id: string;
+  sync_job_id: string | null;
+  level: string;
+  entity_type: string | null;
+  external_entity_id: string | null;
+  local_entity_id: string | null;
+  message: string;
+  created_at: string;
+}
+
+export interface IntegrationMapping {
+  id: string;
+  integration_id: string;
+  entity_type: string;
+  local_entity_id: string;
+  external_entity_id: string;
+  external_code: string | null;
+  external_name: string | null;
+  last_synced_at: string;
+}
+
+export interface IntegrationDetail {
+  integration: IntegrationRecord;
+  credentials: IntegrationCredentialSummary | null;
+  recent_jobs: IntegrationSyncJob[];
+  recent_logs: IntegrationSyncLog[];
+  mappings_count: number;
+}
+
+export interface ConnectionHealth {
+  provider: string;
+  connected: boolean;
+  reachable: boolean;
+  status_code: number;
+  external_realm_id: string | null;
+  sample_account_count: number;
+  message: string;
+}
+
+export interface RemoteReadResponse {
+  integration_id: string;
+  provider: string;
+  entity_type: string;
+  count: number;
+  records: Array<Record<string, unknown>>;
+}
+
+export interface RemoteWriteResponse {
+  integration_id: string;
+  provider: string;
+  entity_type: string;
+  external_entity_id: string;
+  local_entity_id: string | null;
+  status: string;
+  raw_response: Record<string, unknown>;
+}

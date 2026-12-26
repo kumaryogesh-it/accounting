@@ -17,6 +17,7 @@ import { AccountsReceivablePage } from "./pages/AccountsReceivablePage";
 import { AccountsPayablePage } from "./pages/AccountsPayablePage";
 import { BankingPage } from "./pages/BankingPage";
 import { ReportsPage } from "./pages/ReportsPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { TeamPage } from "./pages/TeamPage";
 import { McpPage } from "./pages/McpPage";
 import { AuditPage } from "./pages/AuditPage";
@@ -73,6 +74,7 @@ export function App() {
                   <Route path="organizations/:id" element={<OrganizationDetailPage />} />
                   <Route path="team" element={<TeamPage />} />
                   <Route path="mcp" element={<McpPage />} />
+                  <Route path="integrations" element={<IntegrationsPage />} />
                   <Route path="audit" element={<AuditPage />} />
                   <Route path="errors" element={<ErrorLogsPage />} />
                 </Route>

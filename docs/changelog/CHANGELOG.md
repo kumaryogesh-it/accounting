@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0] - External Accounting Integrations & LLM Permission Controls (2026-12-26)
+
+### Added
+- Added PostgreSQL migration `0012_create_integrations.sql` creating `integrations` (with deny-by-default `ai_read_enabled` & `ai_write_enabled` gates), `integration_credentials`, `integration_mappings`, `integration_sync_jobs`, `integration_sync_logs`, and RBAC permissions (`integration:read`, `integration:write`, `integration:sync`, `integration:manage`).
+- Added Encrypt-then-MAC secret encryption & PKCE helpers (`common/crypto.rs`) and rustls-capable HTTP/HTTPS transport (`common/http_client.rs`).
+- Implemented unified `AccountingConnector` trait (`modules/integrations/`) with concrete adapters for **QuickBooks Online**, **Xero**, **DATEV** (including alias `datav`, validated against DATEV Developer API), **Zoho Books**, **Sage Business Cloud**, and **Exact Online**.
+- Enforced dual-layer LLM security: AI assistants calling via MCP (`POST /mcp` or `--stdio`) must hold both scoped MCP token + RBAC permission AND per-integration `ai_read_enabled` / `ai_write_enabled` authorization.
+- Added 13 REST/OpenAPI endpoints (`/integrations/providers`, `/organizations/{org_id}/integrations/...`) and 14 MCP tools (`integration_providers`, `integration_connect`, `integration_remote_read`, `integration_remote_write`, `integration_sync`, `integration_ai_permissions_update`, etc.).
+- Built `/integrations` (`IntegrationsPage`) UI with provider cards, connection wizard, live LLM Read/Write permission toggles, remote read/write explorer, sync engine, and ID mappings viewer, and updated `McpPage` scopes.
+- Added full end-to-end Rust + PostgreSQL + MCP + local mock Xero/QBO/DATEV HTTP tests (`integrations_tests.rs`) and Vitest coverage (`IntegrationsPage.test.tsx`).
+
 ## [0.5.0] - Financial Statements & Export Engine (2026-12-26)
 
 ### Added

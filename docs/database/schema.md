@@ -23,3 +23,4 @@
 | `0009` | `migrations/0009_create_ap_ar_invoicing.sql` | Adds `customers`, `suppliers`, `invoices`, `invoice_lines`, `bills`, `bill_lines`, `payments`, and fine-grained AP/AR RBAC permissions. |
 | `0010` | `migrations/0010_create_banking_and_reconciliation.sql` | Adds `bank_accounts`, `bank_transactions` (with duplicate `import_hash`), `bank_reconciliations`, `bank_reconciliation_matches`, and banking RBAC permissions. |
 | `0011` | `migrations/0011_add_reporting_permissions.sql` | Adds `report:read` and `report:export` RBAC permissions and grants them to appropriate organization roles. |
+| `0012` | `migrations/0012_create_integrations.sql` | Adds `integrations` (with `ai_read_enabled` / `ai_write_enabled` LLM permission flags), `integration_credentials` (encrypted at rest), `integration_mappings`, `integration_sync_jobs`, `integration_sync_logs`, and integration RBAC permissions. |

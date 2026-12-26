@@ -28,6 +28,9 @@ utoipa-swagger-ui = { version = "9", features = ["axum"] }
 dotenvy = "0.15"
 thiserror = "2"
 anyhow = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "1"
+webpki-roots = "1"
 
 [dev-dependencies]
 http-body-util = "0.1"

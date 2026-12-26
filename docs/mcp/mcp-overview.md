@@ -55,6 +55,11 @@ Every `tools/call` checks:
 | `bank_reconciliation_list`, `bank_reconciliation_get`, `bank_reconciliation_start`, `bank_reconciliation_auto_match`, `bank_reconciliation_match`, `bank_reconciliation_unmatch`, `bank_reconciliation_adjust`, `bank_reconciliation_complete` | `banking:read` / `banking:manage` | Reconcile bank statements against posted GL lines and post fee/interest adjustments |
 | `report_profit_and_loss`, `report_balance_sheet`, `report_cash_flow` | `report:read` | Generate Profit & Loss, Balance Sheet, and Cash Flow (indirect/direct) statements from posted GL entries |
 | `report_export` | `report:export` | Export financial statements (`profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ar_aging`, `ap_aging`) as `csv`, `xlsx`, `pdf`, or `json` |
+| `integration_providers`, `integration_list`, `integration_status`, `integration_test_connection`, `integration_mappings_list` | `integration:read` | Inspect supported external platforms (Xero, QuickBooks, DATEV/Datav, Zoho, Sage, Exact), connection status, and ID mappings |
+| `integration_remote_read` | `integration:read` + `ai_read_enabled` | Live-read accounts, customers, suppliers, invoices, bills, or journals from a connected external platform (requires explicit LLM Read toggle) |
+| `integration_remote_write` | `integration:write` + `ai_write_enabled` | Write accounts, invoices, bills, or balanced double-entry journals directly to Xero / QuickBooks / DATEV (requires explicit LLM Write toggle) |
+| `integration_import`, `integration_export`, `integration_sync` | `integration:sync` (+ AI gates) | Synchronize data into or out of LedgerAI with mapping-based deduplication |
+| `integration_connect`, `integration_disconnect`, `integration_ai_permissions_update`, `integration_mapping_upsert` | `integration:manage` | Manage external OAuth2 connections, explicit LLM Read/Write flags, and entity mappings |
 
 ## Implemented MCP Resources & Prompts
 

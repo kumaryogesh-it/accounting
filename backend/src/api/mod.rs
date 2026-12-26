@@ -5,6 +5,7 @@ pub mod banking;
 pub mod currencies;
 pub mod error_logs;
 pub mod health;
+pub mod integrations;
 pub mod journals;
 pub mod ledger;
 pub mod mcp_tokens;
@@ -343,6 +344,48 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/reports/export",
             get(reports::export_report),
+        )
+        // External Accounting Integrations (Phase 7)
+        .route("/integrations/providers", get(integrations::list_providers))
+        .route(
+            "/organizations/{org_id}/integrations",
+            get(integrations::list_integrations).post(integrations::connect_integration),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}",
+            get(integrations::get_integration),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/disconnect",
+            post(integrations::disconnect_integration),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/ai-permissions",
+            axum::routing::patch(integrations::update_ai_permissions),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/oauth/authorize-url",
+            post(integrations::build_authorize_url),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/oauth/callback",
+            post(integrations::oauth_callback),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/test",
+            post(integrations::test_connection),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/remote",
+            get(integrations::remote_read).post(integrations::remote_write),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/sync",
+            post(integrations::run_sync),
+        )
+        .route(
+            "/organizations/{org_id}/integrations/{integration_id}/mappings",
+            get(integrations::list_mappings).post(integrations::upsert_mapping),
         )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))

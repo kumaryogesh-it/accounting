@@ -80,6 +80,21 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
             Some("report:read")
         }
         "report_export" => Some("report:export"),
+        // Phase 7: External Accounting Integrations & LLM Permission Controls
+        "integration_providers"
+        | "integration_list"
+        | "integration_test_connection"
+        | "integration_status"
+        | "integration_remote_read"
+        | "integration_mappings_list" => Some("integration:read"),
+        "integration_connect"
+        | "integration_disconnect"
+        | "integration_ai_permissions_update"
+        | "integration_mapping_upsert" => Some("integration:manage"),
+        "integration_remote_write" => Some("integration:write"),
+        "integration_import" | "integration_export" | "integration_sync" => {
+            Some("integration:sync")
+        }
         _ => None,
     }
 }

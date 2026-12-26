@@ -13,6 +13,7 @@ import {
   Landmark,
   LayoutDashboard,
   LogOut,
+  Plug,
   Plus,
   Receipt,
   Scale,
@@ -126,6 +127,12 @@ export function AppShell() {
           label: t.nav.mcp,
           icon: Bot,
           show: hasPermission("mcp_token:read"),
+        },
+        {
+          to: "/integrations",
+          label: t.nav.integrations,
+          icon: Plug,
+          show: hasPermission("integration:read"),
         },
         {
           to: "/audit",

@@ -76,5 +76,13 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET /reports/cash-flow` — Generates the Cash Flow statement supporting both `indirect` and `direct` methods with cash balance reconciliation (`report:read`).
 - `GET /reports/export` — Streams downloadable `pdf`, `xlsx`, `csv`, or `json` exports for `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ar_aging`, and `ap_aging` (`report:export`).
 
+## Phase 7: External Accounting Integrations (`/api/v1/...`)
+- `GET /integrations/providers` — Lists supported accounting connectors (`quickbooks_online`, `xero`, `datev` / `datav`, `zoho_books`, `sage`, `exact_online`) and their OAuth2 / API schemas.
+- `GET/POST /organizations/{org_id}/integrations` & `GET /integrations/{id}` — Lists, configures/connects, and inspects external accounting connections (`integration:read` / `integration:manage`).
+- `POST .../disconnect`, `PATCH .../ai-permissions` — Revokes credentials and toggles explicit per-connector LLM Read (`ai_read_enabled`) and LLM Write (`ai_write_enabled`) flags (`integration:manage`).
+- `POST .../oauth/authorize-url`, `POST .../oauth/callback`, `POST .../test` — Builds OAuth2 (and PKCE) authorize URLs, exchanges tokens, and tests live connectivity.
+- `GET/POST .../remote` — Directly reads normalized entities (`accounts`, `customers`, `suppliers`, `invoices`, `bills`, `journals`) or writes accounts, invoices, bills, and balanced journals to external platforms (`integration:read` / `integration:write`).
+- `POST .../sync`, `GET/POST .../mappings` — Runs `import`, `export`, or `bidirectional` synchronization jobs and manages ID mappings (`integration:sync` / `integration:manage`).
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

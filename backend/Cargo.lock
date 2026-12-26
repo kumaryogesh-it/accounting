@@ -17,6 +17,8 @@ dependencies = [
  "jsonwebtoken",
  "rand 0.8.8",
  "rust_decimal",
+ "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -31,6 +33,7 @@ dependencies = [
  "utoipa-swagger-ui",
  "uuid",
  "validator",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
