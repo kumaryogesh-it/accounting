@@ -18,8 +18,8 @@ use crate::modules::{
     rbac::service::RbacService,
     reporting::model::{
         BalanceSheetQuery, BalanceSheetReport, CashFlowLine, CashFlowQuery, CashFlowReport,
-        ExportReportQuery, ExportedFile, ProfitAndLossQuery, ProfitAndLossReport,
-        StatementAccountLine,
+        ExportReportQuery, ExportedFile, LedgerActivityAccountRow, LedgerActivityQuery,
+        LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport, StatementAccountLine,
     },
 };
 
@@ -775,6 +775,177 @@ impl ReportingService {
         })
     }
 
+    /// Generates a Per-Ledger (General Ledger Activity) report showing transaction counts, debits, credits,
+    /// opening/closing balances, and last transaction date for every ledger account in the period.
+    pub async fn ledger_activity(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        query: LedgerActivityQuery,
+    ) -> Result<LedgerActivityReport, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "report:read").await?;
+
+        let today = Utc::now().date_naive();
+        let from_date = query
+            .from_date
+            .unwrap_or_else(|| NaiveDate::from_ymd_opt(today.year(), 1, 1).unwrap());
+        let to_date = query.to_date.unwrap_or(today);
+        if to_date < from_date {
+            return Err(AppError::Validation(
+                "to_date must be on or after from_date".to_string(),
+            ));
+        }
+
+        let (org_label, target_ccy, fx_rate, dp) = org_info_and_rate(
+            pool,
+            ctx.tenant_id,
+            org_id,
+            query.reporting_currency.as_deref(),
+            to_date,
+        )
+        .await?;
+
+        #[derive(sqlx::FromRow)]
+        struct LedgerAggRow {
+            account_id: Uuid,
+            code: String,
+            name: String,
+            account_type: String,
+            normal_balance: String,
+            base_opening: Decimal,
+            prior_debit: Decimal,
+            prior_credit: Decimal,
+            period_debit: Decimal,
+            period_credit: Decimal,
+            transaction_count: i64,
+            journal_line_count: i64,
+            last_transaction_date: Option<NaiveDate>,
+        }
+
+        let account_type_filter = query
+            .account_type
+            .as_deref()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
+        let search_filter = query
+            .search
+            .as_deref()
+            .map(|s| format!("%{}%", s.trim()))
+            .filter(|s| s != "%%");
+
+        let rows = sqlx::query_as::<_, LedgerAggRow>(
+            r#"
+            SELECT coa.id AS account_id,
+                   coa.code,
+                   coa.name,
+                   coa.account_type,
+                   coa.normal_balance,
+                   coa.opening_balance AS base_opening,
+                   COALESCE(SUM(CASE WHEN je.id IS NOT NULL AND je.posting_date < $3 THEN jl.functional_debit ELSE 0 END), 0) AS prior_debit,
+                   COALESCE(SUM(CASE WHEN je.id IS NOT NULL AND je.posting_date < $3 THEN jl.functional_credit ELSE 0 END), 0) AS prior_credit,
+                   COALESCE(SUM(CASE WHEN je.id IS NOT NULL AND je.posting_date >= $3 AND je.posting_date <= $4 THEN jl.functional_debit ELSE 0 END), 0) AS period_debit,
+                   COALESCE(SUM(CASE WHEN je.id IS NOT NULL AND je.posting_date >= $3 AND je.posting_date <= $4 THEN jl.functional_credit ELSE 0 END), 0) AS period_credit,
+                   COUNT(DISTINCT CASE WHEN je.id IS NOT NULL AND je.posting_date >= $3 AND je.posting_date <= $4 THEN je.id END) AS transaction_count,
+                   COUNT(CASE WHEN je.id IS NOT NULL AND je.posting_date >= $3 AND je.posting_date <= $4 THEN jl.id END) AS journal_line_count,
+                   MAX(CASE WHEN je.id IS NOT NULL AND je.posting_date >= $3 AND je.posting_date <= $4 THEN je.posting_date END) AS last_transaction_date
+            FROM chart_of_accounts coa
+            LEFT JOIN journal_lines jl ON jl.account_id = coa.id
+            LEFT JOIN journal_entries je
+                   ON je.id = jl.journal_entry_id
+                  AND je.status IN ('posted', 'reversed')
+            WHERE coa.tenant_id = $1 AND coa.organization_id = $2 AND coa.is_active = TRUE
+              AND ($5::text IS NULL OR coa.account_type = $5)
+              AND ($6::text IS NULL OR coa.code ILIKE $6 OR coa.name ILIKE $6)
+            GROUP BY coa.id, coa.code, coa.name, coa.account_type, coa.normal_balance, coa.opening_balance
+            ORDER BY coa.code ASC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(from_date)
+        .bind(to_date)
+        .bind(account_type_filter.as_deref())
+        .bind(search_filter.as_deref())
+        .fetch_all(pool)
+        .await?;
+
+        let include_zero = query.include_zero_activity.unwrap_or(false);
+        let mut accounts = Vec::new();
+        let mut total_debits = Decimal::ZERO;
+        let mut total_credits = Decimal::ZERO;
+        let mut active_ledger_count = 0usize;
+
+        for r in rows {
+            let (open_bal, period_dr, period_cr, net_chg, close_bal) = compute_ledger_balances(
+                &r.normal_balance,
+                r.base_opening,
+                r.prior_debit,
+                r.prior_credit,
+                r.period_debit,
+                r.period_credit,
+                fx_rate,
+                dp,
+            );
+
+            let has_activity =
+                r.transaction_count > 0 || open_bal != Decimal::ZERO || close_bal != Decimal::ZERO;
+            if r.transaction_count > 0 {
+                active_ledger_count += 1;
+            }
+            if !include_zero && !has_activity {
+                continue;
+            }
+
+            total_debits += period_dr;
+            total_credits += period_cr;
+
+            accounts.push(LedgerActivityAccountRow {
+                account_id: r.account_id,
+                code: r.code,
+                name: r.name,
+                account_type: r.account_type,
+                normal_balance: r.normal_balance,
+                opening_balance: open_bal,
+                transaction_count: r.transaction_count,
+                journal_line_count: r.journal_line_count,
+                debit_total: period_dr,
+                credit_total: period_cr,
+                net_change: net_chg,
+                closing_balance: close_bal,
+                last_transaction_date: r.last_transaction_date,
+            });
+        }
+
+        let distinct_period_tx: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM journal_entries je
+            WHERE je.tenant_id = $1 AND je.organization_id = $2
+              AND je.status IN ('posted', 'reversed')
+              AND je.posting_date >= $3 AND je.posting_date <= $4
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(from_date)
+        .bind(to_date)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(LedgerActivityReport {
+            organization_id: org_id,
+            organization_name: org_label,
+            currency_code: target_ccy,
+            from_date,
+            to_date,
+            active_ledger_count,
+            total_transaction_count: distinct_period_tx,
+            total_debits,
+            total_credits,
+            accounts,
+        })
+    }
+
     /// Exports any core financial statement in CSV, XLSX, PDF, or JSON with full report metadata.
     pub async fn export_report(
         pool: &PgPool,
@@ -1110,9 +1281,70 @@ impl ReportingService {
                 };
                 (table, serde_json::to_vec_pretty(&rpt).unwrap_or_default())
             }
+            "ledger_summary" => {
+                let rpt = Self::ledger_activity(
+                    pool,
+                    ctx,
+                    org_id,
+                    LedgerActivityQuery {
+                        from_date: query.from_date,
+                        to_date: query.to_date,
+                        account_type: None,
+                        search: None,
+                        include_zero_activity: Some(false),
+                        reporting_currency: query.reporting_currency,
+                    },
+                )
+                .await?;
+                let mut rows: Vec<Vec<String>> = rpt
+                    .accounts
+                    .iter()
+                    .map(|a| {
+                        vec![
+                            format!("{} {}", a.code, a.name),
+                            a.account_type.clone(),
+                            a.transaction_count.to_string(),
+                            a.opening_balance.to_string(),
+                            a.debit_total.to_string(),
+                            a.credit_total.to_string(),
+                            a.net_change.to_string(),
+                            a.closing_balance.to_string(),
+                        ]
+                    })
+                    .collect();
+                rows.push(vec![
+                    "Total Posted Period Activity".to_string(),
+                    "".to_string(),
+                    rpt.total_transaction_count.to_string(),
+                    "".to_string(),
+                    rpt.total_debits.to_string(),
+                    rpt.total_credits.to_string(),
+                    "".to_string(),
+                    "".to_string(),
+                ]);
+                let table = ExportTable {
+                    title: "Per-Ledger Transaction Summary".to_string(),
+                    organization_label: rpt.organization_name.clone(),
+                    period_label: format!("{} to {}", rpt.from_date, rpt.to_date),
+                    currency_code: rpt.currency_code.clone(),
+                    generated_at: generated_at.clone(),
+                    headers: vec![
+                        "Ledger Account".to_string(),
+                        "Type".to_string(),
+                        "Transactions".to_string(),
+                        "Opening".to_string(),
+                        "Debits".to_string(),
+                        "Credits".to_string(),
+                        "Net Change".to_string(),
+                        "Closing".to_string(),
+                    ],
+                    rows,
+                };
+                (table, serde_json::to_vec_pretty(&rpt).unwrap_or_default())
+            }
             _ => {
                 return Err(AppError::Validation(
-                    "Unsupported report type. Choose profit_and_loss, balance_sheet, cash_flow, trial_balance, ar_aging, or ap_aging"
+                    "Unsupported report type. Choose profit_and_loss, balance_sheet, cash_flow, trial_balance, ledger_summary, ar_aging, or ap_aging"
                         .to_string(),
                 ))
             }
@@ -1135,5 +1367,60 @@ impl ReportingService {
             content_type,
             bytes,
         })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compute_ledger_balances(
+    normal_balance: &str,
+    base_opening: Decimal,
+    prior_debit: Decimal,
+    prior_credit: Decimal,
+    period_debit: Decimal,
+    period_credit: Decimal,
+    fx_rate: Decimal,
+    dp: u32,
+) -> (Decimal, Decimal, Decimal, Decimal, Decimal) {
+    let raw_prior_net = if normal_balance == "debit" {
+        base_opening + prior_debit - prior_credit
+    } else {
+        base_opening + prior_credit - prior_debit
+    };
+    let raw_period_net = if normal_balance == "debit" {
+        period_debit - period_credit
+    } else {
+        period_credit - period_debit
+    };
+    let open = (raw_prior_net * fx_rate).round_dp(dp);
+    let dr = (period_debit * fx_rate).round_dp(dp);
+    let cr = (period_credit * fx_rate).round_dp(dp);
+    let net_chg = (raw_period_net * fx_rate).round_dp(dp);
+    let close = open + net_chg;
+    (open, dr, cr, net_chg, close)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn computes_per_ledger_opening_movement_and_closing_balances() {
+        // Debit-normal asset account: base_opening=100, prior_dr=500, prior_cr=200 => opening=400
+        // period_dr=1200, period_cr=300 => net_change=900, closing=1300
+        let (open, dr, cr, chg, close) = compute_ledger_balances(
+            "debit",
+            Decimal::new(100, 0),
+            Decimal::new(500, 0),
+            Decimal::new(200, 0),
+            Decimal::new(1200, 0),
+            Decimal::new(300, 0),
+            Decimal::ONE,
+            2,
+        );
+        assert_eq!(open, Decimal::new(40000, 2));
+        assert_eq!(dr, Decimal::new(120000, 2));
+        assert_eq!(cr, Decimal::new(30000, 2));
+        assert_eq!(chg, Decimal::new(90000, 2));
+        assert_eq!(close, Decimal::new(130000, 2));
     }
 }

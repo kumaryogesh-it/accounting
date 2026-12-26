@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.1] - Per-Ledger Activity & Transaction Count Reporting (2026-12-26)
+
+### Added
+- Added `ReportingService::ledger_activity` (`GET /api/v1/organizations/{org_id}/reports/ledger-activity`), `report_general_ledger` MCP tool, and `ledger_summary` multi-format export (`PDF`, `XLSX`, `CSV`, `JSON`) tracking per-ledger transaction counts (`COUNT(DISTINCT je.id)`), journal line counts, opening/closing balances, debits, credits, net movement, and last transaction date.
+- Added **Per-Ledger Activity** tab to `ReportsPage` (`/reports`) with KPI summary cards, account type & search filters, zero-activity toggle, and one-click transaction drill-down modal, plus unit, integration, and Vitest coverage.
+
 ## [0.8.0] - Country-Specific GST / VAT & Tax Compliance Module (2026-12-26)
 
 ### Added

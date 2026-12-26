@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownUp,
   BarChart3,
+  BookOpen,
   CheckCircle2,
   Clock,
   Download,
@@ -34,7 +35,13 @@ import {
   Tabs,
 } from "../components/ui";
 
-type ReportTab = "profit_and_loss" | "balance_sheet" | "cash_flow" | "trial_balance" | "aging";
+type ReportTab =
+  | "profit_and_loss"
+  | "balance_sheet"
+  | "cash_flow"
+  | "trial_balance"
+  | "ledger_summary"
+  | "aging";
 
 interface DrillDownTarget {
   accountId: string;
@@ -174,6 +181,9 @@ export function ReportsPage() {
   const [cashFlowMethod, setCashFlowMethod] = useState<"indirect" | "direct">("indirect");
   const [reportingCurrency, setReportingCurrency] = useState("");
   const [agingKind, setAgingKind] = useState<"ar_aging" | "ap_aging">("ar_aging");
+  const [ledgerAccountType, setLedgerAccountType] = useState("");
+  const [ledgerSearch, setLedgerSearch] = useState("");
+  const [includeZeroLedger, setIncludeZeroLedger] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [drillDown, setDrillDown] = useState<DrillDownTarget | null>(null);
@@ -237,6 +247,29 @@ export function ReportsPage() {
     enabled: Boolean(activeOrgId) && tab === "trial_balance" && hasPermission("ledger:read"),
   });
 
+  const { data: ledgerActivity, isLoading: loadingLedgerSummary } = useQuery({
+    queryKey: [
+      "report-ledger-summary",
+      activeOrgId,
+      fromDate,
+      toDate,
+      ledgerAccountType,
+      ledgerSearch,
+      includeZeroLedger,
+      reportingCurrency,
+    ],
+    queryFn: () =>
+      api.getLedgerActivity(activeOrgId!, {
+        from_date: fromDate || undefined,
+        to_date: toDate || undefined,
+        account_type: ledgerAccountType || undefined,
+        search: ledgerSearch || undefined,
+        include_zero_activity: includeZeroLedger,
+        reporting_currency: reportingCurrency || undefined,
+      }),
+    enabled: Boolean(activeOrgId) && tab === "ledger_summary" && canReadReports,
+  });
+
   const { data: arAging } = useQuery({
     queryKey: ["report-ar-aging", activeOrgId, asOfDate],
     queryFn: () => api.getArAging(activeOrgId!, asOfDate || undefined),
@@ -286,8 +319,14 @@ export function ReportsPage() {
       await api.downloadReportExport(activeOrgId, {
         report: reportName,
         format,
-        from_date: tab === "profit_and_loss" || tab === "cash_flow" ? fromDate : undefined,
-        to_date: tab === "profit_and_loss" || tab === "cash_flow" ? toDate : undefined,
+        from_date:
+          tab === "profit_and_loss" || tab === "cash_flow" || tab === "ledger_summary"
+            ? fromDate
+            : undefined,
+        to_date:
+          tab === "profit_and_loss" || tab === "cash_flow" || tab === "ledger_summary"
+            ? toDate
+            : undefined,
         as_of_date:
           tab === "balance_sheet" || tab === "trial_balance" || tab === "aging"
             ? asOfDate
@@ -340,6 +379,7 @@ export function ReportsPage() {
           { id: "balance_sheet", label: "Balance Sheet", icon: <Scale className="w-4 h-4" /> },
           { id: "cash_flow", label: "Cash Flow", icon: <ArrowDownUp className="w-4 h-4" /> },
           { id: "trial_balance", label: "Trial Balance", icon: <FileSpreadsheet className="w-4 h-4" /> },
+          { id: "ledger_summary", label: "Per-Ledger Activity", icon: <BookOpen className="w-4 h-4" /> },
           { id: "aging", label: "AR & AP Aging", icon: <Clock className="w-4 h-4" /> },
         ]}
       />
@@ -347,7 +387,7 @@ export function ReportsPage() {
       {/* Filters Toolbar */}
       <Card>
         <CardBody className="flex flex-wrap items-end gap-4 py-3.5">
-          {(tab === "profit_and_loss" || tab === "cash_flow") && (
+          {(tab === "profit_and_loss" || tab === "cash_flow" || tab === "ledger_summary") && (
             <>
               <Field label="From Date" className="w-40">
                 <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
@@ -355,6 +395,40 @@ export function ReportsPage() {
               <Field label="To Date" className="w-40">
                 <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
               </Field>
+            </>
+          )}
+
+          {tab === "ledger_summary" && (
+            <>
+              <Field label="Account Type" className="w-44">
+                <Select
+                  value={ledgerAccountType}
+                  onChange={(e) => setLedgerAccountType(e.target.value)}
+                >
+                  <option value="">All Ledger Types</option>
+                  <option value="assets">Assets</option>
+                  <option value="liabilities">Liabilities</option>
+                  <option value="equity">Equity</option>
+                  <option value="revenue">Revenue</option>
+                  <option value="cost_of_goods_sold">COGS</option>
+                  <option value="expenses">Expenses</option>
+                </Select>
+              </Field>
+              <Field label="Search Ledger" className="w-52">
+                <Input
+                  value={ledgerSearch}
+                  onChange={(e) => setLedgerSearch(e.target.value)}
+                  placeholder="Code or account name..."
+                />
+              </Field>
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] pb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeZeroLedger}
+                  onChange={(e) => setIncludeZeroLedger(e.target.checked)}
+                />
+                <span>Include zero-activity ledgers</span>
+              </label>
             </>
           )}
 
@@ -959,6 +1033,156 @@ export function ReportsPage() {
             </div>
           )}
         </Card>
+      )}
+
+      {/* Per-Ledger Activity */}
+      {tab === "ledger_summary" && (
+        <div className="space-y-6">
+          {loadingLedgerSummary && (
+            <div className="text-sm text-[var(--text-muted)]">
+              Calculating per-ledger transaction counts and balances...
+            </div>
+          )}
+          {ledgerActivity && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <StatCard
+                  label="Active Ledgers"
+                  value={ledgerActivity.active_ledger_count}
+                  icon={<BookOpen className="w-4 h-4" />}
+                  tone="brand"
+                  hint={`${ledgerActivity.accounts.length} ledgers displayed`}
+                />
+                <StatCard
+                  label="Total Posted Transactions"
+                  value={ledgerActivity.total_transaction_count}
+                  hint={`${ledgerActivity.from_date} to ${ledgerActivity.to_date}`}
+                />
+                <StatCard
+                  label="Period Total Debits"
+                  value={`${ledgerActivity.total_debits} ${ledgerActivity.currency_code}`}
+                />
+                <StatCard
+                  label="Period Total Credits"
+                  value={`${ledgerActivity.total_credits} ${ledgerActivity.currency_code}`}
+                  tone={
+                    ledgerActivity.total_debits === ledgerActivity.total_credits
+                      ? "success"
+                      : "warning"
+                  }
+                />
+              </div>
+
+              <Card className="overflow-hidden">
+                <CardHeader
+                  title="Per-Ledger Transaction Volume & Balances"
+                  subtitle="Click any ledger account row to inspect every posted journal transaction in this period."
+                  action={<Badge variant="neutral">{ledgerActivity.currency_code}</Badge>}
+                />
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      <tr>
+                        <th className="px-4 py-2.5 font-semibold">Code</th>
+                        <th className="px-4 py-2.5 font-semibold">Ledger Account</th>
+                        <th className="px-4 py-2.5 font-semibold">Type</th>
+                        <th className="px-4 py-2.5 font-semibold text-right">Transactions</th>
+                        <th className="px-4 py-2.5 font-semibold text-right">Opening</th>
+                        <th className="px-4 py-2.5 font-semibold text-right">Debits</th>
+                        <th className="px-4 py-2.5 font-semibold text-right">Credits</th>
+                        <th className="px-4 py-2.5 font-semibold text-right">Closing</th>
+                        <th className="px-4 py-2.5 font-semibold">Last Tx</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {ledgerActivity.accounts.map((row) => (
+                        <tr
+                          key={row.account_id}
+                          onClick={() =>
+                            setDrillDown({
+                              accountId: row.account_id,
+                              code: row.code,
+                              name: row.name,
+                              fromDate: ledgerActivity.from_date,
+                              toDate: ledgerActivity.to_date,
+                            })
+                          }
+                          className="hover:bg-brand-50/40 dark:hover:bg-brand-500/10 cursor-pointer transition-colors"
+                        >
+                          <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                            {row.code}
+                          </td>
+                          <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                            <div>{row.name}</div>
+                            <span className="text-[11px] font-normal text-brand-600 dark:text-brand-400">
+                              View transactions
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs uppercase text-[var(--text-muted)]">
+                            {row.account_type}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <Badge variant={row.transaction_count > 0 ? "brand" : "neutral"}>
+                              {row.transaction_count} tx
+                            </Badge>
+                            {row.journal_line_count !== row.transaction_count && (
+                              <div className="text-[10px] text-[var(--text-muted)] mt-0.5 font-mono">
+                                {row.journal_line_count} lines
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-secondary)]">
+                            {row.opening_balance}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                            {row.debit_total}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                            {row.credit_total}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-right tabular-nums font-semibold text-[var(--text-primary)]">
+                            {row.closing_balance}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                            {row.last_transaction_date ?? "—"}
+                          </td>
+                        </tr>
+                      ))}
+                      {ledgerActivity.accounts.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={9}
+                            className="px-4 py-6 text-center text-xs text-[var(--text-muted)]"
+                          >
+                            No ledger transactions match the selected filters.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
+                      <tr>
+                        <td colSpan={3} className="px-4 py-2.5">
+                          Period Totals
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono">
+                          {ledgerActivity.total_transaction_count} tx
+                        </td>
+                        <td />
+                        <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                          {ledgerActivity.total_debits}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                          {ledgerActivity.total_credits}
+                        </td>
+                        <td colSpan={2} />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </Card>
+            </>
+          )}
+        </div>
       )}
 
       {/* AR / AP Aging */}

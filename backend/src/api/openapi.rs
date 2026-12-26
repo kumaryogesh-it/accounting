@@ -74,7 +74,8 @@ use crate::modules::{
     },
     rbac::model::{Permission, Role, RoleWithPermissions},
     reporting::model::{
-        BalanceSheetReport, CashFlowLine, CashFlowReport, ProfitAndLossReport, StatementAccountLine,
+        BalanceSheetReport, CashFlowLine, CashFlowReport, LedgerActivityAccountRow,
+        LedgerActivityReport, ProfitAndLossReport, StatementAccountLine,
     },
     taxation::model::{
         AddTaxRateVersionRequest, BootstrapCountryTaxesRequest, CalculateTaxRequest,
@@ -218,6 +219,7 @@ impl Modify for BearerSecurityAddon {
         crate::api::reports::profit_and_loss,
         crate::api::reports::balance_sheet,
         crate::api::reports::cash_flow,
+        crate::api::reports::ledger_activity,
         crate::api::reports::export_report,
         crate::api::integrations::list_providers,
         crate::api::integrations::list_integrations,
@@ -381,6 +383,8 @@ impl Modify for BearerSecurityAddon {
             BalanceSheetReport,
             CashFlowLine,
             CashFlowReport,
+            LedgerActivityAccountRow,
+            LedgerActivityReport,
             IntegrationProvider,
             ProviderCatalogEntry,
             IntegrationRecord,

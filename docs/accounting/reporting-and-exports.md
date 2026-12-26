@@ -26,6 +26,9 @@ Implemented in `backend/src/modules/reporting/service.rs` and `backend/src/commo
     - **Direct**: Categorizes counter-lines of posted journals touching cash/bank accounts (`code LIKE '10%' OR reporting_classification ILIKE '%cash%'`) directly into Operating, Investing, and Financing cash inflows/outflows.
   - Verifies `reconciles_to_cash = (opening_cash_balance + net_change_in_cash == closing_cash_balance)`.
 
+- **`ReportingService::ledger_activity(pool, ctx, org_id, query: LedgerActivityQuery) -> Result<LedgerActivityReport, AppError>`**:
+  - Aggregates per-ledger activity across `chart_of_accounts` for `[from_date, to_date]`: prior opening balance, `COUNT(DISTINCT je.id)` (`transaction_count`), `COUNT(jl.id)` (`journal_line_count`), period debits/credits, signed `net_change`, `closing_balance`, and `last_transaction_date`, with `account_type`, `search`, `include_zero_activity`, and `reporting_currency` translation (`compute_ledger_balances`).
+
 - **`ReportingService::export_report(pool, ctx, org_id, query: ExportReportQuery) -> Result<ExportedFile, AppError>`**:
-  - Exports `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ar_aging`, or `ap_aging` into `csv` (`render_csv`), `xlsx` (`render_xlsx`), `pdf` (`render_pdf`), or `json` (`serde_json::to_vec_pretty`).
+  - Exports `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ledger_summary`, `ar_aging`, or `ap_aging` into `csv` (`render_csv`), `xlsx` (`render_xlsx`), `pdf` (`render_pdf`), or `json` (`serde_json::to_vec_pretty`).
   - Preserves report title, organization name/code, period/as-of date, currency code, and UTC generation timestamp.

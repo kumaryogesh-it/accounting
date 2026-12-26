@@ -176,6 +176,34 @@ function renderReports() {
     closing_cash_balance: "9500.00",
     reconciles_to_cash: true,
   });
+  vi.spyOn(api, "getLedgerActivity").mockResolvedValue({
+    organization_id: "o1",
+    organization_name: "Acme US",
+    currency_code: "USD",
+    from_date: "2026-01-01",
+    to_date: "2026-12-31",
+    active_ledger_count: 1,
+    total_transaction_count: 2,
+    total_debits: "12000.00",
+    total_credits: "12000.00",
+    accounts: [
+      {
+        account_id: "acc-rev",
+        code: "4000",
+        name: "Consulting Revenue",
+        account_type: "revenue",
+        normal_balance: "credit",
+        opening_balance: "0.00",
+        transaction_count: 2,
+        journal_line_count: 2,
+        debit_total: "0.00",
+        credit_total: "12000.00",
+        net_change: "12000.00",
+        closing_balance: "12000.00",
+        last_transaction_date: "2026-06-01",
+      },
+    ],
+  });
   vi.spyOn(api, "listLedgerEntries").mockResolvedValue({
     items: [
       {
@@ -243,5 +271,9 @@ describe("ReportsPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cash Flow" }));
     expect(await screen.findByText("Operating Cash Flow")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Per-Ledger Activity" }));
+    expect(await screen.findByText("Per-Ledger Transaction Volume & Balances")).toBeInTheDocument();
+    expect((await screen.findAllByText("2 tx")).length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -7,7 +7,10 @@ use uuid::Uuid;
 use crate::common::{context::AuthContext, error::AppError, export::encode_base64};
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::reporting::{
-    model::{BalanceSheetQuery, CashFlowQuery, ExportReportQuery, ProfitAndLossQuery},
+    model::{
+        BalanceSheetQuery, CashFlowQuery, ExportReportQuery, LedgerActivityQuery,
+        ProfitAndLossQuery,
+    },
     service::ReportingService,
 };
 
@@ -66,8 +69,26 @@ pub fn reporting_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "report_general_ledger",
+            description: "Generate Per-Ledger Activity summary showing transaction counts, journal lines, debits, credits, opening/closing balances, and last transaction date per account.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "from_date": { "type": "string", "format": "date" },
+                    "to_date": { "type": "string", "format": "date" },
+                    "account_type": { "type": "string" },
+                    "search": { "type": "string" },
+                    "include_zero_activity": { "type": "boolean" },
+                    "reporting_currency": { "type": "string" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "report_export",
-            description: "Export a financial report (profit_and_loss, balance_sheet, cash_flow, trial_balance, ar_aging, ap_aging) as CSV, XLSX, PDF, or JSON.",
+            description: "Export a financial report (profit_and_loss, balance_sheet, cash_flow, trial_balance, ledger_summary, ar_aging, ap_aging) as CSV, XLSX, PDF, or JSON.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id", "report", "format"],
@@ -75,7 +96,7 @@ pub fn reporting_tool_definitions() -> Vec<McpToolDefinition> {
                     "organization_id": org_prop(),
                     "report": {
                         "type": "string",
-                        "enum": ["profit_and_loss", "balance_sheet", "cash_flow", "trial_balance", "ar_aging", "ap_aging"]
+                        "enum": ["profit_and_loss", "balance_sheet", "cash_flow", "trial_balance", "ledger_summary", "ar_aging", "ap_aging"]
                     },
                     "format": { "type": "string", "enum": ["csv", "xlsx", "pdf", "json"] },
                     "from_date": { "type": "string", "format": "date" },
@@ -117,6 +138,16 @@ struct CfArgs {
     from_date: Option<NaiveDate>,
     to_date: Option<NaiveDate>,
     method: Option<String>,
+    reporting_currency: Option<String>,
+}
+#[derive(Deserialize)]
+struct LedgerSummaryArgs {
+    organization_id: Uuid,
+    from_date: Option<NaiveDate>,
+    to_date: Option<NaiveDate>,
+    account_type: Option<String>,
+    search: Option<String>,
+    include_zero_activity: Option<bool>,
     reporting_currency: Option<String>,
 }
 #[derive(Deserialize)]
@@ -187,6 +218,27 @@ pub async fn call_reporting_tool(
                         from_date: a.from_date,
                         to_date: a.to_date,
                         method: a.method,
+                        reporting_currency: a.reporting_currency,
+                    },
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "report_general_ledger" => Some(
+            async {
+                let a: LedgerSummaryArgs = parse(arguments)?;
+                let r = ReportingService::ledger_activity(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    LedgerActivityQuery {
+                        from_date: a.from_date,
+                        to_date: a.to_date,
+                        account_type: a.account_type,
+                        search: a.search,
+                        include_zero_activity: a.include_zero_activity,
                         reporting_currency: a.reporting_currency,
                     },
                 )

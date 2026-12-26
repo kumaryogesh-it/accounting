@@ -470,4 +470,58 @@ async fn test_financial_statements_exports_isolation_and_mcp_parity() {
     assert_eq!(exp_data["content_type"], "application/pdf");
     assert_eq!(exp_data["encoding"], "base64");
     assert!(exp_data["content"].as_str().unwrap().len() > 50);
+
+    // Per-Ledger Activity Report (transaction counts per ledger + opening/closing balances)
+    let (st, la) = send_json(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/organizations/{}/reports/ledger-activity?from_date=2026-01-01&to_date=2026-03-31",
+            org_id
+        ),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "ledger-activity failed: {}", la);
+    assert_eq!(dec(&la["total_debits"]), dec(&la["total_credits"]));
+    let la_accounts = la["accounts"].as_array().unwrap();
+    let cash_row = la_accounts
+        .iter()
+        .find(|a| a["code"] == "1010")
+        .expect("cash ledger row present");
+    assert!(cash_row["transaction_count"].as_i64().unwrap() >= 3);
+    assert_eq!(dec(&cash_row["closing_balance"]), Decimal::new(5950000, 2));
+
+    let (st_exp, ct_exp, csv_bytes) = send_bytes(
+        &app,
+        &format!(
+            "/api/v1/organizations/{}/reports/export?report=ledger_summary&format=csv&from_date=2026-01-01&to_date=2026-03-31",
+            org_id
+        ),
+        &token,
+    )
+    .await;
+    assert_eq!(st_exp, StatusCode::OK);
+    assert!(ct_exp.contains("text/csv"));
+    let csv_str = String::from_utf8(csv_bytes).unwrap();
+    assert!(csv_str.contains("Per-Ledger Transaction Summary"));
+    assert!(csv_str.contains("1010"));
+
+    let (st_mcp_gl, mcp_gl) = mcp_call(
+        &app,
+        mcp_tok,
+        105,
+        "report_general_ledger",
+        json!({
+            "organization_id": org_id,
+            "from_date": "2026-01-01",
+            "to_date": "2026-03-31"
+        }),
+    )
+    .await;
+    assert_eq!(st_mcp_gl, StatusCode::OK);
+    let gl_data: Value =
+        serde_json::from_str(mcp_gl["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(gl_data["total_transaction_count"].as_i64().unwrap() >= 3);
 }

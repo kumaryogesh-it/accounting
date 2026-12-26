@@ -1196,3 +1196,32 @@ export interface TaxReturn {
   created_at: string;
   updated_at: string;
 }
+
+export interface LedgerActivityAccountRow {
+  account_id: string;
+  code: string;
+  name: string;
+  account_type: string;
+  normal_balance: string;
+  opening_balance: string;
+  transaction_count: number;
+  journal_line_count: number;
+  debit_total: string;
+  credit_total: string;
+  net_change: string;
+  closing_balance: string;
+  last_transaction_date: string | null;
+}
+
+export interface LedgerActivityReport {
+  organization_id: string;
+  organization_name: string;
+  currency_code: string;
+  from_date: string;
+  to_date: string;
+  active_ledger_count: number;
+  total_transaction_count: number;
+  total_debits: string;
+  total_credits: string;
+  accounts: LedgerActivityAccountRow[];
+}

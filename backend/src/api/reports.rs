@@ -11,7 +11,7 @@ use crate::middleware::auth::{AppState, AuthenticatedUser};
 use crate::modules::reporting::{
     model::{
         BalanceSheetQuery, BalanceSheetReport, CashFlowQuery, CashFlowReport, ExportReportQuery,
-        ProfitAndLossQuery, ProfitAndLossReport,
+        LedgerActivityQuery, LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport,
     },
     service::ReportingService,
 };
@@ -67,6 +67,24 @@ pub async fn cash_flow(
     Query(query): Query<CashFlowQuery>,
 ) -> Result<Json<CashFlowReport>, AppError> {
     let res = ReportingService::cash_flow(&state.pool, &ctx, org_id, query).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/reports/ledger-activity",
+    tag = "Reporting",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID"), LedgerActivityQuery),
+    responses((status = 200, description = "Per-Ledger Transaction Summary Report", body = LedgerActivityReport))
+)]
+pub async fn ledger_activity(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(query): Query<LedgerActivityQuery>,
+) -> Result<Json<LedgerActivityReport>, AppError> {
+    let res = ReportingService::ledger_activity(&state.pool, &ctx, org_id, query).await?;
     Ok(Json(res))
 }
 

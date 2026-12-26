@@ -74,7 +74,8 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET /reports/profit-and-loss` — Generates the Profit & Loss (Income) statement from posted General Ledger lines with optional comparative period variance, `% of revenue`, and reporting currency translation (`report:read`).
 - `GET /reports/balance-sheet` — Generates the Balance Sheet (`Assets = Liabilities + Equity`, including Current Period Earnings) as of a date with optional comparative period (`report:read`).
 - `GET /reports/cash-flow` — Generates the Cash Flow statement supporting both `indirect` and `direct` methods with cash balance reconciliation (`report:read`).
-- `GET /reports/export` — Streams downloadable `pdf`, `xlsx`, `csv`, or `json` exports for `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ar_aging`, and `ap_aging` (`report:export`).
+- `GET /reports/ledger-activity` — Generates the Per-Ledger Transaction Summary showing transaction counts, journal line counts, opening/closing balances, debits, credits, and last transaction date per account (`report:read`).
+- `GET /reports/export` — Streams downloadable `pdf`, `xlsx`, `csv`, or `json` exports for `profit_and_loss`, `balance_sheet`, `cash_flow`, `trial_balance`, `ledger_summary`, `ar_aging`, and `ap_aging` (`report:export`).
 
 ## Phase 7: External Accounting Integrations (`/api/v1/...`)
 - `GET /integrations/providers` — Lists supported accounting connectors (`quickbooks_online`, `xero`, `datev` / `datav`, `zoho_books`, `sage`, `exact_online`) and their OAuth2 / API schemas.

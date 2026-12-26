@@ -345,6 +345,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             get(reports::cash_flow),
         )
         .route(
+            "/organizations/{org_id}/reports/ledger-activity",
+            get(reports::ledger_activity),
+        )
+        .route(
             "/organizations/{org_id}/reports/export",
             get(reports::export_report),
         )

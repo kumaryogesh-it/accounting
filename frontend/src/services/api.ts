@@ -37,6 +37,7 @@ import type {
   InvoiceDetail,
   JournalEntry,
   JournalEntryDetail,
+  LedgerActivityReport,
   McpTokenRecord,
   MeResponse,
   Organization,
@@ -999,10 +1000,44 @@ export const api = {
     );
   },
 
+  getLedgerActivity: (
+    orgId: string,
+    params?: {
+      from_date?: string;
+      to_date?: string;
+      account_type?: string;
+      search?: string;
+      include_zero_activity?: boolean;
+      reporting_currency?: string;
+    }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.from_date) qs.set("from_date", params.from_date);
+    if (params?.to_date) qs.set("to_date", params.to_date);
+    if (params?.account_type) qs.set("account_type", params.account_type);
+    if (params?.search) qs.set("search", params.search);
+    if (params?.include_zero_activity !== undefined) {
+      qs.set("include_zero_activity", String(params.include_zero_activity));
+    }
+    if (params?.reporting_currency) qs.set("reporting_currency", params.reporting_currency);
+    return request<LedgerActivityReport>(
+      `/api/v1/organizations/${orgId}/reports/ledger-activity${
+        qs.toString() ? `?${qs.toString()}` : ""
+      }`
+    );
+  },
+
   downloadReportExport: async (
     orgId: string,
     params: {
-      report: "profit_and_loss" | "balance_sheet" | "cash_flow" | "trial_balance" | "ar_aging" | "ap_aging";
+      report:
+        | "profit_and_loss"
+        | "balance_sheet"
+        | "cash_flow"
+        | "trial_balance"
+        | "ledger_summary"
+        | "ar_aging"
+        | "ap_aging";
       format: "csv" | "xlsx" | "pdf" | "json";
       from_date?: string;
       to_date?: string;

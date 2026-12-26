@@ -29,6 +29,16 @@ pub struct CashFlowQuery {
 }
 
 #[derive(Debug, Clone, Deserialize, IntoParams)]
+pub struct LedgerActivityQuery {
+    pub from_date: Option<NaiveDate>,
+    pub to_date: Option<NaiveDate>,
+    pub account_type: Option<String>,
+    pub search: Option<String>,
+    pub include_zero_activity: Option<bool>,
+    pub reporting_currency: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, IntoParams)]
 pub struct ExportReportQuery {
     pub report: String,
     pub format: String,
@@ -135,4 +145,35 @@ pub struct ExportedFile {
     pub filename: String,
     pub content_type: &'static str,
     pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LedgerActivityAccountRow {
+    pub account_id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub account_type: String,
+    pub normal_balance: String,
+    pub opening_balance: Decimal,
+    pub transaction_count: i64,
+    pub journal_line_count: i64,
+    pub debit_total: Decimal,
+    pub credit_total: Decimal,
+    pub net_change: Decimal,
+    pub closing_balance: Decimal,
+    pub last_transaction_date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LedgerActivityReport {
+    pub organization_id: Uuid,
+    pub organization_name: String,
+    pub currency_code: String,
+    pub from_date: NaiveDate,
+    pub to_date: NaiveDate,
+    pub active_ledger_count: usize,
+    pub total_transaction_count: i64,
+    pub total_debits: Decimal,
+    pub total_credits: Decimal,
+    pub accounts: Vec<LedgerActivityAccountRow>,
 }
