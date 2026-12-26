@@ -532,33 +532,33 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
         seed_taxation(pool, &web_ctx, tenant_id, org_us_id, org_uk_id).await?;
     }
 
-    let commercial_count: (i64,) =
+    let commercial_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM quotes WHERE tenant_id = $1")
             .bind(tenant_id)
             .fetch_one(pool)
             .await?;
 
-    if commercial_count.0 == 0 {
+    if commercial_count == 0 {
         seed_commercial(pool, &web_ctx, org_us_id).await?;
     }
 
-    let rule_count: (i64,) =
+    let rule_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM bank_rules WHERE tenant_id = $1")
             .bind(tenant_id)
             .fetch_one(pool)
             .await?;
 
-    if rule_count.0 == 0 {
+    if rule_count == 0 {
         seed_automation_rules(pool, &web_ctx, org_us_id).await?;
     }
 
-    let asset_count: (i64,) =
+    let asset_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM fixed_assets WHERE tenant_id = $1")
             .bind(tenant_id)
             .fetch_one(pool)
             .await?;
 
-    if asset_count.0 == 0 {
+    if asset_count == 0 {
         seed_assets_and_budgets(pool, &web_ctx, org_us_id).await?;
     }
 
