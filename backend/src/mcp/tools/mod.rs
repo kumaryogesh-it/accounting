@@ -2,6 +2,8 @@ pub mod accounting;
 pub mod banking;
 pub mod billing;
 pub mod integrations;
+pub mod inventory;
+pub mod payroll;
 pub mod reports;
 
 use serde::Deserialize;
@@ -218,6 +220,8 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(banking::banking_tool_definitions());
     defs.extend(reports::reporting_tool_definitions());
     defs.extend(integrations::integration_tool_definitions());
+    defs.extend(inventory::inventory_tool_definitions());
+    defs.extend(payroll::payroll_tool_definitions());
     defs
 }
 
@@ -436,7 +440,14 @@ pub async fn call_tool(
             {
                 res
             } else if let Some(res) =
-                integrations::call_integration_tool(pool, ctx, other, arguments).await
+                integrations::call_integration_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                inventory::call_inventory_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) = payroll::call_payroll_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {

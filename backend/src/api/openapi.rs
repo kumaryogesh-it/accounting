@@ -55,6 +55,10 @@ use crate::modules::{
         UpsertMappingRequest, WriteAccountPayload, WriteBillPayload, WriteInvoicePayload,
         WriteJournalPayload, WriteLineInput,
     },
+    inventory::model::{
+        CreateInventoryItemRequest, InventoryItem, InventoryMovement, InventoryValuationSummary,
+        RecordStockMovementRequest,
+    },
     journal_entries::model::{
         CreateJournalRequest, JournalEntry, JournalEntryDetail, JournalLine, JournalLineInput,
         JournalValidationResult, ReverseJournalRequest, UpdateJournalRequest,
@@ -62,6 +66,11 @@ use crate::modules::{
     organizations::model::{
         CreateOrganizationRequest, Currency, Organization, OrganizationDetail,
         OrganizationSettings, UpdateOrganizationRequest, UpdateOrganizationSettingsRequest,
+    },
+    payroll::model::{
+        CreateEmployeeRequest, CreatePayrollRunRequest, Employee, PayPayrollRunRequest,
+        PayrollLineOverrideInput, PayrollRun, PayrollRunDetail, PayrollRunLine,
+        UpdateEmployeeRequest,
     },
     rbac::model::{Permission, Role, RoleWithPermissions},
     reporting::model::{
@@ -217,6 +226,20 @@ impl Modify for BearerSecurityAddon {
         crate::api::integrations::run_sync,
         crate::api::integrations::list_mappings,
         crate::api::integrations::upsert_mapping,
+        crate::api::inventory::list_items,
+        crate::api::inventory::get_valuation,
+        crate::api::inventory::create_item,
+        crate::api::inventory::list_movements,
+        crate::api::inventory::record_movement,
+        crate::api::payroll::list_employees,
+        crate::api::payroll::create_employee,
+        crate::api::payroll::update_employee,
+        crate::api::payroll::list_runs,
+        crate::api::payroll::get_run,
+        crate::api::payroll::create_run,
+        crate::api::payroll::approve_run,
+        crate::api::payroll::pay_run,
+        crate::api::payroll::cancel_run,
     ),
     components(
         schemas(
@@ -369,6 +392,20 @@ impl Modify for BearerSecurityAddon {
             RemoteWriteResponse,
             RunSyncRequest,
             UpsertMappingRequest,
+            InventoryItem,
+            InventoryMovement,
+            InventoryValuationSummary,
+            CreateInventoryItemRequest,
+            RecordStockMovementRequest,
+            Employee,
+            PayrollRun,
+            PayrollRunLine,
+            PayrollRunDetail,
+            CreateEmployeeRequest,
+            UpdateEmployeeRequest,
+            PayrollLineOverrideInput,
+            CreatePayrollRunRequest,
+            PayPayrollRunRequest,
         )
     )
 )]

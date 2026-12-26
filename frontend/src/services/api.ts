@@ -20,6 +20,7 @@ import type {
   Currency,
   CurrencyRevaluation,
   Customer,
+  Employee,
   ErrorLog,
   ExchangeRate,
   GeneralLedgerEntry,
@@ -27,6 +28,9 @@ import type {
   IntegrationMapping,
   IntegrationRecord,
   IntegrationSyncJob,
+  InventoryItem,
+  InventoryMovement,
+  InventoryValuationSummary,
   Invoice,
   InvoiceDetail,
   JournalEntry,
@@ -38,6 +42,8 @@ import type {
   OrganizationSettings,
   PaginatedResponse,
   PartyStatement,
+  PayrollRun,
+  PayrollRunDetail,
   Permission,
   ProfitAndLossReport,
   ProviderCatalogEntry,
@@ -1193,5 +1199,161 @@ export const api = {
   listIntegrationMappings: (orgId: string, integrationId: string) =>
     request<IntegrationMapping[]>(
       `/api/v1/organizations/${orgId}/integrations/${integrationId}/mappings`
+    ),
+
+  // Inventory
+  listInventoryItems: (orgId: string, params?: { search?: string; active_only?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.active_only !== undefined) qs.set("active_only", String(params.active_only));
+    return request<InventoryItem[]>(
+      `/api/v1/organizations/${orgId}/inventory/items${qs.toString() ? `?${qs.toString()}` : ""}`
+    );
+  },
+
+  getInventoryValuation: (orgId: string) =>
+    request<InventoryValuationSummary>(`/api/v1/organizations/${orgId}/inventory/valuation`),
+
+  createInventoryItem: (
+    orgId: string,
+    body: {
+      sku: string;
+      name: string;
+      description?: string;
+      unit_of_measure?: string;
+      valuation_method?: string;
+      sale_price?: string;
+      reorder_point?: string;
+      inventory_account_id?: string;
+      cogs_account_id?: string;
+    }
+  ) =>
+    request<InventoryItem>(`/api/v1/organizations/${orgId}/inventory/items`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listInventoryMovements: (orgId: string, itemId?: string) => {
+    const qs = itemId ? `?item_id=${encodeURIComponent(itemId)}` : "";
+    return request<InventoryMovement[]>(
+      `/api/v1/organizations/${orgId}/inventory/movements${qs}`
+    );
+  },
+
+  recordInventoryMovement: (
+    orgId: string,
+    itemId: string,
+    body: {
+      movement_type: string;
+      movement_date: string;
+      quantity: string;
+      unit_cost?: string;
+      reference?: string;
+      notes?: string;
+      offset_account_id?: string;
+    }
+  ) =>
+    request<InventoryMovement>(
+      `/api/v1/organizations/${orgId}/inventory/items/${itemId}/movements`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  // Payroll
+  listEmployees: (orgId: string, status?: string) => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+    return request<Employee[]>(`/api/v1/organizations/${orgId}/payroll/employees${qs}`);
+  },
+
+  createEmployee: (
+    orgId: string,
+    body: {
+      employee_code: string;
+      full_name: string;
+      email?: string;
+      department?: string;
+      job_title?: string;
+      pay_frequency?: string;
+      currency_code?: string;
+      base_salary: string;
+      tax_rate_percent?: string;
+      deduction_amount?: string;
+      employer_tax_rate_percent?: string;
+      expense_account_id?: string;
+      hired_at?: string;
+    }
+  ) =>
+    request<Employee>(`/api/v1/organizations/${orgId}/payroll/employees`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  updateEmployee: (
+    orgId: string,
+    employeeId: string,
+    body: {
+      full_name?: string;
+      email?: string;
+      department?: string;
+      job_title?: string;
+      pay_frequency?: string;
+      base_salary?: string;
+      tax_rate_percent?: string;
+      deduction_amount?: string;
+      employer_tax_rate_percent?: string;
+      status?: string;
+    }
+  ) =>
+    request<Employee>(`/api/v1/organizations/${orgId}/payroll/employees/${employeeId}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  listPayrollRuns: (orgId: string) =>
+    request<PayrollRun[]>(`/api/v1/organizations/${orgId}/payroll/runs`),
+
+  getPayrollRun: (orgId: string, runId: string) =>
+    request<PayrollRunDetail>(`/api/v1/organizations/${orgId}/payroll/runs/${runId}`),
+
+  createPayrollRun: (
+    orgId: string,
+    body: {
+      period_start: string;
+      period_end: string;
+      pay_date: string;
+      pay_frequency?: string;
+      notes?: string;
+      expense_account_id?: string;
+      payable_account_id?: string;
+      tax_liability_account_id?: string;
+    }
+  ) =>
+    request<PayrollRunDetail>(`/api/v1/organizations/${orgId}/payroll/runs`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  approvePayrollRun: (orgId: string, runId: string) =>
+    request<PayrollRunDetail>(
+      `/api/v1/organizations/${orgId}/payroll/runs/${runId}/approve`,
+      { method: "POST" }
+    ),
+
+  payPayrollRun: (
+    orgId: string,
+    runId: string,
+    body: { cash_account_id?: string; payment_date?: string }
+  ) =>
+    request<PayrollRunDetail>(`/api/v1/organizations/${orgId}/payroll/runs/${runId}/pay`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  cancelPayrollRun: (orgId: string, runId: string) =>
+    request<PayrollRunDetail>(
+      `/api/v1/organizations/${orgId}/payroll/runs/${runId}/cancel`,
+      { method: "POST" }
     ),
 };

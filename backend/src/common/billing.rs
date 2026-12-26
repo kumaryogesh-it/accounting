@@ -249,6 +249,42 @@ pub async fn resolve_org_account_tx(
     })
 }
 
+/// Validates an explicit active account ID or resolves the first matching COA account from `fallback_codes`.
+pub async fn resolve_org_account_codes_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    tenant_id: Uuid,
+    org_id: Uuid,
+    explicit_id: Option<Uuid>,
+    fallback_codes: &[&str],
+    label: &str,
+) -> Result<Uuid, AppError> {
+    if let Some(acc_id) = explicit_id {
+        return resolve_org_account_tx(tx, tenant_id, org_id, Some(acc_id), "", label).await;
+    }
+    for code in fallback_codes {
+        let found: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            SELECT id
+            FROM chart_of_accounts
+            WHERE tenant_id = $1 AND organization_id = $2 AND code = $3 AND is_active = TRUE
+            LIMIT 1
+            "#,
+        )
+        .bind(tenant_id)
+        .bind(org_id)
+        .bind(*code)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if let Some(id) = found {
+            return Ok(id);
+        }
+    }
+    Err(AppError::Validation(format!(
+        "Default {} account (codes {:?}) not found in organization Chart of Accounts. Apply a COA template or specify an account.",
+        label, fallback_codes
+    )))
+}
+
 pub enum SequenceKind {
     Invoice,
     Bill,

@@ -946,3 +946,118 @@ export interface RemoteWriteResponse {
   status: string;
   raw_response: Record<string, unknown>;
 }
+
+export interface InventoryItem {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  sku: string;
+  name: string;
+  description: string;
+  unit_of_measure: string;
+  valuation_method: string;
+  quantity_on_hand: string;
+  unit_cost: string;
+  total_value: string;
+  sale_price: string;
+  reorder_point: string;
+  inventory_account_id: string | null;
+  cogs_account_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InventoryMovement {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  item_id: string;
+  movement_number: string;
+  movement_type: string;
+  movement_date: string;
+  quantity: string;
+  unit_cost: string;
+  total_cost: string;
+  quantity_after: string;
+  avg_cost_after: string;
+  reference: string | null;
+  notes: string;
+  offset_account_id: string | null;
+  journal_entry_id: string | null;
+  created_at: string;
+}
+
+export interface InventoryValuationSummary {
+  organization_id: string;
+  currency_code: string;
+  total_skus: number;
+  total_units: string;
+  total_valuation: string;
+  low_stock_count: number;
+  items: InventoryItem[];
+}
+
+export interface Employee {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  employee_code: string;
+  full_name: string;
+  email: string | null;
+  department: string;
+  job_title: string;
+  pay_frequency: string;
+  currency_code: string;
+  base_salary: string;
+  tax_rate_percent: string;
+  deduction_amount: string;
+  employer_tax_rate_percent: string;
+  expense_account_id: string | null;
+  status: string;
+  hired_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PayrollRun {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  run_number: string;
+  period_start: string;
+  period_end: string;
+  pay_date: string;
+  currency_code: string;
+  status: string;
+  total_gross: string;
+  total_employee_taxes: string;
+  total_deductions: string;
+  total_net: string;
+  total_employer_taxes: string;
+  accrual_journal_entry_id: string | null;
+  payment_journal_entry_id: string | null;
+  notes: string;
+  approved_at: string | null;
+  paid_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PayrollRunLine {
+  id: string;
+  payroll_run_id: string;
+  employee_id: string;
+  employee_code: string;
+  employee_name: string;
+  gross_pay: string;
+  bonus: string;
+  employee_tax: string;
+  other_deductions: string;
+  net_pay: string;
+  employer_tax: string;
+}
+
+export interface PayrollRunDetail extends PayrollRun {
+  lines: PayrollRunLine[];
+}

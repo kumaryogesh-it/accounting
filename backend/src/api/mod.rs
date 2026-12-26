@@ -6,12 +6,14 @@ pub mod currencies;
 pub mod error_logs;
 pub mod health;
 pub mod integrations;
+pub mod inventory;
 pub mod journals;
 pub mod ledger;
 pub mod mcp_tokens;
 pub mod openapi;
 pub mod organizations;
 pub mod payables;
+pub mod payroll;
 pub mod periods;
 pub mod rbac;
 pub mod receivables;
@@ -386,6 +388,52 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/integrations/{integration_id}/mappings",
             get(integrations::list_mappings).post(integrations::upsert_mapping),
+        )
+        // Inventory
+        .route(
+            "/organizations/{org_id}/inventory/items",
+            get(inventory::list_items).post(inventory::create_item),
+        )
+        .route(
+            "/organizations/{org_id}/inventory/valuation",
+            get(inventory::get_valuation),
+        )
+        .route(
+            "/organizations/{org_id}/inventory/movements",
+            get(inventory::list_movements),
+        )
+        .route(
+            "/organizations/{org_id}/inventory/items/{item_id}/movements",
+            post(inventory::record_movement),
+        )
+        // Payroll
+        .route(
+            "/organizations/{org_id}/payroll/employees",
+            get(payroll::list_employees).post(payroll::create_employee),
+        )
+        .route(
+            "/organizations/{org_id}/payroll/employees/{employee_id}",
+            axum::routing::put(payroll::update_employee),
+        )
+        .route(
+            "/organizations/{org_id}/payroll/runs",
+            get(payroll::list_runs).post(payroll::create_run),
+        )
+        .route(
+            "/organizations/{org_id}/payroll/runs/{run_id}",
+            get(payroll::get_run),
+        )
+        .route(
+            "/organizations/{org_id}/payroll/runs/{run_id}/approve",
+            post(payroll::approve_run),
+        )
+        .route(
+            "/organizations/{org_id}/payroll/runs/{run_id}/pay",
+            post(payroll::pay_run),
+        )
+        .route(
+            "/organizations/{org_id}/payroll/runs/{run_id}/cancel",
+            post(payroll::cancel_run),
         )
         // RBAC
         .route("/rbac/roles", get(rbac::list_roles))

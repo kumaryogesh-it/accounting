@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] - Perpetual Inventory & Global Payroll Modules (2026-12-26)
+
+### Added
+- Created immutable PostgreSQL migration `migrations/0013_create_inventory_and_payroll.sql` adding `inventory_items`, `inventory_movements`, `employees`, `payroll_runs`, `payroll_run_lines`, updated_at triggers, and granular RBAC permissions (`inventory:read/manage/adjust`, `payroll:read/manage/approve/pay`).
+- Implemented `InventoryService` (`backend/src/modules/inventory/`) with exact `Decimal` perpetual weighted-average valuation (`compute_weighted_avg_update`), negative-stock prevention (`409 Conflict`), and atomic GL journal postings (`DR 1200` on receipts, `DR 5010 / CR 1200` on issues).
+- Implemented `PayrollService` (`backend/src/modules/payroll/`) with exact gross-to-net payslip calculation (`compute_payroll_line`), employee directory, and full run workflow posting balanced accrual (`DR 6010 / CR 2100 + 2200`) & disbursement (`DR 2100 / CR 1010`) journals plus reversal on approved-run cancellation.
+- Exposed REST/OpenAPI endpoints (`/inventory/items|valuation|movements`, `/payroll/employees|runs/...`) and registered 14 MCP tools (`inventory_*`, `payroll_*`) with explicit permission mappings.
+- Built `/inventory` (`InventoryPage`) and `/payroll` (`PayrollPage`) React views with centralized Design System components, multi-language nav keys (`en`, `ar`, `es`, `fr`, `hi`), `McpPage` permission scopes, idempotent demo seed data (`seed_demo.rs`), Rust/PostgreSQL/MCP integration tests (`inventory_and_payroll_tests.rs`), and Vitest UI suites.
+
 ## [0.6.2] - Comprehensive Logic, Module & Function Documentation (2026-12-26)
 
 ### Added & Updated

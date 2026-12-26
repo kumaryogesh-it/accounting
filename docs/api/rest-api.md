@@ -84,5 +84,12 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 - `GET/POST .../remote` — Directly reads normalized entities (`accounts`, `customers`, `suppliers`, `invoices`, `bills`, `journals`) or writes accounts, invoices, bills, and balanced journals to external platforms (`integration:read` / `integration:write`).
 - `POST .../sync`, `GET/POST .../mappings` — Runs `import`, `export`, or `bidirectional` synchronization jobs and manages ID mappings (`integration:sync` / `integration:manage`).
 
+## Inventory & Payroll (`/api/v1/organizations/{org_id}/...`)
+- `GET/POST /inventory/items`, `GET /inventory/valuation` — Lists/creates SKUs and fetches real-time perpetual valuation summary (`inventory:read` / `inventory:manage`).
+- `GET /inventory/movements`, `POST /inventory/items/{item_id}/movements` — Lists stock movements and records receipts, sales issues, opening balances, or adjustments with atomic GL journal postings (`inventory:read` / `inventory:adjust`).
+- `GET/POST /payroll/employees`, `PUT /payroll/employees/{employee_id}` — Manages employee compensation, tax rates, deductions, and status (`payroll:read` / `payroll:manage`).
+- `GET/POST /payroll/runs`, `GET /payroll/runs/{run_id}` — Lists, creates draft gross-to-net runs, and inspects payslip breakdowns (`payroll:read` / `payroll:manage`).
+- `POST /payroll/runs/{run_id}/approve`, `POST .../pay`, `POST .../cancel` — Approves run (posting accrual JE), disburses cash (posting payment JE), or cancels run (reversing approved accrual JE).
+
 ## MCP Transport
 - `POST /mcp` — Streamable HTTP JSON-RPC 2.0 MCP endpoint.

@@ -14,6 +14,7 @@ Complete architecture, domain logic, API, MCP, database, security, UI design sys
 - [Double-Entry Accounting Engine](accounting/double-entry-engine.md)
 - [Accounts Receivable & Accounts Payable](accounting/accounts-receivable-and-payable.md)
 - [Banking & Bank Reconciliation](accounting/banking-and-reconciliation.md)
+- [Inventory & Payroll Modules](accounting/inventory-and-payroll.md)
 - [Financial Reporting & Exports](accounting/reporting-and-exports.md)
 - [Multi-Currency & Localization](accounting/multi-currency-and-localization.md)
 - [Phase 1 Foundation Modules](modules/phase1-modules.md)

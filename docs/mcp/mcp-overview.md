@@ -60,6 +60,11 @@ Every `tools/call` checks:
 | `integration_remote_write` | `integration:write` + `ai_write_enabled` | Write accounts, invoices, bills, or balanced double-entry journals directly to Xero / QuickBooks / DATEV (requires explicit LLM Write toggle) |
 | `integration_import`, `integration_export`, `integration_sync` | `integration:sync` (+ AI gates) | Synchronize data into or out of LedgerAI with mapping-based deduplication |
 | `integration_connect`, `integration_disconnect`, `integration_ai_permissions_update`, `integration_mapping_upsert` | `integration:manage` | Manage external OAuth2 connections, explicit LLM Read/Write flags, and entity mappings |
+| `inventory_item_list`, `inventory_valuation_get`, `inventory_movement_list` | `inventory:read` | Inspect perpetual SKU catalog, low-stock alerts, valuation summary, and movement history |
+| `inventory_item_create`, `inventory_movement_record` | `inventory:manage` / `inventory:adjust` | Create SKUs and record stock receipts/issues/adjustments with automatic GL posting |
+| `payroll_employee_list`, `payroll_run_list`, `payroll_run_get` | `payroll:read` | Inspect active employees, payroll run totals, and individual payslip lines |
+| `payroll_employee_create`, `payroll_employee_update`, `payroll_run_create`, `payroll_run_cancel` | `payroll:manage` | Maintain employees, create draft runs, and cancel un-paid runs (reversing accrual JEs) |
+| `payroll_run_approve`, `payroll_run_pay` | `payroll:approve` / `payroll:pay` | Approve runs (accruing Wages & Tax Liabilities) and disburse net pay from Cash |
 
 ## Implemented MCP Resources & Prompts
 

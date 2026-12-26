@@ -32,6 +32,10 @@ use accounting_backend::{
         },
         chart_of_accounts::service::ChartOfAccountsService,
         currencies::{model::SetExchangeRateRequest, service::CurrencyService},
+        inventory::{
+            model::{CreateInventoryItemRequest, RecordStockMovementRequest},
+            service::InventoryService,
+        },
         journal_entries::{
             model::{CreateJournalRequest, JournalLineInput, ReverseJournalRequest},
             service::JournalService,
@@ -39,6 +43,10 @@ use accounting_backend::{
         organizations::{
             model::{CreateOrganizationRequest, UpdateOrganizationSettingsRequest},
             service::OrganizationService,
+        },
+        payroll::{
+            model::{CreateEmployeeRequest, CreatePayrollRunRequest, PayPayrollRunRequest},
+            service::PayrollService,
         },
         tenants::{model::AddTenantMemberRequest, service::TenantService},
     },
@@ -472,6 +480,26 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
 
     if bank_count == 0 {
         seed_banking(pool, &web_ctx, org_us_id).await?;
+    }
+
+    // Inventory & Payroll Demo Seed (idempotent)
+    let inv_item_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM inventory_items WHERE tenant_id = $1")
+            .bind(tenant_id)
+            .fetch_one(pool)
+            .await?;
+
+    if inv_item_count == 0 {
+        seed_inventory(pool, &web_ctx, org_us_id).await?;
+    }
+
+    let emp_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM employees WHERE tenant_id = $1")
+        .bind(tenant_id)
+        .fetch_one(pool)
+        .await?;
+
+    if emp_count == 0 {
+        seed_payroll(pool, &web_ctx, org_us_id).await?;
     }
 
     Ok(())
@@ -1168,6 +1196,176 @@ async fn seed_banking(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyh
     .await?;
 
     BankingService::auto_match(pool, ctx, org_us_id, recon.reconciliation.id).await?;
+
+    Ok(())
+}
+
+async fn seed_inventory(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow::Result<()> {
+    let hw_sku = InventoryService::create_item(
+        pool,
+        ctx,
+        org_us_id,
+        CreateInventoryItemRequest {
+            sku: "SKU-HW-APX01".to_string(),
+            name: "Apex Edge AI Appliance".to_string(),
+            description: Some("Rackmount AI accounting inference node".to_string()),
+            unit_of_measure: Some("unit".to_string()),
+            valuation_method: Some("weighted_average".to_string()),
+            sale_price: Some(Decimal::new(249900, 2)),
+            reorder_point: Some(Decimal::new(5, 0)),
+            inventory_account_id: None,
+            cogs_account_id: None,
+        },
+    )
+    .await?;
+
+    InventoryService::record_movement(
+        pool,
+        ctx,
+        org_us_id,
+        hw_sku.id,
+        RecordStockMovementRequest {
+            movement_type: "purchase_receipt".to_string(),
+            movement_date: NaiveDate::from_ymd_opt(2026, 12, 5).unwrap(),
+            quantity: Decimal::new(12, 0),
+            unit_cost: Some(Decimal::new(115000, 2)),
+            reference: Some("PO-INV-1001".to_string()),
+            notes: Some("Initial hardware batch receipt".to_string()),
+            offset_account_id: None,
+        },
+    )
+    .await?;
+
+    InventoryService::record_movement(
+        pool,
+        ctx,
+        org_us_id,
+        hw_sku.id,
+        RecordStockMovementRequest {
+            movement_type: "sale_issue".to_string(),
+            movement_date: NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+            quantity: Decimal::new(3, 0),
+            unit_cost: None,
+            reference: Some("SO-4402".to_string()),
+            notes: Some("Enterprise customer hardware fulfillment".to_string()),
+            offset_account_id: None,
+        },
+    )
+    .await?;
+
+    let token_sku = InventoryService::create_item(
+        pool,
+        ctx,
+        org_us_id,
+        CreateInventoryItemRequest {
+            sku: "SKU-SEC-YUBI".to_string(),
+            name: "Enterprise Hardware Security Key".to_string(),
+            description: Some("FIDO2 MFA token provisioned for client treasurers".to_string()),
+            unit_of_measure: Some("unit".to_string()),
+            valuation_method: Some("weighted_average".to_string()),
+            sale_price: Some(Decimal::new(7500, 2)),
+            reorder_point: Some(Decimal::new(25, 0)),
+            inventory_account_id: None,
+            cogs_account_id: None,
+        },
+    )
+    .await?;
+
+    InventoryService::record_movement(
+        pool,
+        ctx,
+        org_us_id,
+        token_sku.id,
+        RecordStockMovementRequest {
+            movement_type: "purchase_receipt".to_string(),
+            movement_date: NaiveDate::from_ymd_opt(2026, 12, 8).unwrap(),
+            quantity: Decimal::new(20, 0),
+            unit_cost: Some(Decimal::new(3800, 2)),
+            reference: Some("PO-SEC-204".to_string()),
+            notes: Some("Low-stock alert demonstration item".to_string()),
+            offset_account_id: None,
+        },
+    )
+    .await?;
+
+    Ok(())
+}
+
+async fn seed_payroll(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow::Result<()> {
+    let _e1 = PayrollService::create_employee(
+        pool,
+        ctx,
+        org_us_id,
+        CreateEmployeeRequest {
+            employee_code: "EMP-1001".to_string(),
+            full_name: "Elena Rostova".to_string(),
+            email: Some("elena.rostova@apexglobal.io".to_string()),
+            department: Some("Executive".to_string()),
+            job_title: Some("Chief Financial Officer".to_string()),
+            pay_frequency: Some("monthly".to_string()),
+            currency_code: Some("USD".to_string()),
+            base_salary: Decimal::new(1450000, 2),
+            tax_rate_percent: Some(Decimal::new(24, 0)),
+            deduction_amount: Some(Decimal::new(35000, 2)),
+            employer_tax_rate_percent: Some(Decimal::new(765, 2)),
+            expense_account_id: None,
+            hired_at: Some(NaiveDate::from_ymd_opt(2024, 2, 1).unwrap()),
+        },
+    )
+    .await?;
+
+    let _e2 = PayrollService::create_employee(
+        pool,
+        ctx,
+        org_us_id,
+        CreateEmployeeRequest {
+            employee_code: "EMP-1002".to_string(),
+            full_name: "Maya Lin".to_string(),
+            email: Some("maya.lin@apexglobal.io".to_string()),
+            department: Some("Finance".to_string()),
+            job_title: Some("VP Finance & Controller".to_string()),
+            pay_frequency: Some("monthly".to_string()),
+            currency_code: Some("USD".to_string()),
+            base_salary: Decimal::new(1120000, 2),
+            tax_rate_percent: Some(Decimal::new(21, 0)),
+            deduction_amount: Some(Decimal::new(25000, 2)),
+            employer_tax_rate_percent: Some(Decimal::new(765, 2)),
+            expense_account_id: None,
+            hired_at: Some(NaiveDate::from_ymd_opt(2024, 5, 15).unwrap()),
+        },
+    )
+    .await?;
+
+    let run = PayrollService::create_run(
+        pool,
+        ctx,
+        org_us_id,
+        CreatePayrollRunRequest {
+            period_start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            period_end: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            pay_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            pay_frequency: Some("monthly".to_string()),
+            notes: Some("December 2026 Executive & Finance Monthly Payroll".to_string()),
+            expense_account_id: None,
+            payable_account_id: None,
+            tax_liability_account_id: None,
+            employees: None,
+        },
+    )
+    .await?;
+
+    let approved = PayrollService::approve_run(pool, ctx, org_us_id, run.run.id).await?;
+    PayrollService::pay_run(
+        pool,
+        ctx,
+        org_us_id,
+        approved.run.id,
+        PayPayrollRunRequest {
+            cash_account_id: None,
+            payment_date: Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()),
+        },
+    )
+    .await?;
 
     Ok(())
 }

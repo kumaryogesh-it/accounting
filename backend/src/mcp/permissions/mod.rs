@@ -95,6 +95,20 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "integration_import" | "integration_export" | "integration_sync" => {
             Some("integration:sync")
         }
+        // Inventory
+        "inventory_item_list" | "inventory_valuation_get" | "inventory_movement_list" => {
+            Some("inventory:read")
+        }
+        "inventory_item_create" => Some("inventory:manage"),
+        "inventory_movement_record" => Some("inventory:adjust"),
+        // Payroll
+        "payroll_employee_list" | "payroll_run_list" | "payroll_run_get" => Some("payroll:read"),
+        "payroll_employee_create"
+        | "payroll_employee_update"
+        | "payroll_run_create"
+        | "payroll_run_cancel" => Some("payroll:manage"),
+        "payroll_run_approve" => Some("payroll:approve"),
+        "payroll_run_pay" => Some("payroll:pay"),
         _ => None,
     }
 }
