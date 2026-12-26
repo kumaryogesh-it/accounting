@@ -160,6 +160,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
                 fiscal_year_start_month: Some(1),
                 accounting_basis: Some("accrual".to_string()),
                 accounting_framework: Some("us_gaap".to_string()),
+                ..Default::default()
             },
         )
         .await?;
@@ -179,6 +180,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
                 fiscal_year_start_month: Some(4),
                 accounting_basis: Some("accrual".to_string()),
                 accounting_framework: Some("ifrs".to_string()),
+                ..Default::default()
             },
         )
         .await?;
@@ -198,6 +200,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
                 fiscal_year_start_month: Some(4),
                 accounting_basis: Some("accrual".to_string()),
                 accounting_framework: Some("local".to_string()),
+                ..Default::default()
             },
         )
         .await?;
@@ -217,6 +220,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
                 fiscal_year_start_month: Some(1),
                 accounting_basis: Some("cash".to_string()),
                 accounting_framework: Some("ifrs_sme".to_string()),
+                ..Default::default()
             },
         )
         .await?;
@@ -389,6 +393,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
                 fiscal_year_start_month: Some(1),
                 accounting_basis: Some("accrual".to_string()),
                 accounting_framework: Some("ifrs".to_string()),
+                ..Default::default()
             },
         )
         .await?;

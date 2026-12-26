@@ -21,7 +21,7 @@ Interactive OpenAPI 3.1 documentation is served by the backend at `GET /docs` (S
 
 ## Organizations (`/api/v1/organizations`)
 - `GET /api/v1/organizations` — Paginated list of organizations with optional `status` and `search` filters (`organization:list`).
-- `POST /api/v1/organizations` — Creates an organization and initializes `organization_settings` (`organization:create`).
+- `POST /api/v1/organizations` — Creates an organization, initializes `organization_settings` & reporting currency, and optionally bootstraps `coa_template` (`ifrs_standard` | `us_gaap_standard`) and `generate_fiscal_year` (`organization:create`, plus `account:create` / `period:manage` when bootstrapping).
 - `GET /api/v1/organizations/:id` — Retrieves an organization (`organization:read`).
 - `PATCH /api/v1/organizations/:id` — Updates organization details (`organization:update`).
 - `POST /api/v1/organizations/:id/archive` — Archives an organization (`organization:archive`).

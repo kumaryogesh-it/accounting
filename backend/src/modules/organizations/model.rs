@@ -66,7 +66,7 @@ pub struct OrganizationFilter {
     pub search: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+#[derive(Debug, Clone, Default, Deserialize, Validate, ToSchema)]
 pub struct CreateOrganizationRequest {
     #[validate(length(min = 2, max = 255))]
     pub name: String,
@@ -85,6 +85,9 @@ pub struct CreateOrganizationRequest {
     pub fiscal_year_start_month: Option<i16>,
     pub accounting_basis: Option<String>,
     pub accounting_framework: Option<String>,
+    pub coa_template: Option<String>,
+    #[validate(range(min = 2000, max = 2100))]
+    pub generate_fiscal_year: Option<i32>,
 }
 
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]

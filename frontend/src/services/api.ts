@@ -204,11 +204,17 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  listOrganizations: (params?: { status?: string; search?: string; page?: number }) => {
+  listOrganizations: (params?: {
+    status?: string;
+    search?: string;
+    page?: number;
+    per_page?: number;
+  }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set("status", params.status);
     if (params?.search) qs.set("search", params.search);
     if (params?.page) qs.set("page", String(params.page));
+    if (params?.per_page) qs.set("per_page", String(params.per_page));
     const query = qs.toString();
     return request<PaginatedResponse<Organization>>(
       `/api/v1/organizations${query ? `?${query}` : ""}`
@@ -225,6 +231,8 @@ export const api = {
     accounting_basis?: string;
     accounting_framework?: string;
     fiscal_year_start_month?: number;
+    coa_template?: string;
+    generate_fiscal_year?: number;
   }) =>
     request<OrganizationDetail>("/api/v1/organizations", {
       method: "POST",

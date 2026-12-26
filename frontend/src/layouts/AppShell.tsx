@@ -11,6 +11,7 @@ import {
   Globe,
   LayoutDashboard,
   LogOut,
+  Plus,
   Scale,
   ShieldCheck,
   Users,
@@ -176,7 +177,7 @@ export function AppShell() {
               {me?.tenant.name}
             </span>
 
-            {organizations.length > 0 && (
+            {organizations.length > 0 ? (
               <select
                 aria-label="Active Organization"
                 value={activeOrgId ?? ""}
@@ -189,6 +190,18 @@ export function AppShell() {
                   </option>
                 ))}
               </select>
+            ) : (
+              <span className="text-xs text-slate-500">No active company selected</span>
+            )}
+
+            {hasPermission("organization:create") && (
+              <NavLink
+                to="/organizations?create=1"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-medium transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Company
+              </NavLink>
             )}
 
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -206,7 +219,7 @@ export function AppShell() {
         </header>
 
         <main className="flex-1 p-8 max-w-7xl w-full mx-auto">
-          <Outlet />
+          <Outlet key={activeOrgId ?? "no-org"} />
         </main>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Bot, Building2, CheckCircle2, FileSearch, Scale } from "lucide-react";
+import { BookOpen, Bot, Building2, CheckCircle2, FileSearch, Plus, Scale } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
@@ -45,7 +45,28 @@ export function DashboardPage() {
           <p className="text-sm text-slate-500 mt-1">{t.dashboard.subtitle}</p>
         </div>
 
-        {summary && (
+        {orgs && orgs.total === 0 && hasPermission("organization:create") && (
+        <div className="bg-white rounded-xl border border-brand-200 p-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Create Your First Company to Begin
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Add one or more companies under your workspace with ready-to-use Chart of Accounts and
+              fiscal periods, and switch between them anytime.
+            </p>
+          </div>
+          <Link
+            to="/organizations?create=1"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
+          >
+            <Plus className="w-4 h-4" />
+            Add Company
+          </Link>
+        </div>
+      )}
+
+      {summary && (
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
               summary.trial_balance_balanced
@@ -60,6 +81,27 @@ export function DashboardPage() {
           </span>
         )}
       </div>
+
+      {orgs && orgs.total === 0 && hasPermission("organization:create") && (
+        <div className="bg-white rounded-xl border border-brand-200 p-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Create Your First Company to Begin
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Add one or more companies under your workspace with ready-to-use Chart of Accounts and
+              fiscal periods, and switch between them anytime.
+            </p>
+          </div>
+          <Link
+            to="/organizations?create=1"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
+          >
+            <Plus className="w-4 h-4" />
+            Add Company
+          </Link>
+        </div>
+      )}
 
       {summary && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

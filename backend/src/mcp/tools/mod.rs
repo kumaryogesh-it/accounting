@@ -87,7 +87,9 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                     "timezone": { "type": "string" },
                     "fiscal_year_start_month": { "type": "integer", "minimum": 1, "maximum": 12 },
                     "accounting_basis": { "type": "string", "enum": ["accrual", "cash"] },
-                    "accounting_framework": { "type": "string", "enum": ["ifrs", "ifrs_sme", "us_gaap", "local"] }
+                    "accounting_framework": { "type": "string", "enum": ["ifrs", "ifrs_sme", "us_gaap", "local"] },
+                    "coa_template": { "type": "string", "enum": ["ifrs_standard", "us_gaap_standard"], "description": "Optional Chart of Accounts template to initialize immediately" },
+                    "generate_fiscal_year": { "type": "integer", "minimum": 2000, "maximum": 2100, "description": "Optional fiscal year to generate 12 monthly accounting periods" }
                 },
                 "additionalProperties": false
             }),

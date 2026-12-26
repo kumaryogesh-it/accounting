@@ -467,7 +467,19 @@ impl ChartOfAccountsService {
         template: &str,
     ) -> Result<Vec<Account>, AppError> {
         RbacService::require_permission(pool, ctx, Some(org_id), "account:create").await?;
+        let mut tx = pool.begin().await?;
+        let created = Self::apply_template_tx(&mut tx, ctx, org_id, template).await?;
+        tx.commit().await?;
+        Ok(created)
+    }
 
+    /// Applies a default IFRS or US GAAP Chart of Accounts template inside an existing transaction.
+    pub(crate) async fn apply_template_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        template: &str,
+    ) -> Result<Vec<Account>, AppError> {
         if !matches!(template, "ifrs_standard" | "us_gaap_standard") {
             return Err(AppError::Validation(
                 "template must be 'ifrs_standard' or 'us_gaap_standard'".to_string(),
@@ -682,7 +694,6 @@ impl ChartOfAccountsService {
             },
         ];
 
-        let mut tx = pool.begin().await?;
         let mut code_to_id: HashMap<String, Uuid> = HashMap::new();
         let mut created = Vec::new();
 
@@ -692,7 +703,7 @@ impl ChartOfAccountsService {
             )
             .bind(org_id)
             .bind(row.code)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
 
             if let Some(id) = existing {
@@ -723,7 +734,7 @@ impl ChartOfAccountsService {
             .bind(row.account_type)
             .bind(normal_balance)
             .bind(row.reporting_class)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?;
 
             code_to_id.insert(row.code.to_string(), acc.id);
@@ -731,7 +742,7 @@ impl ChartOfAccountsService {
         }
 
         AuditService::record(
-            &mut *tx,
+            &mut **tx,
             ctx,
             AuditEvent {
                 organization_id: Some(org_id),
@@ -744,7 +755,6 @@ impl ChartOfAccountsService {
         )
         .await?;
 
-        tx.commit().await?;
         Ok(created)
     }
 

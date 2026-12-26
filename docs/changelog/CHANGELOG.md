@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1] - Multi-Company Onboarding & Workspace Switching (2026-12-26)
+
+### Added & Fixed
+- Extended `OrganizationService::create` (`POST /api/v1/organizations` and MCP `organization_create`) with atomic optional `coa_template` (`ifrs_standard` / `us_gaap_standard`) and `generate_fiscal_year` bootstrapping so newly added companies can be worked on immediately.
+- Fixed active organization cache selection race condition in `useActiveOrg` and expanded header fetching to 100 active companies.
+- Added global `+ Add Company` shortcut and empty-state onboarding CTA in `AppShell` and `DashboardPage`, keyed `<Outlet />` by `activeOrgId` to prevent cross-company form state leakage, and added instant **Work on Company** switching on `OrganizationsPage` and `OrganizationDetailPage`.
+- Added automated backend integration and Vitest coverage for creating multiple independent companies and switching between them.
+
 ## [0.3.0] - Multi-Currency & Multi-Language Support (2026-12-26)
 
 ### Added

@@ -30,7 +30,7 @@ Every `tools/call` checks:
 | `tenant_update` | `tenant:update` | Update current tenant name/settings |
 | `organization_list` | `organization:list` | List organizations in the current tenant (with pagination & status filter) |
 | `organization_get` | `organization:read` | Get an organization by ID |
-| `organization_create` | `organization:create` | Create a new organization and default settings |
+| `organization_create` | `organization:create` | Create a new organization, default settings, and optional starter COA (`coa_template`) and fiscal year periods (`generate_fiscal_year`) |
 | `organization_update` | `organization:update` | Update organization details |
 | `organization_archive` | `organization:archive` | Archive an organization |
 | `organization_settings_get` | `organization:read` | Retrieve organization accounting & localization settings |

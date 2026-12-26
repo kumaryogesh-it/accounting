@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Archive } from "lucide-react";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, Archive, ArrowRight } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
+import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 
 export function OrganizationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { hasPermission } = useAuth();
+  const activeOrgCtx = useOptionalActiveOrg();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -115,16 +118,31 @@ export function OrganizationDetailPage() {
           </div>
         </div>
 
-        {org.status === "active" && hasPermission("organization:archive") && (
-          <button
-            type="button"
-            onClick={() => archiveMutation.mutate()}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-sm font-medium"
-          >
-            <Archive className="w-4 h-4" />
-            Archive Organization
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {org.status === "active" && activeOrgCtx && activeOrgCtx.activeOrgId !== org.id && (
+            <button
+              type="button"
+              onClick={() => {
+                activeOrgCtx.setActiveOrgId(org.id);
+                navigate("/");
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
+            >
+              Work on This Company
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+          {org.status === "active" && hasPermission("organization:archive") && (
+            <button
+              type="button"
+              onClick={() => archiveMutation.mutate()}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-sm font-medium"
+            >
+              <Archive className="w-4 h-4" />
+              Archive Organization
+            </button>
+          )}
+        </div>
       </div>
 
       {notice && (

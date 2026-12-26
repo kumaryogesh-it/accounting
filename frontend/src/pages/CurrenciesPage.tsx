@@ -17,16 +17,20 @@ export function CurrenciesPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // Add rate state
-  const [fromCurrency, setFromCurrency] = useState("EUR");
-  const [toCurrency, setToCurrency] = useState("USD");
+  const [fromCurrency, setFromCurrency] = useState(
+    activeOrg?.functional_currency === "EUR" ? "USD" : "EUR"
+  );
+  const [toCurrency, setToCurrency] = useState(activeOrg?.functional_currency ?? "USD");
   const [rateValue, setRateValue] = useState("1.0850");
   const [effectiveDate, setEffectiveDate] = useState("2026-12-26");
   const [rateType, setRateType] = useState("spot");
 
   // Converter state
   const [convAmount, setConvAmount] = useState("1000.00");
-  const [convFrom, setConvFrom] = useState("EUR");
-  const [convTo, setConvTo] = useState("USD");
+  const [convFrom, setConvFrom] = useState(
+    activeOrg?.functional_currency === "EUR" ? "USD" : "EUR"
+  );
+  const [convTo, setConvTo] = useState(activeOrg?.functional_currency ?? "USD");
   const [convResult, setConvResult] = useState<ConvertCurrencyResponse | null>(null);
 
   // Revaluation state

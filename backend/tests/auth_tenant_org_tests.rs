@@ -553,3 +553,193 @@ async fn test_rbac_roles_org_overrides_and_audit_immutability() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn test_user_can_create_multiple_companies_with_ready_coa_periods_and_work_independently() {
+    let (app, _pool) = setup_test_app().await;
+
+    // Newly registered workspace owner creates multiple companies of their own
+    let (token, _, _) = register_tenant_admin(&app, "multi_co", "Founder Holdings").await;
+
+    // Create Company 1 (US GAAP / USD) with automatic COA & 2026 fiscal periods
+    let (st, co_a) = send_json(
+        &app,
+        "POST",
+        "/api/v1/organizations",
+        Some(&token),
+        Some(json!({
+            "name": "Founder Retail US",
+            "code": "FND-US",
+            "legal_name": "Founder Retail US LLC",
+            "country_code": "US",
+            "functional_currency": "USD",
+            "accounting_basis": "accrual",
+            "accounting_framework": "us_gaap",
+            "fiscal_year_start_month": 1,
+            "coa_template": "us_gaap_standard",
+            "generate_fiscal_year": 2026
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let co_a_id = co_a["id"].as_str().unwrap().to_string();
+
+    // Create Company 2 (IFRS / INR) with automatic COA & 2026 fiscal periods (starting April)
+    let (st, co_b) = send_json(
+        &app,
+        "POST",
+        "/api/v1/organizations",
+        Some(&token),
+        Some(json!({
+            "name": "Founder Tech India",
+            "code": "FND-IN",
+            "legal_name": "Founder Tech India Pvt Ltd",
+            "country_code": "IN",
+            "functional_currency": "INR",
+            "accounting_basis": "accrual",
+            "accounting_framework": "ifrs",
+            "fiscal_year_start_month": 4,
+            "coa_template": "ifrs_standard",
+            "generate_fiscal_year": 2026
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let co_b_id = co_b["id"].as_str().unwrap().to_string();
+
+    // Verify both companies list together
+    let (st, list_res) = send_json(&app, "GET", "/api/v1/organizations", Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list_res["total"], 2);
+
+    // Both companies immediately have accounts and 12 monthly periods ready
+    let (st, accs_a) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/accounts", co_a_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let accs_a_arr = accs_a["items"].as_array().unwrap();
+    assert!(!accs_a_arr.is_empty());
+
+    let (st, periods_b) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/periods", co_b_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(periods_b.as_array().unwrap().len(), 12);
+
+    // Post an independent double-entry journal in Company A
+    let cash_a = accs_a_arr.iter().find(|a| a["code"] == "1010").unwrap()["id"]
+        .as_str()
+        .unwrap();
+    let equity_a = accs_a_arr.iter().find(|a| a["code"] == "3010").unwrap()["id"]
+        .as_str()
+        .unwrap();
+    let (st, jr_a) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/journals", co_a_id),
+        Some(&token),
+        Some(json!({
+            "transaction_date": "2026-06-15",
+            "posting_date": "2026-06-15",
+            "currency_code": "USD",
+            "description": "Founder capital investment US",
+            "lines": [
+                { "account_id": cash_a, "debit_amount": "5000.00", "credit_amount": "0.00" },
+                { "account_id": equity_a, "debit_amount": "0.00", "credit_amount": "5000.00" }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let jr_a_id = jr_a["id"].as_str().unwrap();
+
+    for step in ["submit", "approve", "post"] {
+        let (st, _) = send_json(
+            &app,
+            "POST",
+            &format!(
+                "/api/v1/organizations/{}/journals/{}/{}",
+                co_a_id, jr_a_id, step
+            ),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+
+    // Verify Company A has posted balance while Company B remains completely isolated with 0 posted entries
+    let (st, sum_a) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/ledger/summary", co_a_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(sum_a["total_assets"], "5000.0000");
+    assert_eq!(sum_a["posted_journal_count"], 1);
+
+    let (st, sum_b) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/ledger/summary", co_b_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let assets_b: rust_decimal::Decimal = sum_b["total_assets"].as_str().unwrap().parse().unwrap();
+    assert_eq!(assets_b, rust_decimal::Decimal::ZERO);
+    assert_eq!(sum_b["posted_journal_count"], 0);
+
+    // Create a 3rd company via MCP organization_create with coa_template & generate_fiscal_year
+    let (st, tok_res) = send_json(
+        &app,
+        "POST",
+        "/api/v1/mcp-tokens",
+        Some(&token),
+        Some(json!({ "name": "MultiCo MCP", "scopes": ["*"] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let mcp_tok = tok_res["plaintext_token"].as_str().unwrap();
+
+    let (st, mcp_co) = send_json(
+        &app,
+        "POST",
+        "/mcp",
+        Some(mcp_tok),
+        Some(json!({
+            "jsonrpc": "2.0",
+            "id": 99,
+            "method": "tools/call",
+            "params": {
+                "name": "organization_create",
+                "arguments": {
+                    "name": "Founder UK Services",
+                    "code": "FND-UK",
+                    "legal_name": "Founder UK Services Ltd",
+                    "country_code": "GB",
+                    "functional_currency": "GBP",
+                    "coa_template": "ifrs_standard",
+                    "generate_fiscal_year": 2026
+                }
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(mcp_co["error"].is_null());
+}

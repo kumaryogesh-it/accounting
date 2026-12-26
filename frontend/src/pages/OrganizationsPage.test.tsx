@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "../hooks/useI18n";
 import { AuthProvider } from "../hooks/useAuth";
+import { ActiveOrgProvider } from "../hooks/useActiveOrg";
 import { OrganizationsPage } from "./OrganizationsPage";
 import { api, setStoredTokens } from "../services/api";
 
@@ -30,11 +31,17 @@ function renderOrgs() {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     },
-    permissions: ["organization:list", "organization:create"],
+    permissions: [
+      "organization:list",
+      "organization:create",
+      "account:create",
+      "period:manage",
+    ],
     available_tenants: [],
   });
   vi.spyOn(api, "listCurrencies").mockResolvedValue([
     { code: "USD", name: "US Dollar", symbol: "$", decimal_places: 2, is_active: true },
+    { code: "EUR", name: "Euro", symbol: "€", decimal_places: 2, is_active: true },
   ]);
   vi.spyOn(api, "listOrganizations").mockResolvedValue({
     items: [
@@ -53,10 +60,25 @@ function renderOrgs() {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       },
+      {
+        id: "o2",
+        tenant_id: "t1",
+        name: "Acme Europe",
+        code: "ACME-EU",
+        legal_name: "Acme Europe GmbH",
+        tax_id: null,
+        country_code: "DE",
+        functional_currency: "EUR",
+        status: "active",
+        archived_at: null,
+        created_by: "u1",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
     ],
     page: 1,
     per_page: 25,
-    total: 1,
+    total: 2,
   });
 
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -64,9 +86,11 @@ function renderOrgs() {
     <QueryClientProvider client={qc}>
       <I18nProvider>
         <AuthProvider>
-          <MemoryRouter>
-            <OrganizationsPage />
-          </MemoryRouter>
+          <ActiveOrgProvider>
+            <MemoryRouter>
+              <OrganizationsPage />
+            </MemoryRouter>
+          </ActiveOrgProvider>
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>
@@ -74,17 +98,31 @@ function renderOrgs() {
 }
 
 describe("OrganizationsPage", () => {
-  it("lists organizations and allows opening the create form", async () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("lists multiple organizations, allows switching active company, and exposes ready-to-work creation options", async () => {
     renderOrgs();
 
     expect(await screen.findByText("Acme US")).toBeInTheDocument();
-    expect(screen.getByText("ACME-US")).toBeInTheDocument();
+    expect(screen.getByText("Acme Europe")).toBeInTheDocument();
+    expect(await screen.findByText("Active")).toBeInTheDocument();
+
+    const switchBtn = await screen.findByRole("button", { name: /Work on Company/i });
+    fireEvent.click(switchBtn);
+
+    await waitFor(() => {
+      expect(localStorage.getItem("accounting_active_org_id")).toBe("o2");
+    });
 
     const newBtn = await screen.findByRole("button", { name: "New Organization" });
     fireEvent.click(newBtn);
 
     await waitFor(() => {
       expect(screen.getByText("Create New Organization")).toBeInTheDocument();
+      expect(screen.getByText("Starter Chart of Accounts")).toBeInTheDocument();
+      expect(screen.getByText("Generate 12 Monthly Periods (Year)")).toBeInTheDocument();
     });
   });
 });

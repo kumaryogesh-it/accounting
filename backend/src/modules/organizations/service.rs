@@ -9,7 +9,9 @@ use crate::common::{
     pagination::{PaginatedResponse, PaginationParams},
 };
 use crate::modules::{
+    accounting_periods::service::AccountingPeriodService,
     audit::{model::AuditEvent, service::AuditService},
+    chart_of_accounts::service::ChartOfAccountsService,
     organizations::model::{
         CreateOrganizationRequest, Currency, Organization, OrganizationDetail, OrganizationFilter,
         OrganizationSettings, UpdateOrganizationRequest, UpdateOrganizationSettingsRequest,
@@ -117,6 +119,25 @@ impl OrganizationService {
         req.validate()?;
         RbacService::require_permission(pool, ctx, None, "organization:create").await?;
 
+        let coa_template = req
+            .coa_template
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
+        if let Some(ref tpl) = coa_template {
+            if !matches!(tpl.as_str(), "ifrs_standard" | "us_gaap_standard") {
+                return Err(AppError::Validation(
+                    "coa_template must be 'ifrs_standard' or 'us_gaap_standard'".to_string(),
+                ));
+            }
+            RbacService::require_permission(pool, ctx, None, "account:create").await?;
+        }
+        let generate_fiscal_year = req.generate_fiscal_year;
+        if generate_fiscal_year.is_some() {
+            RbacService::require_permission(pool, ctx, None, "period:manage").await?;
+        }
+
         let currency_code = req.functional_currency.to_uppercase();
         let country_code = req.country_code.to_uppercase();
         let code = req.code.trim().to_uppercase();
@@ -205,6 +226,34 @@ impl OrganizationService {
         .fetch_one(&mut *tx)
         .await?;
 
+        sqlx::query(
+            r#"
+            INSERT INTO organization_currencies (tenant_id, organization_id, currency_code, is_reporting, is_active)
+            VALUES ($1, $2, $3, TRUE, TRUE)
+            ON CONFLICT (organization_id, currency_code) DO NOTHING
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(organization.id)
+        .bind(&currency_code)
+        .execute(&mut *tx)
+        .await?;
+
+        if let Some(ref tpl) = coa_template {
+            ChartOfAccountsService::apply_template_tx(&mut tx, ctx, organization.id, tpl).await?;
+        }
+
+        if let Some(fy) = generate_fiscal_year {
+            AccountingPeriodService::generate_fiscal_year_tx(
+                &mut tx,
+                ctx,
+                organization.id,
+                fy,
+                settings.fiscal_year_start_month,
+            )
+            .await?;
+        }
+
         AuditService::record(
             &mut *tx,
             ctx,
@@ -220,7 +269,9 @@ impl OrganizationService {
                     "functional_currency": organization.functional_currency,
                     "country_code": organization.country_code,
                     "accounting_basis": settings.accounting_basis,
-                    "accounting_framework": settings.accounting_framework
+                    "accounting_framework": settings.accounting_framework,
+                    "coa_template": coa_template,
+                    "generate_fiscal_year": generate_fiscal_year
                 })),
             },
         )

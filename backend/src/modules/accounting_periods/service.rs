@@ -148,8 +148,29 @@ impl AccountingPeriodService {
         .ok_or_else(|| AppError::NotFound("Organization settings not found".to_string()))?;
 
         let mut tx = pool.begin().await?;
+        let created =
+            Self::generate_fiscal_year_tx(&mut tx, ctx, org_id, req.fiscal_year, start_month)
+                .await?;
+        tx.commit().await?;
+        Ok(created)
+    }
+
+    /// Generates 12 monthly accounting periods inside an existing transaction.
+    pub(crate) async fn generate_fiscal_year_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        fiscal_year: i32,
+        start_month: i16,
+    ) -> Result<Vec<AccountingPeriod>, AppError> {
+        if !(2000..=2100).contains(&fiscal_year) {
+            return Err(AppError::Validation(
+                "fiscal_year must be between 2000 and 2100".to_string(),
+            ));
+        }
+
         let mut created = Vec::new();
-        let fy_start = NaiveDate::from_ymd_opt(req.fiscal_year, start_month as u32, 1)
+        let fy_start = NaiveDate::from_ymd_opt(fiscal_year, start_month as u32, 1)
             .ok_or_else(|| AppError::Validation("Invalid fiscal year start date".to_string()))?;
 
         for i in 0..12u32 {
@@ -175,7 +196,7 @@ impl AccountingPeriodService {
             .bind(org_id)
             .bind(p_start)
             .bind(p_end)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
 
             if exists.is_some() {
@@ -195,17 +216,17 @@ impl AccountingPeriodService {
             .bind(ctx.tenant_id)
             .bind(org_id)
             .bind(&name)
-            .bind(req.fiscal_year)
+            .bind(fiscal_year)
             .bind(p_start)
             .bind(p_end)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?;
 
             created.push(period);
         }
 
         AuditService::record(
-            &mut *tx,
+            &mut **tx,
             ctx,
             AuditEvent {
                 organization_id: Some(org_id),
@@ -213,14 +234,11 @@ impl AccountingPeriodService {
                 resource_type: "accounting_period",
                 resource_id: Some(org_id),
                 previous_values: None,
-                new_values: Some(
-                    json!({ "fiscal_year": req.fiscal_year, "created": created.len() }),
-                ),
+                new_values: Some(json!({ "fiscal_year": fiscal_year, "created": created.len() })),
             },
         )
         .await?;
 
-        tx.commit().await?;
         Ok(created)
     }
 
