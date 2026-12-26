@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Truck, Users } from "lucide-react";
+import { ClipboardList, Clock, FileCheck, Truck, Users } from "lucide-react";
 import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { BillsPage } from "./BillsPage";
 import { AgingReportView, PartyDirectoryAndStatement } from "../components/SubledgerViews";
+import { CreditNotesPanel, PurchaseOrdersPanel } from "../components/CommercialPanels";
 import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
 
 export function AccountsPayablePage() {
@@ -14,7 +15,9 @@ export function AccountsPayablePage() {
   const activeOrgId = activeOrgCtx?.activeOrgId ?? null;
   const { hasPermission } = useAuth();
 
-  const [tab, setTab] = useState<"bills" | "suppliers" | "aging">("bills");
+  const [tab, setTab] = useState<"bills" | "purchase_orders" | "credits" | "suppliers" | "aging">(
+    "bills"
+  );
   const [asOfDate, setAsOfDate] = useState("2026-12-31");
   const [supplierSearch, setSupplierSearch] = useState("");
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
@@ -66,6 +69,16 @@ export function AccountsPayablePage() {
             items={[
               { id: "bills", label: "Bills & Payments", icon: <Truck className="w-3.5 h-3.5" /> },
               {
+                id: "purchase_orders",
+                label: "Purchase Orders",
+                icon: <ClipboardList className="w-3.5 h-3.5" />,
+              },
+              {
+                id: "credits",
+                label: "Vendor Credits",
+                icon: <FileCheck className="w-3.5 h-3.5" />,
+              },
+              {
                 id: "suppliers",
                 label: "Suppliers & Statements",
                 icon: <Users className="w-3.5 h-3.5" />,
@@ -96,6 +109,10 @@ export function AccountsPayablePage() {
       )}
 
       {tab === "bills" && <BillsPage embedded />}
+      {tab === "purchase_orders" && (
+        <PurchaseOrdersPanel orgId={activeOrgId} onConvertedToBill={() => setTab("bills")} />
+      )}
+      {tab === "credits" && <CreditNotesPanel orgId={activeOrgId} creditType="vendor_credit" />}
       {tab === "suppliers" && (
         <PartyDirectoryAndStatement
           partyLabel="Supplier"

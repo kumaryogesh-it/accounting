@@ -125,6 +125,15 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         | "tax_bootstrap_country"
         | "tax_return_generate" => Some("tax:manage"),
         "tax_return_file" | "tax_return_settle" => Some("tax:file"),
+        // Commercial: Quotes, Purchase Orders, Credit Notes
+        "quote_list" => Some("quote:read"),
+        "quote_create" | "quote_transition" | "quote_convert_to_invoice" => Some("quote:manage"),
+        "purchase_order_list" => Some("purchase_order:read"),
+        "purchase_order_create" | "purchase_order_convert_to_bill" => Some("purchase_order:manage"),
+        "purchase_order_approve" => Some("purchase_order:approve"),
+        "credit_note_list" => Some("credit_note:read"),
+        "credit_note_create" | "credit_note_apply" => Some("credit_note:manage"),
+        "credit_note_approve" => Some("credit_note:approve"),
         _ => None,
     }
 }

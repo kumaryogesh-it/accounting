@@ -1,6 +1,7 @@
 pub mod accounting;
 pub mod banking;
 pub mod billing;
+pub mod commercial;
 pub mod integrations;
 pub mod inventory;
 pub mod payroll;
@@ -282,6 +283,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(inventory::inventory_tool_definitions());
     defs.extend(payroll::payroll_tool_definitions());
     defs.extend(taxation::taxation_tool_definitions());
+    defs.extend(commercial::commercial_tool_definitions());
     defs
 }
 
@@ -556,7 +558,11 @@ pub async fn call_tool(
             {
                 res
             } else if let Some(res) =
-                taxation::call_taxation_tool(pool, ctx, other, arguments).await
+                taxation::call_taxation_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                commercial::call_commercial_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {

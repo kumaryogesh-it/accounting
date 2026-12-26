@@ -38,6 +38,10 @@ function renderAP() {
       "bill:read",
       "bill:create",
       "account:read",
+      "purchase_order:read",
+      "purchase_order:manage",
+      "credit_note:read",
+      "credit_note:manage",
     ],
     available_tenants: [],
   });
@@ -95,6 +99,36 @@ function renderAP() {
   });
   vi.spyOn(api, "listSuppliers").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
   vi.spyOn(api, "listBills").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
+  vi.spyOn(api, "listPurchaseOrders").mockResolvedValue({
+    items: [
+      {
+        id: "po1",
+        tenant_id: "t1",
+        organization_id: "o1",
+        supplier_id: "s1",
+        supplier_name: "Meridian Counsel LLP",
+        po_number: "PO-2026-00001",
+        reference_number: null,
+        issue_date: "2026-12-12",
+        expected_date: "2026-12-28",
+        currency_code: "USD",
+        exchange_rate: "1.0",
+        subtotal: "2000.00",
+        tax_total: "0.00",
+        total_amount: "2000.00",
+        functional_total: "2000.00",
+        status: "approved",
+        notes: "",
+        converted_bill_id: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ],
+    page: 1,
+    per_page: 25,
+    total: 1,
+  });
+  vi.spyOn(api, "listCreditNotes").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
   vi.spyOn(api, "listAccounts").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
   vi.spyOn(api, "listCurrencies").mockResolvedValue([
     { code: "USD", name: "US Dollar", symbol: "$", decimal_places: 2, is_active: true },
@@ -124,5 +158,11 @@ describe("AccountsPayablePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "AP Aging Report" }));
     expect(await screen.findByText("Meridian Counsel LLP")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Purchase Orders" }));
+    expect(await screen.findByText("PO-2026-00001")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vendor Credits" }));
+    expect(await screen.findByText("New Vendor Credit")).toBeInTheDocument();
   });
 });

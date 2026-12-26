@@ -38,6 +38,10 @@ function renderAR() {
       "invoice:read",
       "invoice:create",
       "account:read",
+      "quote:read",
+      "quote:manage",
+      "credit_note:read",
+      "credit_note:manage",
     ],
     available_tenants: [],
   });
@@ -95,6 +99,36 @@ function renderAR() {
   });
   vi.spyOn(api, "listCustomers").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
   vi.spyOn(api, "listInvoices").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
+  vi.spyOn(api, "listQuotes").mockResolvedValue({
+    items: [
+      {
+        id: "q1",
+        tenant_id: "t1",
+        organization_id: "o1",
+        customer_id: "c1",
+        customer_name: "Horizon Enterprise",
+        quote_number: "QUO-2026-00001",
+        reference_number: null,
+        issue_date: "2026-12-10",
+        expiry_date: "2027-01-10",
+        currency_code: "USD",
+        exchange_rate: "1.0",
+        subtotal: "1000.00",
+        tax_total: "0.00",
+        total_amount: "1000.00",
+        functional_total: "1000.00",
+        status: "accepted",
+        notes: "",
+        converted_invoice_id: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ],
+    page: 1,
+    per_page: 25,
+    total: 1,
+  });
+  vi.spyOn(api, "listCreditNotes").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
   vi.spyOn(api, "listAccounts").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
   vi.spyOn(api, "listCurrencies").mockResolvedValue([
     { code: "USD", name: "US Dollar", symbol: "$", decimal_places: 2, is_active: true },
@@ -124,5 +158,11 @@ describe("AccountsReceivablePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "AR Aging Report" }));
     expect(await screen.findByText("Horizon Enterprise")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Quotes & Estimates" }));
+    expect(await screen.findByText("QUO-2026-00001")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Credit Notes" }));
+    expect(await screen.findByText("Sales Credit Notes")).toBeInTheDocument();
   });
 });

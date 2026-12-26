@@ -1309,3 +1309,149 @@ export interface AuditProvenanceChain {
   audit_events: AuditLog[];
   workpapers: AuditWorkpaper[];
 }
+
+export interface Quote {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  customer_id: string;
+  customer_name: string;
+  quote_number: string;
+  reference_number: string | null;
+  issue_date: string;
+  expiry_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  functional_total: string;
+  status: string;
+  notes: string;
+  converted_invoice_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuoteLine {
+  id: string;
+  quote_id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_code_id: string | null;
+  line_subtotal: string;
+  tax_amount: string;
+  line_total: string;
+  revenue_account_id: string;
+  inventory_item_id: string | null;
+}
+
+export interface QuoteDetail {
+  quote: Quote;
+  lines: QuoteLine[];
+}
+
+export interface PurchaseOrder {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  supplier_id: string;
+  supplier_name: string;
+  po_number: string;
+  reference_number: string | null;
+  issue_date: string;
+  expected_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  functional_total: string;
+  status: string;
+  notes: string;
+  converted_bill_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PurchaseOrderLine {
+  id: string;
+  purchase_order_id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_code_id: string | null;
+  line_subtotal: string;
+  tax_amount: string;
+  line_total: string;
+  expense_account_id: string;
+  inventory_item_id: string | null;
+}
+
+export interface PurchaseOrderDetail {
+  purchase_order: PurchaseOrder;
+  lines: PurchaseOrderLine[];
+}
+
+export interface CreditNote {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  credit_type: "sales_credit" | "vendor_credit";
+  credit_note_number: string;
+  customer_id: string | null;
+  supplier_id: string | null;
+  party_name: string;
+  invoice_id: string | null;
+  bill_id: string | null;
+  reference_number: string | null;
+  issue_date: string;
+  currency_code: string;
+  exchange_rate: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  amount_applied: string;
+  functional_total: string;
+  status: string;
+  reason: string;
+  journal_entry_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreditNoteLine {
+  id: string;
+  credit_note_id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_rate: string;
+  tax_code_id: string | null;
+  line_subtotal: string;
+  tax_amount: string;
+  line_total: string;
+  account_id: string;
+}
+
+export interface CreditNoteApplication {
+  id: string;
+  credit_note_id: string;
+  target_type: "invoice" | "bill";
+  target_id: string;
+  applied_amount: string;
+  applied_date: string;
+  created_at: string;
+}
+
+export interface CreditNoteDetail {
+  credit_note: CreditNote;
+  lines: CreditNoteLine[];
+  applications: CreditNoteApplication[];
+}

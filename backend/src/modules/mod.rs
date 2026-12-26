@@ -4,6 +4,7 @@ pub mod accounts_receivable;
 pub mod audit;
 pub mod banking;
 pub mod chart_of_accounts;
+pub mod commercial;
 pub mod currencies;
 pub mod error_logs;
 pub mod general_ledger;

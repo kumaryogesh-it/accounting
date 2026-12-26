@@ -31,6 +31,13 @@ use accounting_backend::{
             service::BankingService,
         },
         chart_of_accounts::service::ChartOfAccountsService,
+        commercial::{
+            model::{
+                ApplyCreditNoteRequest, CreateCreditNoteRequest, CreatePurchaseOrderRequest,
+                CreateQuoteRequest, CreditNoteLineInput, PurchaseOrderLineInput, QuoteLineInput,
+            },
+            service::CommercialService,
+        },
         currencies::{model::SetExchangeRateRequest, service::CurrencyService},
         inventory::{
             model::{CreateInventoryItemRequest, RecordStockMovementRequest},
@@ -511,6 +518,16 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
 
     if tax_count == 0 {
         seed_taxation(pool, &web_ctx, tenant_id, org_us_id, org_uk_id).await?;
+    }
+
+    let commercial_count: (i64,) =
+        sqlx::query_scalar("SELECT COUNT(*) FROM quotes WHERE tenant_id = $1")
+            .bind(tenant_id)
+            .fetch_one(pool)
+            .await?;
+
+    if commercial_count.0 == 0 {
+        seed_commercial(pool, &web_ctx, org_us_id).await?;
     }
 
     Ok(())
@@ -1417,6 +1434,142 @@ async fn seed_taxation(
         },
     )
     .await?;
+
+    Ok(())
+}
+
+async fn seed_commercial(pool: &PgPool, ctx: &AuthContext, org_us_id: Uuid) -> anyhow::Result<()> {
+    let customer_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM customers WHERE organization_id = $1 ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    let supplier_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM suppliers WHERE organization_id = $1 ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    let rev_acct: Uuid = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = '4020' LIMIT 1",
+    )
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    let exp_acct: Uuid = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = '6030' LIMIT 1",
+    )
+    .bind(org_us_id)
+    .fetch_one(pool)
+    .await?;
+
+    let q1 = CommercialService::create_quote(
+        pool,
+        ctx,
+        org_us_id,
+        CreateQuoteRequest {
+            customer_id,
+            reference_number: Some("RFP-2026-Q4-01".to_string()),
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
+            expiry_date: Some(NaiveDate::from_ymd_opt(2027, 1, 15).unwrap()),
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            notes: Some("Annual Enterprise AI Accounting Expansion Quote".to_string()),
+            lines: vec![QuoteLineInput {
+                description: "Enterprise Multi-Entity Advisory Package".to_string(),
+                quantity: Decimal::from(10),
+                unit_price: Decimal::new(45000, 2),
+                tax_rate: Decimal::ZERO,
+                tax_code_id: None,
+                revenue_account_id: rev_acct,
+                inventory_item_id: None,
+            }],
+        },
+    )
+    .await?;
+    CommercialService::transition_quote(pool, ctx, org_us_id, q1.quote.id, "accept").await?;
+
+    let po1 = CommercialService::create_purchase_order(
+        pool,
+        ctx,
+        org_us_id,
+        CreatePurchaseOrderRequest {
+            supplier_id,
+            reference_number: Some("REQ-CLOUD-2026-88".to_string()),
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 12).unwrap(),
+            expected_date: Some(NaiveDate::from_ymd_opt(2026, 12, 28).unwrap()),
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            notes: Some("Q1 2027 Dedicated Cloud Infrastructure Capacity PO".to_string()),
+            lines: vec![PurchaseOrderLineInput {
+                description: "Dedicated PostgreSQL & GPU Compute Cluster".to_string(),
+                quantity: Decimal::from(1),
+                unit_price: Decimal::new(320000, 2),
+                tax_rate: Decimal::ZERO,
+                tax_code_id: None,
+                expense_account_id: exp_acct,
+                inventory_item_id: None,
+            }],
+        },
+    )
+    .await?;
+    CommercialService::approve_purchase_order(pool, ctx, org_us_id, po1.purchase_order.id).await?;
+
+    let cn1 = CommercialService::create_credit_note(
+        pool,
+        ctx,
+        org_us_id,
+        CreateCreditNoteRequest {
+            credit_type: "sales_credit".to_string(),
+            customer_id: Some(customer_id),
+            supplier_id: None,
+            invoice_id: None,
+            bill_id: None,
+            reference_number: Some("ADJ-SLA-2026".to_string()),
+            issue_date: NaiveDate::from_ymd_opt(2026, 12, 18).unwrap(),
+            currency_code: Some("USD".to_string()),
+            exchange_rate: None,
+            reason: Some("Customer volume tier rebate credit".to_string()),
+            control_account_id: None,
+            lines: vec![CreditNoteLineInput {
+                description: "Volume tier rebate allowance".to_string(),
+                quantity: Decimal::ONE,
+                unit_price: Decimal::new(50000, 2),
+                tax_rate: Decimal::ZERO,
+                tax_code_id: None,
+                account_id: rev_acct,
+            }],
+        },
+    )
+    .await?;
+    let cn1_app =
+        CommercialService::approve_credit_note(pool, ctx, org_us_id, cn1.credit_note.id).await?;
+
+    if let Some(open_inv_id) = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM invoices WHERE organization_id = $1 AND customer_id = $2 AND status IN ('approved', 'sent', 'partially_paid') AND (total_amount - amount_paid) >= 500 ORDER BY issue_date ASC LIMIT 1",
+    )
+    .bind(org_us_id)
+    .bind(customer_id)
+    .fetch_optional(pool)
+    .await?
+    {
+        CommercialService::apply_credit_note(
+            pool,
+            ctx,
+            org_us_id,
+            cn1_app.credit_note.id,
+            ApplyCreditNoteRequest {
+                target_id: open_inv_id,
+                amount: Decimal::new(50000, 2),
+                applied_date: Some(NaiveDate::from_ymd_opt(2026, 12, 19).unwrap()),
+            },
+        )
+        .await?;
+    }
 
     Ok(())
 }

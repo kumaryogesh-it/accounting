@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0] - Sales Quotes, Purchase Orders & Sales/Vendor Credit Notes (2026-12-26)
+
+### Added
+- Created PostgreSQL migration `migrations/0016_create_quotes_pos_credits.sql` introducing `quotes`, `quote_lines`, `purchase_orders`, `purchase_order_lines`, `credit_notes`, `credit_note_lines`, `credit_note_applications`, optional links (`invoices.quote_id`, `bills.purchase_order_id`), and RBAC permissions (`quote:*`, `purchase_order:*`, `credit_note:*`).
+- Implemented `CommercialService` (`backend/src/modules/commercial/`) with full double-entry GL postings (`sales_credit`: `DR Revenue + Output Tax / CR AR 1100`; `vendor_credit`: `DR AP 2010 / CR Expense + Input Tax`), atomic credit allocations against open invoices/bills, 1-click Quote-to-Invoice conversion, and 1-click PO-to-Bill conversion.
+- Exposed 18 REST/OpenAPI endpoints (`/quotes/*`, `/purchase-orders/*`, `/credit-notes/*`) and 12 MCP tools (`quote_*`, `purchase_order_*`, `credit_note_*`) guarded by RBAC mappings.
+- Added `QuotesPanel`, `PurchaseOrdersPanel`, and `CreditNotesPanel` (`frontend/src/components/CommercialPanels.tsx`) integrated into `AccountsReceivablePage` and `AccountsPayablePage`, demo commercial data in `seed_demo.rs`, and full Rust + Vitest coverage (`commercial_tests.rs`, `AccountsReceivablePage.test.tsx`, `AccountsPayablePage.test.tsx`).
+
 ## [0.9.0] - Accountant Audit Workbench, Anomaly Screening & Provenance (2026-12-26)
 
 ### Added

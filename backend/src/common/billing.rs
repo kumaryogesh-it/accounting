@@ -289,9 +289,12 @@ pub enum SequenceKind {
     Invoice,
     Bill,
     Payment,
+    Quote,
+    PurchaseOrder,
+    CreditNote,
 }
 
-/// Generates a sequential, unique per-organization document number (`INV-YYYY-00001`, `BILL-...`, `PAY-...`).
+/// Generates a sequential, unique per-organization document number (`INV-YYYY-00001`, `BILL-...`, `PAY-...`, `QUO-...`, `PO-...`, `CN-...`).
 pub async fn next_document_number_tx(
     tx: &mut Transaction<'_, Postgres>,
     kind: SequenceKind,
@@ -321,12 +324,36 @@ pub async fn next_document_number_tx(
                 .fetch_one(&mut **tx)
                 .await?
         }
+        SequenceKind::Quote => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM quotes WHERE organization_id = $1 AND EXTRACT(YEAR FROM issue_date) = $2")
+                .bind(org_id)
+                .bind(year)
+                .fetch_one(&mut **tx)
+                .await?
+        }
+        SequenceKind::PurchaseOrder => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM purchase_orders WHERE organization_id = $1 AND EXTRACT(YEAR FROM issue_date) = $2")
+                .bind(org_id)
+                .bind(year)
+                .fetch_one(&mut **tx)
+                .await?
+        }
+        SequenceKind::CreditNote => {
+            sqlx::query_scalar("SELECT COUNT(*) FROM credit_notes WHERE organization_id = $1 AND EXTRACT(YEAR FROM issue_date) = $2")
+                .bind(org_id)
+                .bind(year)
+                .fetch_one(&mut **tx)
+                .await?
+        }
     };
 
     let prefix = match kind {
         SequenceKind::Invoice => "INV",
         SequenceKind::Bill => "BILL",
         SequenceKind::Payment => "PAY",
+        SequenceKind::Quote => "QUO",
+        SequenceKind::PurchaseOrder => "PO",
+        SequenceKind::CreditNote => "CN",
     };
 
     let mut seq = count + 1;
@@ -352,6 +379,27 @@ pub async fn next_document_number_tx(
                 }
                 SequenceKind::Payment => sqlx::query_scalar(
                     "SELECT id FROM payments WHERE organization_id = $1 AND payment_number = $2",
+                )
+                .bind(org_id)
+                .bind(&candidate)
+                .fetch_optional(&mut **tx)
+                .await?,
+                SequenceKind::Quote => sqlx::query_scalar(
+                    "SELECT id FROM quotes WHERE organization_id = $1 AND quote_number = $2",
+                )
+                .bind(org_id)
+                .bind(&candidate)
+                .fetch_optional(&mut **tx)
+                .await?,
+                SequenceKind::PurchaseOrder => sqlx::query_scalar(
+                    "SELECT id FROM purchase_orders WHERE organization_id = $1 AND po_number = $2",
+                )
+                .bind(org_id)
+                .bind(&candidate)
+                .fetch_optional(&mut **tx)
+                .await?,
+                SequenceKind::CreditNote => sqlx::query_scalar(
+                    "SELECT id FROM credit_notes WHERE organization_id = $1 AND credit_note_number = $2",
                 )
                 .bind(org_id)
                 .bind(&candidate)

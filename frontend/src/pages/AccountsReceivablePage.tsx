@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Receipt, Users } from "lucide-react";
+import { Clock, FileCheck, FileText, Receipt, Users } from "lucide-react";
 import { api } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { InvoicesPage } from "./InvoicesPage";
 import { AgingReportView, PartyDirectoryAndStatement } from "../components/SubledgerViews";
+import { CreditNotesPanel, QuotesPanel } from "../components/CommercialPanels";
 import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
 
 export function AccountsReceivablePage() {
@@ -14,7 +15,9 @@ export function AccountsReceivablePage() {
   const activeOrgId = activeOrgCtx?.activeOrgId ?? null;
   const { hasPermission } = useAuth();
 
-  const [tab, setTab] = useState<"invoices" | "customers" | "aging">("invoices");
+  const [tab, setTab] = useState<"invoices" | "quotes" | "credits" | "customers" | "aging">(
+    "invoices"
+  );
   const [asOfDate, setAsOfDate] = useState("2026-12-31");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -70,6 +73,16 @@ export function AccountsReceivablePage() {
                 icon: <Receipt className="w-3.5 h-3.5" />,
               },
               {
+                id: "quotes",
+                label: "Quotes & Estimates",
+                icon: <FileText className="w-3.5 h-3.5" />,
+              },
+              {
+                id: "credits",
+                label: "Credit Notes",
+                icon: <FileCheck className="w-3.5 h-3.5" />,
+              },
+              {
                 id: "customers",
                 label: "Customers & Statements",
                 icon: <Users className="w-3.5 h-3.5" />,
@@ -100,6 +113,10 @@ export function AccountsReceivablePage() {
       )}
 
       {tab === "invoices" && <InvoicesPage embedded />}
+      {tab === "quotes" && (
+        <QuotesPanel orgId={activeOrgId} onConvertedToInvoice={() => setTab("invoices")} />
+      )}
+      {tab === "credits" && <CreditNotesPanel orgId={activeOrgId} creditType="sales_credit" />}
       {tab === "customers" && (
         <PartyDirectoryAndStatement
           partyLabel="Customer"

@@ -22,6 +22,8 @@ import type {
   ConvertCurrencyResponse,
   CountryTaxRegimeInfo,
   CreateMcpTokenResponse,
+  CreditNote,
+  CreditNoteDetail,
   Currency,
   CurrencyRevaluation,
   Customer,
@@ -54,6 +56,10 @@ import type {
   Permission,
   ProfitAndLossReport,
   ProviderCatalogEntry,
+  PurchaseOrder,
+  PurchaseOrderDetail,
+  Quote,
+  QuoteDetail,
   ReconciliationDetail,
   RemoteReadResponse,
   RemoteWriteResponse,
@@ -1560,5 +1566,180 @@ export const api = {
     request<TaxReturn>(`/api/v1/organizations/${orgId}/tax/returns/${returnId}/settle`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+
+  // Commercial: Quotes, Purchase Orders, Credit Notes
+  listQuotes: (orgId: string, params?: { status?: string; customer_id?: string }) => {
+    const qs = new URLSearchParams({ per_page: "100" });
+    if (params?.status) qs.set("status", params.status);
+    if (params?.customer_id) qs.set("customer_id", params.customer_id);
+    return request<PaginatedResponse<Quote>>(
+      `/api/v1/organizations/${orgId}/quotes?${qs.toString()}`
+    );
+  },
+
+  getQuote: (orgId: string, quoteId: string) =>
+    request<QuoteDetail>(`/api/v1/organizations/${orgId}/quotes/${quoteId}`),
+
+  createQuote: (
+    orgId: string,
+    body: {
+      customer_id: string;
+      reference_number?: string;
+      issue_date: string;
+      expiry_date?: string;
+      currency_code?: string;
+      notes?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        tax_code_id?: string;
+        revenue_account_id: string;
+        inventory_item_id?: string;
+      }>;
+    }
+  ) =>
+    request<QuoteDetail>(`/api/v1/organizations/${orgId}/quotes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  sendQuote: (orgId: string, quoteId: string) =>
+    request<QuoteDetail>(`/api/v1/organizations/${orgId}/quotes/${quoteId}/send`, {
+      method: "POST",
+    }),
+
+  acceptQuote: (orgId: string, quoteId: string) =>
+    request<QuoteDetail>(`/api/v1/organizations/${orgId}/quotes/${quoteId}/accept`, {
+      method: "POST",
+    }),
+
+  declineQuote: (orgId: string, quoteId: string) =>
+    request<QuoteDetail>(`/api/v1/organizations/${orgId}/quotes/${quoteId}/decline`, {
+      method: "POST",
+    }),
+
+  convertQuoteToInvoice: (orgId: string, quoteId: string, issueDate?: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/quotes/${quoteId}/convert`, {
+      method: "POST",
+      body: JSON.stringify({ issue_date: issueDate || undefined }),
+    }),
+
+  listPurchaseOrders: (orgId: string, params?: { status?: string; supplier_id?: string }) => {
+    const qs = new URLSearchParams({ per_page: "100" });
+    if (params?.status) qs.set("status", params.status);
+    if (params?.supplier_id) qs.set("supplier_id", params.supplier_id);
+    return request<PaginatedResponse<PurchaseOrder>>(
+      `/api/v1/organizations/${orgId}/purchase-orders?${qs.toString()}`
+    );
+  },
+
+  getPurchaseOrder: (orgId: string, poId: string) =>
+    request<PurchaseOrderDetail>(`/api/v1/organizations/${orgId}/purchase-orders/${poId}`),
+
+  createPurchaseOrder: (
+    orgId: string,
+    body: {
+      supplier_id: string;
+      reference_number?: string;
+      issue_date: string;
+      expected_date?: string;
+      currency_code?: string;
+      notes?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        tax_code_id?: string;
+        expense_account_id: string;
+        inventory_item_id?: string;
+      }>;
+    }
+  ) =>
+    request<PurchaseOrderDetail>(`/api/v1/organizations/${orgId}/purchase-orders`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  approvePurchaseOrder: (orgId: string, poId: string) =>
+    request<PurchaseOrderDetail>(
+      `/api/v1/organizations/${orgId}/purchase-orders/${poId}/approve`,
+      { method: "POST" }
+    ),
+
+  cancelPurchaseOrder: (orgId: string, poId: string) =>
+    request<PurchaseOrderDetail>(
+      `/api/v1/organizations/${orgId}/purchase-orders/${poId}/cancel`,
+      { method: "POST" }
+    ),
+
+  convertPoToBill: (orgId: string, poId: string, issueDate?: string) =>
+    request<BillDetail>(`/api/v1/organizations/${orgId}/purchase-orders/${poId}/convert`, {
+      method: "POST",
+      body: JSON.stringify({ issue_date: issueDate || undefined }),
+    }),
+
+  listCreditNotes: (
+    orgId: string,
+    params?: { credit_type?: "sales_credit" | "vendor_credit"; status?: string }
+  ) => {
+    const qs = new URLSearchParams({ per_page: "100" });
+    if (params?.credit_type) qs.set("credit_type", params.credit_type);
+    if (params?.status) qs.set("status", params.status);
+    return request<PaginatedResponse<CreditNote>>(
+      `/api/v1/organizations/${orgId}/credit-notes?${qs.toString()}`
+    );
+  },
+
+  getCreditNote: (orgId: string, cnId: string) =>
+    request<CreditNoteDetail>(`/api/v1/organizations/${orgId}/credit-notes/${cnId}`),
+
+  createCreditNote: (
+    orgId: string,
+    body: {
+      credit_type: "sales_credit" | "vendor_credit";
+      customer_id?: string;
+      supplier_id?: string;
+      invoice_id?: string;
+      bill_id?: string;
+      issue_date: string;
+      currency_code?: string;
+      reason?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        tax_code_id?: string;
+        account_id: string;
+      }>;
+    }
+  ) =>
+    request<CreditNoteDetail>(`/api/v1/organizations/${orgId}/credit-notes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  approveCreditNote: (orgId: string, cnId: string) =>
+    request<CreditNoteDetail>(`/api/v1/organizations/${orgId}/credit-notes/${cnId}/approve`, {
+      method: "POST",
+    }),
+
+  applyCreditNote: (
+    orgId: string,
+    cnId: string,
+    body: { target_id: string; amount: string; applied_date?: string }
+  ) =>
+    request<CreditNoteDetail>(`/api/v1/organizations/${orgId}/credit-notes/${cnId}/apply`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  voidCreditNote: (orgId: string, cnId: string) =>
+    request<CreditNoteDetail>(`/api/v1/organizations/${orgId}/credit-notes/${cnId}/void`, {
+      method: "POST",
     }),
 };

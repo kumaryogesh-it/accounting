@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod audit;
 pub mod auth;
 pub mod banking;
+pub mod commercial;
 pub mod currencies;
 pub mod error_logs;
 pub mod health;
@@ -252,6 +253,71 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/customers/{customer_id}/statement",
             get(receivables::get_customer_statement),
+        )
+        // Commercial: Sales Quotes, Purchase Orders, Credit Notes (Milestone 1)
+        .route(
+            "/organizations/{org_id}/quotes",
+            get(commercial::list_quotes).post(commercial::create_quote),
+        )
+        .route(
+            "/organizations/{org_id}/quotes/{quote_id}",
+            get(commercial::get_quote),
+        )
+        .route(
+            "/organizations/{org_id}/quotes/{quote_id}/send",
+            post(commercial::send_quote),
+        )
+        .route(
+            "/organizations/{org_id}/quotes/{quote_id}/accept",
+            post(commercial::accept_quote),
+        )
+        .route(
+            "/organizations/{org_id}/quotes/{quote_id}/decline",
+            post(commercial::decline_quote),
+        )
+        .route(
+            "/organizations/{org_id}/quotes/{quote_id}/convert",
+            post(commercial::convert_quote_to_invoice),
+        )
+        .route(
+            "/organizations/{org_id}/purchase-orders",
+            get(commercial::list_purchase_orders).post(commercial::create_purchase_order),
+        )
+        .route(
+            "/organizations/{org_id}/purchase-orders/{po_id}",
+            get(commercial::get_purchase_order),
+        )
+        .route(
+            "/organizations/{org_id}/purchase-orders/{po_id}/approve",
+            post(commercial::approve_purchase_order),
+        )
+        .route(
+            "/organizations/{org_id}/purchase-orders/{po_id}/cancel",
+            post(commercial::cancel_purchase_order),
+        )
+        .route(
+            "/organizations/{org_id}/purchase-orders/{po_id}/convert",
+            post(commercial::convert_po_to_bill),
+        )
+        .route(
+            "/organizations/{org_id}/credit-notes",
+            get(commercial::list_credit_notes).post(commercial::create_credit_note),
+        )
+        .route(
+            "/organizations/{org_id}/credit-notes/{credit_note_id}",
+            get(commercial::get_credit_note),
+        )
+        .route(
+            "/organizations/{org_id}/credit-notes/{credit_note_id}/approve",
+            post(commercial::approve_credit_note),
+        )
+        .route(
+            "/organizations/{org_id}/credit-notes/{credit_note_id}/apply",
+            post(commercial::apply_credit_note),
+        )
+        .route(
+            "/organizations/{org_id}/credit-notes/{credit_note_id}/void",
+            post(commercial::void_credit_note),
         )
         // Accounts Payable: Suppliers & Bills (Phase 4)
         .route(
