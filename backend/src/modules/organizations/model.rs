@@ -99,6 +99,8 @@ pub struct UpdateOrganizationRequest {
     pub tax_id: Option<String>,
     #[validate(length(equal = 2))]
     pub country_code: Option<String>,
+    #[validate(length(equal = 3))]
+    pub functional_currency: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Validate, ToSchema)]

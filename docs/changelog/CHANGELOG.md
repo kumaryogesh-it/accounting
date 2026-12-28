@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0] - Flexible Base / Functional Currency Updates Across API, MCP & UI (2026-12-28)
+
+### Added
+- **Update Company Base Currency (`functional_currency`)**:
+  - Extended `UpdateOrganizationRequest` ([organizations/model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/organizations/model.rs)), `OrganizationService::update` / `update_settings` ([organizations/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/organizations/service.rs)), and MCP `organization_update` ([mcp/tools/mod.rs](file:///Users/tekhne/web/accounting/backend/src/mcp/tools/mod.rs)) to allow changing an active company's base `functional_currency` to any active ISO 4217 currency (`currencies` table validated), automatically keeping default `reporting_currency` & `organization_currencies` in sync and recording before/after values in immutable `audit_logs`.
+  - Added convenient **Base Currency** controls directly in both **Currencies & FX** ([CurrenciesPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/CurrenciesPage.tsx)) and **Organization Entity Profile** ([OrganizationDetailPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationDetailPage.tsx)).
+  - Added backend and frontend test coverage in [auth_tenant_org_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/auth_tenant_org_tests.rs), [CurrenciesPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/CurrenciesPage.test.tsx), and [OrganizationDetailPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationDetailPage.test.tsx), and updated [phase1-modules.md](file:///Users/tekhne/web/accounting/docs/modules/phase1-modules.md).
+
 ## [0.22.2] - Navigation Smoothness, Scroll Reset, Auth Redirect & Layout Alignment (2026-12-28)
 
 ### Fixed

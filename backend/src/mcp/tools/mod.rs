@@ -219,7 +219,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "organization_update",
-            description: "Update an active organization's profile metadata.",
+            description: "Update an active organization's profile metadata and base/functional currency.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id"],
@@ -228,7 +228,8 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                     "name": { "type": "string", "minLength": 2, "maxLength": 255 },
                     "legal_name": { "type": "string", "minLength": 2, "maxLength": 255 },
                     "tax_id": { "type": "string" },
-                    "country_code": { "type": "string", "minLength": 2, "maxLength": 2 }
+                    "country_code": { "type": "string", "minLength": 2, "maxLength": 2 },
+                    "functional_currency": { "type": "string", "minLength": 3, "maxLength": 3, "description": "ISO 4217 base/functional currency code (e.g., USD, EUR, GBP, INR)" }
                 },
                 "additionalProperties": false
             }),

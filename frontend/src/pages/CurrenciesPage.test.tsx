@@ -31,7 +31,7 @@ describe("CurrenciesPage", () => {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       },
-      permissions: ["organization:list", "currency:read", "currency:manage"],
+      permissions: ["organization:list", "organization:update", "currency:read", "currency:manage"],
       available_tenants: [],
     });
     vi.spyOn(api, "listOrganizations").mockResolvedValue({
@@ -76,6 +76,21 @@ describe("CurrenciesPage", () => {
       },
     ]);
     vi.spyOn(api, "listRevaluations").mockResolvedValue([]);
+    const updateOrgSpy = vi.spyOn(api, "updateOrganization").mockResolvedValue({
+      id: "o1",
+      tenant_id: "t1",
+      name: "Apex US",
+      code: "APEX-US",
+      legal_name: "Apex US Inc",
+      tax_id: null,
+      country_code: "US",
+      functional_currency: "EUR",
+      status: "active",
+      archived_at: null,
+      created_by: "u1",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
     const convSpy = vi.spyOn(api, "convertCurrency").mockResolvedValue({
       original_amount: "1000.00",
       from_currency: "EUR",
@@ -105,6 +120,14 @@ describe("CurrenciesPage", () => {
     await waitFor(() => {
       expect(convSpy).toHaveBeenCalled();
       expect(screen.getByText("1085.00 USD")).toBeInTheDocument();
+    });
+
+    const baseSelect = screen.getByLabelText("Base Currency");
+    fireEvent.change(baseSelect, { target: { value: "EUR" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Base Currency" }));
+
+    await waitFor(() => {
+      expect(updateOrgSpy).toHaveBeenCalledWith("o1", { functional_currency: "EUR" });
     });
   });
 });

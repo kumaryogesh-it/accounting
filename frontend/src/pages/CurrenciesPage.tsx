@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, Coins, Plus, RefreshCw } from "lucide-react";
 import { api, ApiError } from "../services/api";
@@ -33,6 +33,9 @@ export function CurrenciesPage() {
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedBaseCurrency, setSelectedBaseCurrency] = useState(
+    activeOrg?.functional_currency ?? "USD"
+  );
 
   // Add rate state
   const [fromCurrency, setFromCurrency] = useState(
@@ -50,6 +53,16 @@ export function CurrenciesPage() {
   );
   const [convTo, setConvTo] = useState(activeOrg?.functional_currency ?? "USD");
   const [convResult, setConvResult] = useState<ConvertCurrencyResponse | null>(null);
+
+  useEffect(() => {
+    if (activeOrg?.functional_currency) {
+      setSelectedBaseCurrency(activeOrg.functional_currency);
+      setToCurrency(activeOrg.functional_currency);
+      setConvTo(activeOrg.functional_currency);
+      setFromCurrency(activeOrg.functional_currency === "EUR" ? "USD" : "EUR");
+      setConvFrom(activeOrg.functional_currency === "EUR" ? "USD" : "EUR");
+    }
+  }, [activeOrg?.functional_currency]);
 
   // Revaluation state
   const [revalCurrency, setRevalCurrency] = useState("EUR");
@@ -71,6 +84,22 @@ export function CurrenciesPage() {
     queryKey: ["revaluations", activeOrgId],
     queryFn: () => api.listRevaluations(activeOrgId!),
     enabled: Boolean(activeOrgId),
+  });
+
+  const baseCurrencyMutation = useMutation({
+    mutationFn: (currencyCode: string) =>
+      api.updateOrganization(activeOrgId!, { functional_currency: currencyCode }),
+    onSuccess: (updated) => {
+      setErrorMsg(null);
+      setNotice(`Base currency updated to ${updated.functional_currency}.`);
+      queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["organization", activeOrgId] });
+      queryClient.invalidateQueries({ queryKey: ["accounting-summary", activeOrgId] });
+      queryClient.invalidateQueries({ queryKey: ["exchange-rates", activeOrgId] });
+      queryClient.invalidateQueries({ queryKey: ["revaluations", activeOrgId] });
+    },
+    onError: (err) =>
+      setErrorMsg(err instanceof ApiError ? err.message : "Failed to update base currency"),
   });
 
   const rateMutation = useMutation({
@@ -144,6 +173,47 @@ export function CurrenciesPage() {
 
       {notice && <Alert tone="success">{notice}</Alert>}
       {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
+
+      <Card>
+        <CardHeader
+          title="Company Base Currency"
+          subtitle="Change the default functional and reporting currency used across ledgers, dashboards, and FX conversions"
+          icon={<Coins className="w-4 h-4" />}
+          action={
+            <Badge variant="brand" dot>
+              Current: {activeOrg?.functional_currency}
+            </Badge>
+          }
+        />
+        <CardBody>
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label="Select Base Currency" className="w-full sm:w-72">
+              <Select
+                aria-label="Base Currency"
+                value={selectedBaseCurrency}
+                onChange={(e) => setSelectedBaseCurrency(e.target.value)}
+                disabled={!hasPermission("organization:update")}
+                className="font-mono"
+              >
+                {(currencies ?? []).map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} — {c.name} ({c.symbol})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {hasPermission("organization:update") && (
+              <Button
+                loading={baseCurrencyMutation.isPending}
+                disabled={selectedBaseCurrency === activeOrg?.functional_currency}
+                onClick={() => baseCurrencyMutation.mutate(selectedBaseCurrency)}
+              >
+                {baseCurrencyMutation.isPending ? "Updating..." : "Update Base Currency"}
+              </Button>
+            )}
+          </div>
+        </CardBody>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>

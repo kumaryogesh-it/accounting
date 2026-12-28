@@ -39,10 +39,16 @@ export function OrganizationDetailPage() {
     enabled: Boolean(id),
   });
 
+  const { data: currencies } = useQuery({
+    queryKey: ["currencies"],
+    queryFn: api.listCurrencies,
+  });
+
   const [name, setName] = useState<string | null>(null);
   const [legalName, setLegalName] = useState<string | null>(null);
   const [taxId, setTaxId] = useState<string | null>(null);
   const [countryCode, setCountryCode] = useState<string | null>(null);
+  const [functionalCurrency, setFunctionalCurrency] = useState<string | null>(null);
 
   const [basis, setBasis] = useState<string | null>(null);
   const [framework, setFramework] = useState<string | null>(null);
@@ -57,12 +63,16 @@ export function OrganizationDetailPage() {
       legal_name?: string;
       tax_id?: string;
       country_code?: string;
+      functional_currency?: string;
     }) => api.updateOrganization(id!, body),
     onSuccess: () => {
       setErrorMsg(null);
       setNotice("Organization profile updated.");
       queryClient.invalidateQueries({ queryKey: ["organization", id] });
       queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["accounting-summary", id] });
+      queryClient.invalidateQueries({ queryKey: ["exchange-rates", id] });
+      queryClient.invalidateQueries({ queryKey: ["revaluations", id] });
     },
     onError: (err) => {
       setErrorMsg(err instanceof ApiError ? err.message : "Failed to update organization");
@@ -110,6 +120,20 @@ export function OrganizationDetailPage() {
   const effectiveLegalName = legalName ?? org.legal_name;
   const effectiveTaxId = taxId ?? org.tax_id ?? "";
   const effectiveCountry = countryCode ?? org.country_code;
+  const effectiveCurrency = functionalCurrency ?? org.functional_currency;
+
+  const currencyChoices =
+    currencies && currencies.length > 0
+      ? currencies
+      : [
+          {
+            code: org.functional_currency,
+            name: org.functional_currency,
+            symbol: "",
+            decimal_places: 2,
+            is_active: true,
+          },
+        ];
 
   const effectiveBasis = basis ?? org.settings.accounting_basis;
   const effectiveFramework = framework ?? org.settings.accounting_framework;
@@ -213,6 +237,21 @@ export function OrganizationDetailPage() {
                 className="uppercase font-mono"
               />
             </Field>
+            <Field label="Base / Functional Currency" className="md:col-span-2">
+              <Select
+                aria-label="Base Currency"
+                value={effectiveCurrency}
+                onChange={(e) => setFunctionalCurrency(e.target.value)}
+                disabled={!canEdit}
+                className="font-mono"
+              >
+                {currencyChoices.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} {c.name !== c.code ? `— ${c.name}` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </div>
 
           {canEdit && (
@@ -226,6 +265,9 @@ export function OrganizationDetailPage() {
                     legal_name: effectiveLegalName,
                     tax_id: effectiveTaxId || undefined,
                     country_code: effectiveCountry,
+                    ...(effectiveCurrency !== org.functional_currency
+                      ? { functional_currency: effectiveCurrency }
+                      : {}),
                   })
                 }
               >

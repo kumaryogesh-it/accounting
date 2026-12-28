@@ -361,7 +361,13 @@ export const api = {
 
   updateOrganization: (
     id: string,
-    body: { name?: string; legal_name?: string; tax_id?: string; country_code?: string }
+    body: {
+      name?: string;
+      legal_name?: string;
+      tax_id?: string;
+      country_code?: string;
+      functional_currency?: string;
+    }
   ) =>
     request<Organization>(`/api/v1/organizations/${id}`, {
       method: "PATCH",
@@ -380,6 +386,7 @@ export const api = {
       timezone?: string;
       date_format?: string;
       number_format?: string;
+      reporting_currency?: string;
       fiscal_year_start_month?: number;
       accounting_basis?: string;
       accounting_framework?: string;

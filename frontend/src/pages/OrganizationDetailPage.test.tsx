@@ -65,6 +65,11 @@ describe("OrganizationDetailPage", () => {
       },
     });
 
+    vi.spyOn(api, "listCurrencies").mockResolvedValue([
+      { code: "USD", name: "US Dollar", symbol: "$", decimal_places: 2, is_active: true },
+      { code: "INR", name: "Indian Rupee", symbol: "₹", decimal_places: 2, is_active: true },
+    ]);
+
     const updateSpy = vi.spyOn(api, "updateOrganization").mockResolvedValue({
       id: "org-1",
       tenant_id: "t1",
@@ -105,6 +110,20 @@ describe("OrganizationDetailPage", () => {
         legal_name: "Apex North America Incorporated",
         tax_id: "EIN-94-3829104",
         country_code: "US",
+      });
+    });
+
+    const baseSelect = screen.getByLabelText("Base Currency");
+    fireEvent.change(baseSelect, { target: { value: "INR" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Profile" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("org-1", {
+        name: "Apex US Updated",
+        legal_name: "Apex North America Incorporated",
+        tax_id: "EIN-94-3829104",
+        country_code: "US",
+        functional_currency: "INR",
       });
     });
   });

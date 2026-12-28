@@ -282,19 +282,30 @@ async fn test_tenants_organizations_settings_currencies_and_isolation() {
     assert_eq!(filtered["total"], 1);
     assert_eq!(filtered["items"][0]["code"], "ALPHA-EU");
 
-    // Update org1
+    // Update org1 (including base/functional currency update + invalid currency validation)
+    let (status, _) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/organizations/{}", org1_id),
+        Some(&token_a),
+        Some(json!({ "functional_currency": "ZZZ" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
     let (status, upd_org) = send_json(
         &app,
         "PATCH",
         &format!("/api/v1/organizations/{}", org1_id),
         Some(&token_a),
-        Some(json!({ "name": "Alpha United States" })),
+        Some(json!({ "name": "Alpha United States", "functional_currency": "INR" })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(upd_org["name"], "Alpha United States");
+    assert_eq!(upd_org["functional_currency"], "INR");
 
-    // Get & update organization settings
+    // Get & update organization settings (confirm synced default reporting_currency)
     let (status, settings) = send_json(
         &app,
         "GET",
@@ -305,6 +316,7 @@ async fn test_tenants_organizations_settings_currencies_and_isolation() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(settings["accounting_framework"], "us_gaap");
+    assert_eq!(settings["reporting_currency"], "INR");
 
     let (status, upd_settings) = send_json(
         &app,

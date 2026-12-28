@@ -369,11 +369,30 @@ impl OrganizationService {
             .country_code
             .map(|c| c.to_uppercase())
             .unwrap_or_else(|| previous.country_code.clone());
+        let functional_currency = match req.functional_currency {
+            Some(ref c) => {
+                let normalized = c.trim().to_uppercase();
+                let exists: Option<String> = sqlx::query_scalar(
+                    "SELECT code FROM currencies WHERE code = $1 AND is_active = TRUE",
+                )
+                .bind(&normalized)
+                .fetch_optional(&mut *tx)
+                .await?;
+                if exists.is_none() {
+                    return Err(AppError::Validation(format!(
+                        "Unsupported functional currency '{}'",
+                        normalized
+                    )));
+                }
+                normalized
+            }
+            None => previous.functional_currency.clone(),
+        };
 
         let updated = sqlx::query_as::<_, Organization>(
             r#"
             UPDATE organizations
-            SET name = $3, legal_name = $4, tax_id = $5, country_code = $6
+            SET name = $3, legal_name = $4, tax_id = $5, country_code = $6, functional_currency = $7
             WHERE id = $1 AND tenant_id = $2
             RETURNING id, tenant_id, name, code, legal_name, tax_id, country_code,
                       functional_currency, status, archived_at, created_by, created_at, updated_at
@@ -385,8 +404,41 @@ impl OrganizationService {
         .bind(&legal_name)
         .bind(&tax_id)
         .bind(&country_code)
+        .bind(&functional_currency)
         .fetch_one(&mut *tx)
         .await?;
+
+        if functional_currency != previous.functional_currency {
+            sqlx::query(
+                r#"
+                UPDATE organization_settings
+                SET reporting_currency = $3
+                WHERE organization_id = $1
+                  AND tenant_id = $2
+                  AND (reporting_currency IS NULL OR reporting_currency = $4)
+                "#,
+            )
+            .bind(org_id)
+            .bind(ctx.tenant_id)
+            .bind(&functional_currency)
+            .bind(&previous.functional_currency)
+            .execute(&mut *tx)
+            .await?;
+
+            sqlx::query(
+                r#"
+                INSERT INTO organization_currencies (tenant_id, organization_id, currency_code, is_reporting, is_active)
+                VALUES ($1, $2, $3, TRUE, TRUE)
+                ON CONFLICT (organization_id, currency_code)
+                DO UPDATE SET is_reporting = TRUE, is_active = TRUE
+                "#,
+            )
+            .bind(ctx.tenant_id)
+            .bind(org_id)
+            .bind(&functional_currency)
+            .execute(&mut *tx)
+            .await?;
+        }
 
         AuditService::record(
             &mut *tx,
@@ -400,13 +452,15 @@ impl OrganizationService {
                     "name": previous.name,
                     "legal_name": previous.legal_name,
                     "tax_id": previous.tax_id,
-                    "country_code": previous.country_code
+                    "country_code": previous.country_code,
+                    "functional_currency": previous.functional_currency
                 })),
                 new_values: Some(json!({
                     "name": updated.name,
                     "legal_name": updated.legal_name,
                     "tax_id": updated.tax_id,
-                    "country_code": updated.country_code
+                    "country_code": updated.country_code,
+                    "functional_currency": updated.functional_currency
                 })),
             },
         )
@@ -534,6 +588,26 @@ impl OrganizationService {
         validate_accounting_basis(&accounting_basis)?;
         validate_accounting_framework(&accounting_framework)?;
 
+        let reporting_currency = match req.reporting_currency {
+            Some(ref c) => {
+                let normalized = c.trim().to_uppercase();
+                let exists: Option<String> = sqlx::query_scalar(
+                    "SELECT code FROM currencies WHERE code = $1 AND is_active = TRUE",
+                )
+                .bind(&normalized)
+                .fetch_optional(&mut *tx)
+                .await?;
+                if exists.is_none() {
+                    return Err(AppError::Validation(format!(
+                        "Unsupported reporting currency '{}'",
+                        normalized
+                    )));
+                }
+                Some(normalized)
+            }
+            None => previous.reporting_currency.clone(),
+        };
+
         let updated = sqlx::query_as::<_, OrganizationSettings>(
             r#"
             UPDATE organization_settings
@@ -574,11 +648,7 @@ impl OrganizationService {
             req.number_format
                 .unwrap_or_else(|| previous.number_format.clone()),
         )
-        .bind(
-            req.reporting_currency
-                .map(|c| c.to_uppercase())
-                .or_else(|| previous.reporting_currency.clone()),
-        )
+        .bind(reporting_currency)
         .bind(
             req.decimal_separator
                 .unwrap_or_else(|| previous.decimal_separator.clone()),
