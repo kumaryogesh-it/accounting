@@ -9,6 +9,7 @@ pub mod chart_of_accounts;
 pub mod commercial;
 pub mod controls;
 pub mod currencies;
+pub mod demo;
 pub mod documents;
 pub mod error_logs;
 pub mod fixed_assets;

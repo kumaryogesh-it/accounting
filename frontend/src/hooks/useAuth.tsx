@@ -13,6 +13,7 @@ interface AuthContextValue {
   isLoading: boolean;
   hasPermission: (perm: string) => boolean;
   onAuthSuccess: (res: AuthResponse) => void;
+  switchTenant: (tenantId: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -48,6 +49,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
       ],
     } satisfies MeResponse);
+    void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+  };
+
+  const switchTenant = async (tenantId: string) => {
+    const res = await api.switchTenant(tenantId);
+    onAuthSuccess(res);
   };
 
   const logout = async () => {
@@ -72,6 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading: hasToken && isLoading,
         hasPermission,
         onAuthSuccess,
+        switchTenant,
         logout,
       }}
     >

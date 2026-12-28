@@ -43,6 +43,7 @@ use accounting_backend::{
             service::CommercialService,
         },
         currencies::{model::SetExchangeRateRequest, service::CurrencyService},
+        demo::service::DemoCompanyService,
         fixed_assets::{
             model::{RegisterFixedAssetRequest, RunDepreciationRequest},
             service::FixedAssetsService,
@@ -586,6 +587,8 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
     if tag_count == 0 {
         seed_zoho_suite(pool, &web_ctx, org_us_id).await?;
     }
+
+    DemoCompanyService::ensure_seeded(pool).await?;
 
     Ok(())
 }

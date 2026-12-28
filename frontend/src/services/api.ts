@@ -255,6 +255,17 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  switchTenant: (tenant_id: string) => {
+    const refresh_token = localStorage.getItem(REFRESH_TOKEN_KEY);
+    if (!refresh_token) {
+      return Promise.reject(new ApiError(401, "UNAUTHORIZED", "No active session refresh token"));
+    }
+    return request<AuthResponse>("/api/v1/auth/refresh", {
+      method: "POST",
+      body: JSON.stringify({ refresh_token, tenant_id }),
+    });
+  },
+
   logout: (refreshTokenOverride?: string | null) => {
     const refresh_token = refreshTokenOverride ?? localStorage.getItem(REFRESH_TOKEN_KEY);
     if (!refresh_token) return Promise.resolve();

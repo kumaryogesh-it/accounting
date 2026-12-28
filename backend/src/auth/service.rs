@@ -19,6 +19,7 @@ use crate::common::{
 use crate::config::AppConfig;
 use crate::modules::{
     audit::{model::AuditEvent, service::AuditService},
+    demo::service::DemoCompanyService,
     rbac::service::RbacService,
     tenants::model::Tenant,
     users::model::UserProfile,
@@ -215,6 +216,8 @@ impl AuthService {
         .bind(role_id)
         .execute(&mut *tx)
         .await?;
+
+        DemoCompanyService::assign_user_to_demo_tenant_tx(&mut tx, user.id).await?;
 
         let refresh_plaintext = generate_random_token("rt", 48);
         let refresh_hash = sha256_hex(&refresh_plaintext);
@@ -788,7 +791,7 @@ async fn resolve_user_tenant(
                 FROM tenant_users tu
                 JOIN tenants t ON t.id = tu.tenant_id
                 WHERE tu.user_id = $1 AND tu.status = 'active' AND t.status = 'active'
-                ORDER BY tu.created_at ASC
+                ORDER BY (t.slug = 'demo-sandbox') ASC, tu.created_at ASC
                 LIMIT 1
                 "#,
             )

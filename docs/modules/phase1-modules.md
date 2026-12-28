@@ -1,9 +1,9 @@
 # Phase 1 Modules Documentation
 
 ## `tenants`
-- **Purpose**: Manages tenant workspaces and tenant-level user memberships.
+- **Purpose**: Manages tenant workspaces and tenant-level user memberships, including automatic assignment of every active and newly registered user to the shared `demo-sandbox` workspace (`Global Commerce Demo Company`, code `DEMO-CO`).
 - **Tables**: `tenants`, `tenant_users`.
-- **Services**: `TenantService::get_current`, `update_current`, `list_members`, `add_member`.
+- **Services**: `TenantService::get_current`, `update_current`, `list_members`, `add_member`; `DemoCompanyService::ensure_seeded`, `assign_all_users`, `assign_user_to_demo_tenant_tx`.
 - **Permissions**: `tenant:read`, `tenant:update`, `tenant:manage_users`.
 - **MCP Tools**: `tenant_get`, `tenant_update`.
 

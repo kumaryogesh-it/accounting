@@ -26,6 +26,7 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export function AuthPage() {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
   const { onAuthSuccess } = useAuth();
   const navigate = useNavigate();
 
@@ -40,6 +41,23 @@ export function AuthPage() {
       navigate("/");
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : "Authentication failed");
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setErrorMsg(null);
+    setDemoLoading(true);
+    try {
+      const res = await api.login({
+        email: "demo@ledgerai.io",
+        password: "DemoPass123!",
+      });
+      onAuthSuccess(res);
+      navigate("/");
+    } catch (err) {
+      setErrorMsg(err instanceof ApiError ? err.message : "Demo sign in failed");
+    } finally {
+      setDemoLoading(false);
     }
   };
 
@@ -182,6 +200,23 @@ export function AuthPage() {
               >
                 {loginForm.formState.isSubmitting ? "Signing in..." : "Sign In"}
               </Button>
+
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={demoLoading}
+                  onClick={() => void handleDemoLogin()}
+                  className="w-full"
+                  size="md"
+                >
+                  Explore Shared Demo Company
+                </Button>
+                <p className="text-[11px] text-center text-[var(--text-muted)]">
+                  Or create your own workspace — the seeded Demo Company is automatically assigned
+                  to every user.
+                </p>
+              </div>
             </form>
           ) : (
             <form onSubmit={registerForm.handleSubmit(handleRegister)} className="space-y-4">

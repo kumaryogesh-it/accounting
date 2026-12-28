@@ -956,3 +956,151 @@ async fn test_unlimited_companies_and_all_features_provisioned_on_every_company(
         assert!(mcp_acc["error"].is_null());
     }
 }
+
+#[tokio::test]
+async fn test_shared_demo_company_assigned_to_all_users_and_seeded() {
+    let (app, pool) = setup_test_app().await;
+
+    // 1. Seed shared Demo Company idempotently twice (safe on repeated restarts)
+    let demo_org_id =
+        accounting_backend::modules::demo::service::DemoCompanyService::ensure_seeded(&pool)
+            .await
+            .expect("initial demo seed should succeed");
+    let demo_org_id_second =
+        accounting_backend::modules::demo::service::DemoCompanyService::ensure_seeded(&pool)
+            .await
+            .expect("idempotent second demo seed should succeed");
+    assert_eq!(demo_org_id, demo_org_id_second);
+
+    // 2. Register a brand-new user; verify they are automatically assigned Demo Sandbox
+    let new_email = unique_email("demo_assignee");
+    let (st, reg) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/register",
+        None,
+        Some(json!({
+            "email": new_email,
+            "password": "Password123!",
+            "full_name": "Fresh Signup User",
+            "tenant_name": "Fresh Private Workspace"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let priv_token = reg["access_token"].as_str().unwrap().to_string();
+    let priv_refresh = reg["refresh_token"].as_str().unwrap().to_string();
+
+    let (st, me) = send_json(&app, "GET", "/api/v1/auth/me", Some(&priv_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let avail = me["available_tenants"].as_array().unwrap();
+    let demo_tenant = avail
+        .iter()
+        .find(|t| t["slug"] == "demo-sandbox")
+        .expect("newly registered user should automatically receive demo-sandbox access");
+    let demo_tenant_id = demo_tenant["id"].as_str().unwrap().to_string();
+
+    // 3. Switch into Demo Sandbox via refresh token
+    let (st, switched) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/refresh",
+        None,
+        Some(json!({
+            "refresh_token": priv_refresh,
+            "tenant_id": demo_tenant_id
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(switched["tenant"]["slug"], "demo-sandbox");
+    let demo_token = switched["access_token"].as_str().unwrap().to_string();
+
+    // 4. Verify DEMO-CO is listed and contains seeded accounting, AP/AR, banking, payroll, assets, and reports
+    let (st, orgs) = send_json(
+        &app,
+        "GET",
+        "/api/v1/organizations",
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let demo_co = orgs["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["code"] == "DEMO-CO")
+        .expect("DEMO-CO missing in demo-sandbox");
+    let org_id = demo_co["id"].as_str().unwrap();
+
+    let (st, journals) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/journals", org_id),
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(journals["total"].as_i64().unwrap() >= 3);
+
+    let (st, invoices) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/invoices", org_id),
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(invoices["total"].as_i64().unwrap() >= 2);
+
+    let (st, bills) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/bills", org_id),
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(bills["total"].as_i64().unwrap() >= 2);
+
+    let (st, bank_accts) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/bank-accounts", org_id),
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!bank_accts.as_array().unwrap().is_empty());
+
+    let (st, tb) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/ledger/trial-balance", org_id),
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tb["is_balanced"], true);
+
+    // 5. Verify dedicated 1-click demo explorer login works
+    let (st, explorer_login) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(json!({
+            "email": "demo@ledgerai.io",
+            "password": "DemoPass123!"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(explorer_login["tenant"]["slug"], "demo-sandbox");
+}

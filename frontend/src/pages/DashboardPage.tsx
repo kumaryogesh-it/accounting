@@ -22,6 +22,7 @@ import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useI18n } from "../hooks/useI18n";
 import {
   Badge,
+  Button,
   Card,
   CardBody,
   CardHeader,
@@ -33,8 +34,9 @@ import {
 } from "../components/ui";
 
 export function DashboardPage() {
-  const { me, hasPermission } = useAuth();
+  const { me, hasPermission, switchTenant } = useAuth();
   const { activeOrg, activeOrgId } = useActiveOrg();
+  const demoTenant = me?.available_tenants?.find((ws) => ws.slug === "demo-sandbox");
   const { t } = useI18n();
 
   const { data: orgs } = useQuery({
@@ -169,10 +171,20 @@ export function DashboardPage() {
                 and fiscal periods, and switch between them anytime.
               </p>
             </div>
-            <Link to="/organizations?create=1" className={buttonClasses("primary", "md")}>
-              <Plus className="w-4 h-4" />
-              Add Company
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              {demoTenant && me?.tenant.slug !== "demo-sandbox" && (
+                <Button
+                  variant="outline"
+                  onClick={() => void switchTenant(demoTenant.id)}
+                >
+                  Open Shared Demo Company
+                </Button>
+              )}
+              <Link to="/organizations?create=1" className={buttonClasses("primary", "md")}>
+                <Plus className="w-4 h-4" />
+                Add Company
+              </Link>
+            </div>
           </CardBody>
         </Card>
       )}

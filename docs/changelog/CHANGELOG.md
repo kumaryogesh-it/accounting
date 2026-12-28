@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.22.0] - Shared Demo Company Assigned to All Users & Exploration Seed (2026-12-28)
+
+### Added
+- **Migration `0027_shared_demo_company.sql` & `demo` Module** ([demo/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/demo/service.rs)):
+  - Provisioned a shared `Demo Sandbox` tenant (`slug = 'demo-sandbox'`) and canonical **Global Commerce Demo Company** (`code = 'DEMO-CO'`, US GAAP / USD) automatically seeded idempotently via Rust domain services on backend startup ([main.rs](file:///Users/tekhne/web/accounting/backend/src/main.rs)) and CLI seed ([seed_demo.rs](file:///Users/tekhne/web/accounting/backend/src/bin/seed_demo.rs)).
+  - Populated realistic exploration data inside `DEMO-CO`: `us_gaap_standard` COA, 12 monthly periods, US tax codes, multi-currency FX rates (`EUR`/`GBP`/`INR`), posted & draft double-entry journals, customers & paid/draft invoices, suppliers & paid/unpaid bills, quotes & purchase orders, operating bank checking account with imported transactions & reconciliation session + bank rule, inventory items & stock movements, employee & paid payroll run, fixed asset + depreciation, operating budget, reporting tag (`Department`), project + billable time entry, and approval workflow rule.
+  - Assigned **all existing active users** (`assign_all_users`) and **every newly registered/invited user** ([auth/service.rs](file:///Users/tekhne/web/accounting/backend/src/auth/service.rs), [tenants/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/tenants/service.rs)) to `demo-sandbox`, plus added `demo@ledgerai.io` (`DemoPass123!`) for 1-click sign-in while keeping `resolve_user_tenant` defaulting existing users to their primary workspace.
+- **Frontend Workspace Switcher & 1-Click Demo Exploration** ([api.ts](file:///Users/tekhne/web/accounting/frontend/src/services/api.ts), [useAuth.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useAuth.tsx), [AppShell.tsx](file:///Users/tekhne/web/accounting/frontend/src/layouts/AppShell.tsx), [DashboardPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/DashboardPage.tsx), [AuthPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AuthPage.tsx)):
+  - Added `switchTenant` (`POST /api/v1/auth/refresh`), top-bar Workspace switcher + **Explore Demo** button, **Open Shared Demo Company** empty-state CTA on the Dashboard, and **Explore Shared Demo Company** 1-click sign-in on `/auth`.
+- **Tests & Docs**: Added `test_shared_demo_company_assigned_to_all_users_and_seeded` ([auth_tenant_org_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/auth_tenant_org_tests.rs)), 1-click demo login unit test in [AuthPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AuthPage.test.tsx), and updated [phase1-modules.md](file:///Users/tekhne/web/accounting/docs/modules/phase1-modules.md) and [modules-reference.md](file:///Users/tekhne/web/accounting/docs/modules/modules-reference.md).
+
 ## [0.21.0] - Unlimited Multi-Company Scaling & Automatic Full Feature Provisioning (2026-12-28)
 
 ### Added & Improved

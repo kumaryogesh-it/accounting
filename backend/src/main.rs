@@ -12,6 +12,7 @@ use accounting_backend::{
     database::{create_pool, run_migrations},
     mcp::server::run_stdio_server,
     middleware::auth::AppState,
+    modules::demo::service::DemoCompanyService,
 };
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{
@@ -121,6 +122,10 @@ async fn main() -> anyhow::Result<()> {
         });
         tracing::info!("Starting Accounting Platform MCP server over STDIO");
         return run_stdio_server(pool, config, token).await;
+    }
+
+    if let Err(err) = DemoCompanyService::ensure_seeded(&pool).await {
+        tracing::warn!(error = %err, "Failed to ensure shared demo company seed on startup");
     }
 
     let state = AppState {

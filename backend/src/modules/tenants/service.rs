@@ -7,6 +7,7 @@ use crate::auth::password::hash_password;
 use crate::common::{context::AuthContext, error::AppError};
 use crate::modules::{
     audit::{model::AuditEvent, service::AuditService},
+    demo::service::DemoCompanyService,
     rbac::service::RbacService,
     tenants::model::{AddTenantMemberRequest, Tenant, TenantMember, UpdateTenantRequest},
 };
@@ -199,6 +200,8 @@ impl TenantService {
         .bind(role_id)
         .fetch_one(&mut *tx)
         .await?;
+
+        DemoCompanyService::assign_user_to_demo_tenant_tx(&mut tx, user_id).await?;
 
         let member = sqlx::query_as::<_, TenantMember>(
             r#"

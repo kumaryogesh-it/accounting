@@ -30,7 +30,6 @@ import {
   Receipt,
   Scale,
   Search,
-  ShieldCheck,
   Sun,
   Truck,
   Users,
@@ -45,7 +44,7 @@ import { SUPPORTED_LOCALES, type LocaleKey } from "../localization/translations"
 import { Badge, buttonClasses } from "../components/ui";
 
 export function AppShell() {
-  const { me, logout, hasPermission } = useAuth();
+  const { me, logout, hasPermission, switchTenant } = useAuth();
   const { organizations, activeOrgId, setActiveOrgId } = useActiveOrg();
   const { locale, setLocale, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
@@ -386,9 +385,29 @@ export function AppShell() {
               <Menu className="w-4 h-4" />
             </button>
 
-            <span className="hidden sm:inline-flex px-2.5 py-1 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium truncate max-w-[140px]">
-              {me?.tenant.name}
-            </span>
+            {(me?.available_tenants?.length ?? 0) > 1 ? (
+              <select
+                aria-label="Active Workspace"
+                value={me?.tenant.id ?? ""}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (nextId && nextId !== me?.tenant.id) {
+                    void switchTenant(nextId);
+                  }
+                }}
+                className="hidden sm:inline-block min-w-0 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-slate-100/80 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium max-w-[165px] truncate focus:outline-none focus:border-brand-500"
+              >
+                {me?.available_tenants.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.slug === "demo-sandbox" ? `${ws.name} (Shared Demo)` : ws.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="hidden sm:inline-flex px-2.5 py-1 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium truncate max-w-[140px]">
+                {me?.tenant.name}
+              </span>
+            )}
 
             {organizations.length > 0 ? (
               <select
@@ -417,10 +436,26 @@ export function AppShell() {
               </NavLink>
             )}
 
-            <Badge variant="success" dot className="hidden md:inline-flex">
-              <ShieldCheck className="w-3 h-3" />
-              MCP-Native
-            </Badge>
+            {(() => {
+              const demoTenant = me?.available_tenants?.find((ws) => ws.slug === "demo-sandbox");
+              if (!demoTenant) return null;
+              if (me?.tenant.slug === "demo-sandbox") {
+                return (
+                  <Badge variant="brand" dot className="hidden md:inline-flex">
+                    Demo Explorer
+                  </Badge>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => void switchTenant(demoTenant.id)}
+                  className={`hidden md:inline-flex ${buttonClasses("outline", "sm", "border-amber-300 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80")}`}
+                >
+                  Explore Demo
+                </button>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">

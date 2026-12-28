@@ -76,4 +76,46 @@ describe("AuthPage", () => {
 
     spy.mockRestore();
   });
+
+  it("supports 1-click shared demo company exploration login", async () => {
+    const spy = vi.spyOn(api, "login").mockResolvedValue({
+      access_token: "tok-demo",
+      refresh_token: "ref-demo",
+      token_type: "Bearer",
+      expires_in: 900,
+      user: {
+        id: "u-demo",
+        email: "demo@ledgerai.io",
+        full_name: "Demo Explorer",
+        preferred_language: "en",
+        is_active: true,
+        is_super_admin: false,
+        last_login_at: null,
+        created_at: new Date().toISOString(),
+      },
+      tenant: {
+        id: "t-demo",
+        name: "Demo Sandbox",
+        slug: "demo-sandbox",
+        status: "active",
+        plan: "standard",
+        settings: {},
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      permissions: ["organization:list"],
+    });
+
+    renderAuthPage();
+    fireEvent.click(screen.getByRole("button", { name: /Explore Shared Demo Company/i }));
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith({
+        email: "demo@ledgerai.io",
+        password: "DemoPass123!",
+      });
+    });
+
+    spy.mockRestore();
+  });
 });
