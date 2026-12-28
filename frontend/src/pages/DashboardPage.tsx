@@ -33,6 +33,12 @@ import {
   buttonClasses,
 } from "../components/ui";
 
+function formatAmount2(raw: string | undefined | null): string {
+  if (!raw) return "0.00";
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed.toFixed(2) : raw;
+}
+
 export function DashboardPage() {
   const { me, hasPermission, switchTenant } = useAuth();
   const { activeOrg, activeOrgId } = useActiveOrg();
@@ -194,27 +200,27 @@ export function DashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <StatCard
             label={`Total Assets (${activeOrg?.code ?? "ORG"})`}
-            value={`${summary.total_assets} ${currency}`}
+            value={`${formatAmount2(summary.total_assets)} ${currency}`}
             hint="Balance Sheet total"
             icon={<Landmark className="w-4 h-4" />}
           />
           <StatCard
             label="Total Revenue"
-            value={`${summary.total_revenue} ${currency}`}
+            value={`${formatAmount2(summary.total_revenue)} ${currency}`}
             hint="Posted income ledger"
             tone="success"
             icon={<TrendingUp className="w-4 h-4" />}
           />
           <StatCard
             label="Total Expenses"
-            value={`${summary.total_expenses} ${currency}`}
+            value={`${formatAmount2(summary.total_expenses)} ${currency}`}
             hint="COGS & operating expenses"
             tone="warning"
             icon={<Receipt className="w-4 h-4" />}
           />
           <StatCard
             label="Net Profit"
-            value={`${summary.net_profit} ${currency}`}
+            value={`${formatAmount2(summary.net_profit)} ${currency}`}
             hint={
               pnl?.net_margin_percent ? `Margin ${pnl.net_margin_percent}%` : "Revenue − Expenses"
             }
@@ -264,19 +270,19 @@ export function DashboardPage() {
                     label: "Assets",
                     value: Number(summary.total_assets),
                     colorClass: "bg-brand-500",
-                    formatted: `${summary.total_assets} ${currency}`,
+                    formatted: `${formatAmount2(summary.total_assets)} ${currency}`,
                   },
                   {
                     label: "Liabilities",
                     value: Number(summary.total_liabilities),
                     colorClass: "bg-amber-500",
-                    formatted: `${summary.total_liabilities} ${currency}`,
+                    formatted: `${formatAmount2(summary.total_liabilities)} ${currency}`,
                   },
                   {
                     label: "Equity",
                     value: Number(summary.total_equity),
                     colorClass: "bg-emerald-500",
-                    formatted: `${summary.total_equity} ${currency}`,
+                    formatted: `${formatAmount2(summary.total_equity)} ${currency}`,
                   },
                 ]}
               />

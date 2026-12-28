@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.24.2] - Transparent Token Refresh, File Download Auth & Dashboard KPI Polish (2026-12-28)
+
+### Fixed & Improved
+- **Transparent JWT Refresh & Stale Session Cleanup** ([api.ts](file:///Users/tekhne/web/accounting/frontend/src/services/api.ts), [useAuth.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useAuth.tsx)):
+  - Added deduplicated single-flight refresh token rotation (`tryRefreshAccessToken`) via `fetchWithAuth` whenever a stored `access_token` expires (`401`), retrying the request seamlessly once without flooding `error_logs` with `ExpiredSignature` warnings.
+  - Added `AUTH_CLEARED_EVENT` synchronization so invalid/expired refresh tokens cleanly reset React auth state and `localStorage`, and extracted a shared `downloadFile` helper so binary exports (`downloadAuditPack`, `downloadInvoicePdf`, `exportReport`) also benefit from automatic token refresh.
+  - Added automated silent refresh retry coverage in [api.test.ts](file:///Users/tekhne/web/accounting/frontend/src/services/api.test.ts).
+- **Dashboard KPI Decimal & Line-Wrap Polish** ([DashboardPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/DashboardPage.tsx), [Card.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ui/Card.tsx)): Formatted GL summary figures consistently to 2 decimals (`formatAmount2`) with single-line `whitespace-nowrap` KPI typography so currency codes do not wrap awkwardly onto a second line.
+
 ## [0.24.1] - Official Accounting Platform Logos on `/integrations` (2026-12-28)
 
 ### Added & Changed

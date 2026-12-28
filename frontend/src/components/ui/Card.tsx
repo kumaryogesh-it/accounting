@@ -100,7 +100,7 @@ export function StatCard({
         {icon && <span className="text-[var(--text-muted)]">{icon}</span>}
       </div>
       <div
-        className={`mt-2.5 text-2xl font-bold font-mono tracking-tight tabular-nums ${TONE_VALUE[tone]}`}
+        className={`mt-2.5 text-xl xl:text-[22px] font-bold font-mono tracking-tight tabular-nums whitespace-nowrap ${TONE_VALUE[tone]}`}
       >
         {value}
       </div>

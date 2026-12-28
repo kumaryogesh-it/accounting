@@ -78,4 +78,47 @@ describe("API client", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("transparently refreshes expired access token on 401 and retries once", async () => {
+    setStoredTokens("expired-jwt", "valid-refresh");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        text: async () =>
+          JSON.stringify({
+            error: { code: "UNAUTHORIZED", message: "ExpiredSignature" },
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            access_token: "fresh-jwt",
+            refresh_token: "rotated-refresh",
+            token_type: "Bearer",
+            expires_in: 900,
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: "t1", name: "Acme", slug: "acme" }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const tenant = await api.getTenant();
+    expect(tenant.name).toBe("Acme");
+    expect(getStoredAccessToken()).toBe("fresh-jwt");
+    expect(localStorage.getItem("accounting_refresh_token")).toBe("rotated-refresh");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toContain("/api/v1/auth/refresh");
+    expect((fetchMock.mock.calls[2][1].headers as Headers).get("Authorization")).toBe(
+      "Bearer fresh-jwt"
+    );
+
+    vi.unstubAllGlobals();
+  });
 });

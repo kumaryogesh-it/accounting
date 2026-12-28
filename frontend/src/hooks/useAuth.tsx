@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
+  AUTH_CLEARED_EVENT,
   clearStoredTokens,
   getStoredAccessToken,
   setStoredTokens,
@@ -23,6 +24,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredAccessToken()));
   const [fallbackMe, setFallbackMe] = useState<MeResponse | null>(null);
+
+  useEffect(() => {
+    const handleAuthCleared = () => {
+      setFallbackMe(null);
+      setHasToken(false);
+      void queryClient.cancelQueries();
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
+      queryClient.setQueryData(["auth", "me"], null);
+    };
+    window.addEventListener(AUTH_CLEARED_EVENT, handleAuthCleared);
+    return () => window.removeEventListener(AUTH_CLEARED_EVENT, handleAuthCleared);
+  }, [queryClient]);
 
   const { data, isLoading } = useQuery({
     queryKey: ["auth", "me"],

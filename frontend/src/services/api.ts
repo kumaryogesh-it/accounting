@@ -118,6 +118,15 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 const ACCESS_TOKEN_KEY = "accounting_access_token";
 const REFRESH_TOKEN_KEY = "accounting_refresh_token";
+export const AUTH_CLEARED_EVENT = "accounting:auth-cleared";
+
+let inFlightRefresh: Promise<string | null> | null = null;
+
+function notifyAuthCleared(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(AUTH_CLEARED_EVENT));
+  }
+}
 
 export function getStoredAccessToken(): string | null {
   return localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -131,6 +140,58 @@ export function setStoredTokens(accessToken: string, refreshToken: string): void
 export function clearStoredTokens(): void {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+function isAuthLifecyclePath(path: string): boolean {
+  return (
+    path.startsWith("/api/v1/auth/login") ||
+    path.startsWith("/api/v1/auth/register") ||
+    path.startsWith("/api/v1/auth/refresh") ||
+    path.startsWith("/api/v1/auth/logout")
+  );
+}
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+  if (!refreshToken) return null;
+  if (!inFlightRefresh) {
+    inFlightRefresh = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-source-interface": "web",
+          },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (!res.ok) {
+          clearStoredTokens();
+          notifyAuthCleared();
+          return null;
+        }
+        const raw = await res.text().catch(() => "");
+        if (!raw) {
+          clearStoredTokens();
+          notifyAuthCleared();
+          return null;
+        }
+        const data = JSON.parse(raw) as AuthResponse;
+        if (data?.access_token && data?.refresh_token) {
+          setStoredTokens(data.access_token, data.refresh_token);
+          return data.access_token;
+        }
+        clearStoredTokens();
+        notifyAuthCleared();
+        return null;
+      } catch {
+        return null;
+      } finally {
+        inFlightRefresh = null;
+      }
+    })();
+  }
+  return inFlightRefresh;
 }
 
 export class ApiError extends Error {
@@ -169,21 +230,63 @@ export function reportClientError(payload: {
   }).catch(() => undefined);
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function fetchWithAuth(
+  path: string,
+  init: RequestInit = {},
+  retryOn401 = true
+): Promise<Response> {
   const token = getStoredAccessToken();
   const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
   headers.set("x-source-interface", "web");
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 && !isAuthLifecyclePath(path)) {
+    if (retryOn401 && localStorage.getItem(REFRESH_TOKEN_KEY)) {
+      const freshAccessToken = await tryRefreshAccessToken();
+      if (freshAccessToken) {
+        return fetchWithAuth(path, init, false);
+      }
+    } else {
+      clearStoredTokens();
+      notifyAuthCleared();
+    }
+  }
+  return res;
+}
+
+async function downloadFile(path: string, fallbackFilename: string): Promise<void> {
+  const res = await fetchWithAuth(path);
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Download failed with status ${res.status}`);
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1] ?? fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  retryOn401 = true
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      headers,
-    });
+    res = await fetchWithAuth(path, { ...init, headers }, retryOn401);
   } catch (networkErr) {
     const message =
       networkErr instanceof Error ? networkErr.message : "Network connection failed";
@@ -467,29 +570,14 @@ export const api = {
       )}&resource_id=${encodeURIComponent(resourceId)}`
     ),
 
-  downloadAuditPack: async (
+  downloadAuditPack: (
     orgId: string,
     format: "pdf" | "xlsx" | "csv" | "json"
-  ): Promise<void> => {
-    const token = getStoredAccessToken();
-    const res = await fetch(
-      `${API_BASE}/api/v1/organizations/${orgId}/audit/export?format=${format}`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
-    );
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || `Audit export failed with status ${res.status}`);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `audit-pack.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  },
+  ): Promise<void> =>
+    downloadFile(
+      `/api/v1/organizations/${orgId}/audit/export?format=${format}`,
+      `audit-pack.${format}`
+    ),
 
   listErrorLogs: (params?: {
     severity?: string;
@@ -807,30 +895,15 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  downloadInvoicePdf: async (
+  downloadInvoicePdf: (
     orgId: string,
     invoiceId: string,
     invoiceNumber: string
-  ): Promise<void> => {
-    const token = getStoredAccessToken();
-    const res = await fetch(
-      `${API_BASE}/api/v1/organizations/${orgId}/invoices/${invoiceId}/pdf`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
-    );
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || `Invoice PDF export failed with status ${res.status}`);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${invoiceNumber}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  },
+  ): Promise<void> =>
+    downloadFile(
+      `/api/v1/organizations/${orgId}/invoices/${invoiceId}/pdf`,
+      `${invoiceNumber}.pdf`
+    ),
 
   getInvoice: (orgId: string, invoiceId: string) =>
     request<InvoiceDetail>(`/api/v1/organizations/${orgId}/invoices/${invoiceId}`),
@@ -1233,29 +1306,10 @@ export const api = {
     if (params.method) qs.set("method", params.method);
     if (params.reporting_currency) qs.set("reporting_currency", params.reporting_currency);
 
-    const token = getStoredAccessToken();
-    const res = await fetch(
-      `${API_BASE}/api/v1/organizations/${orgId}/reports/export?${qs.toString()}`,
-      {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      }
+    return downloadFile(
+      `/api/v1/organizations/${orgId}/reports/export?${qs.toString()}`,
+      `${params.report}.${params.format}`
     );
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || `Export failed with status ${res.status}`);
-    }
-    const blob = await res.blob();
-    const disposition = res.headers.get("content-disposition") ?? "";
-    const match = /filename="?([^";]+)"?/i.exec(disposition);
-    const filename = match?.[1] ?? `${params.report}.${params.format}`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
   },
 
   // Phase 7: External Accounting Integrations
