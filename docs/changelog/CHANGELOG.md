@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.22.1] - Migration Completeness Audit & Fresh Database Parity Verification (2026-12-28)
+
+### Audited & Updated
+- **Complete Schema Parity Check (`0001`–`0027`)**: Verified zero DDL statements exist outside `migrations/`, confirmed byte-for-byte `_sqlx_migrations` checksum parity and zero `pg_dump --schema-only` differences between `accounting_dev` and a freshly created PostgreSQL database migrated solely from `migrations/`, and updated [docs/database/schema.md](file:///Users/tekhne/web/accounting/docs/database/schema.md) to document all 27 migration files (`0001` through `0027`) and fresh database provisioning.
+
 ## [0.22.0] - Shared Demo Company Assigned to All Users & Full-Platform Exploration Seed (2026-12-28)
 
 ### Added
