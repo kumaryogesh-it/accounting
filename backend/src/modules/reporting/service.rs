@@ -21,7 +21,8 @@ use crate::modules::{
         BalanceSheetQuery, BalanceSheetReport, CashFlowForecastHorizon, CashFlowForecastQuery,
         CashFlowForecastReport, CashFlowLine, CashFlowQuery, CashFlowReport, ExportReportQuery,
         ExportedFile, LedgerActivityAccountRow, LedgerActivityQuery, LedgerActivityReport,
-        ProfitAndLossQuery, ProfitAndLossReport, StatementAccountLine,
+        ProfitAndLossQuery, ProfitAndLossReport, StatementAccountLine, TagPnlSummaryQuery,
+        TagPnlSummaryRow,
     },
 };
 
@@ -114,6 +115,17 @@ async fn fetch_account_activity(
     from_date: Option<NaiveDate>,
     to_date: NaiveDate,
 ) -> Result<Vec<AccountPeriodAgg>, AppError> {
+    fetch_account_activity_for_tag(pool, tenant_id, org_id, from_date, to_date, None).await
+}
+
+async fn fetch_account_activity_for_tag(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    org_id: Uuid,
+    from_date: Option<NaiveDate>,
+    to_date: NaiveDate,
+    tag_value_id: Option<Uuid>,
+) -> Result<Vec<AccountPeriodAgg>, AppError> {
     let rows = sqlx::query_as::<_, AccountPeriodAgg>(
         r#"
         SELECT coa.id AS account_id,
@@ -127,6 +139,10 @@ async fn fetch_account_activity(
                COALESCE(SUM(CASE WHEN je.id IS NOT NULL THEN jl.functional_credit ELSE 0 END), 0) AS credit_total
         FROM chart_of_accounts coa
         LEFT JOIN journal_lines jl ON jl.account_id = coa.id
+          AND ($5::uuid IS NULL OR EXISTS (
+              SELECT 1 FROM journal_line_tags jlt
+              WHERE jlt.journal_line_id = jl.id AND jlt.tag_value_id = $5
+          ))
         LEFT JOIN journal_entries je
                ON je.id = jl.journal_entry_id
               AND je.status IN ('posted', 'reversed')
@@ -142,6 +158,7 @@ async fn fetch_account_activity(
     .bind(org_id)
     .bind(from_date)
     .bind(to_date)
+    .bind(tag_value_id)
     .fetch_all(pool)
     .await?;
 
@@ -203,14 +220,28 @@ impl ReportingService {
         )
         .await?;
 
-        let primary_rows =
-            fetch_account_activity(pool, ctx.tenant_id, org_id, Some(from_date), to_date).await?;
+        let primary_rows = fetch_account_activity_for_tag(
+            pool,
+            ctx.tenant_id,
+            org_id,
+            Some(from_date),
+            to_date,
+            query.tag_value_id,
+        )
+        .await?;
 
         let comp_map: Option<HashMap<Uuid, Decimal>> =
             match (query.compare_from_date, query.compare_to_date) {
                 (Some(cf), Some(ct)) => {
-                    let crows =
-                        fetch_account_activity(pool, ctx.tenant_id, org_id, Some(cf), ct).await?;
+                    let crows = fetch_account_activity_for_tag(
+                        pool,
+                        ctx.tenant_id,
+                        org_id,
+                        Some(cf),
+                        ct,
+                        query.tag_value_id,
+                    )
+                    .await?;
                     let mut m = HashMap::new();
                     for r in crows {
                         let amt = (net_movement(&r, false) * fx_rate).round_dp(dp);
@@ -600,6 +631,7 @@ impl ReportingService {
                     compare_from_date: None,
                     compare_to_date: None,
                     reporting_currency: query.reporting_currency.clone(),
+                    tag_value_id: None,
                 },
             )
             .await?;
@@ -993,6 +1025,7 @@ impl ReportingService {
                         compare_from_date: None,
                         compare_to_date: None,
                         reporting_currency: query.reporting_currency.clone(),
+                        tag_value_id: None,
                     },
                 )
                 .await?;
@@ -1558,6 +1591,67 @@ impl ReportingService {
             current_cash_balance: current_rounded,
             horizons,
         })
+    }
+
+    /// Dimensional P&L summary grouped by Reporting Tag / Cost Center value.
+    pub async fn tag_pnl_summary(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        query: TagPnlSummaryQuery,
+    ) -> Result<Vec<TagPnlSummaryRow>, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "report:read").await?;
+        let today = Utc::now().date_naive();
+        let from_date = query
+            .from_date
+            .unwrap_or_else(|| NaiveDate::from_ymd_opt(today.year(), 1, 1).unwrap());
+        let to_date = query.to_date.unwrap_or(today);
+
+        let rows = sqlx::query_as::<_, TagPnlSummaryRow>(
+            r#"
+            SELECT rt.id AS tag_id,
+                   rt.name AS tag_name,
+                   rtv.id AS tag_value_id,
+                   rtv.code,
+                   rtv.label,
+                   COALESCE(SUM(CASE
+                       WHEN coa.account_type IN ('revenue', 'other_income') AND je.id IS NOT NULL
+                       THEN (jl.functional_credit - jl.functional_debit)
+                       ELSE 0 END), 0) AS revenue,
+                   COALESCE(SUM(CASE
+                       WHEN coa.account_type IN ('cost_of_goods_sold', 'expenses', 'other_expenses') AND je.id IS NOT NULL
+                       THEN (jl.functional_debit - jl.functional_credit)
+                       ELSE 0 END), 0) AS expenses,
+                   COALESCE(SUM(CASE
+                       WHEN coa.account_type IN ('revenue', 'other_income') AND je.id IS NOT NULL
+                       THEN (jl.functional_credit - jl.functional_debit)
+                       WHEN coa.account_type IN ('cost_of_goods_sold', 'expenses', 'other_expenses') AND je.id IS NOT NULL
+                       THEN -(jl.functional_debit - jl.functional_credit)
+                       ELSE 0 END), 0) AS net_profit
+            FROM reporting_tag_values rtv
+            JOIN reporting_tags rt ON rt.id = rtv.tag_id
+            LEFT JOIN journal_line_tags jlt ON jlt.tag_value_id = rtv.id
+            LEFT JOIN journal_lines jl ON jl.id = jlt.journal_line_id
+            LEFT JOIN chart_of_accounts coa ON coa.id = jl.account_id
+            LEFT JOIN journal_entries je ON je.id = jl.journal_entry_id
+                 AND je.status IN ('posted', 'reversed')
+                 AND je.posting_date >= $3 AND je.posting_date <= $4
+            WHERE rt.tenant_id = $1 AND rt.organization_id = $2
+              AND rtv.is_active = TRUE
+              AND ($5::uuid IS NULL OR rt.id = $5)
+            GROUP BY rt.id, rt.name, rtv.id, rtv.code, rtv.label
+            ORDER BY rt.name ASC, rtv.code ASC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(from_date)
+        .bind(to_date)
+        .bind(query.tag_id)
+        .fetch_all(pool)
+        .await?;
+
+        Ok(rows)
     }
 }
 

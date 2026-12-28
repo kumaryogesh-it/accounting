@@ -28,6 +28,7 @@ import type {
   ConvertCurrencyResponse,
   CountryTaxRegimeInfo,
   CreateMcpTokenResponse,
+  CreatePortalTokenResponse,
   CreditNote,
   CreditNoteDetail,
   Currency,
@@ -35,18 +36,23 @@ import type {
   Customer,
   DebitNote,
   DebitNoteDetail,
+  DeliveryChallan,
   DocumentDetail,
   DocumentRecord,
   Employee,
   ErrorLog,
   ExchangeRate,
+  ExpenseClaim,
   FixedAsset,
   FixedAssetDetail,
   GeneralLedgerEntry,
+  Gstr2bReconciliation,
+  IndiaEInvoiceRecord,
   IntegrationDetail,
   IntegrationMapping,
   IntegrationRecord,
   IntegrationSyncJob,
+  InventoryAdjustment,
   InventoryItem,
   InventoryMovement,
   InventoryValuationSummary,
@@ -57,6 +63,7 @@ import type {
   LedgerActivityReport,
   McpTokenRecord,
   MeResponse,
+  ModuleLock,
   Organization,
   OrganizationDetail,
   OrganizationSettings,
@@ -67,7 +74,11 @@ import type {
   PayrollRun,
   PayrollRunDetail,
   Permission,
+  PortalTokenRecord,
+  PriceListDetail,
   ProfitAndLossReport,
+  Project,
+  ProjectProfitabilitySummary,
   ProviderCatalogEntry,
   PurchaseOrder,
   PurchaseOrderDetail,
@@ -76,21 +87,32 @@ import type {
   ReconciliationDetail,
   RemoteReadResponse,
   RemoteWriteResponse,
+  ReportingTagWithValues,
   ResolvedExchangeRate,
+  RetainerInvoice,
   RoleWithPermissions,
   RecurringTemplate,
   RecurringTemplateLine,
   RunDepreciationResult,
   RunDueTemplatesResult,
+  SalesOrder,
+  ScheduledReport,
   Supplier,
+  TagPnlSummaryRow,
   TaxCode,
   TaxCodeDetail,
   TaxCodeWithRate,
   TaxReturn,
+  TdsDeduction,
   Tenant,
   TenantMember,
+  TimeEntry,
   TrialBalanceReport,
   UserProfile,
+  WorkflowExecution,
+  WorkflowRule,
+  ImportJobResult,
+  ImportPreviewResult,
 } from "../types/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -2129,6 +2151,391 @@ export const api = {
     }
   ) =>
     request<PaymentVoucher>(`/api/v1/organizations/${orgId}/payments`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  // Zoho Suite Milestones A-D
+  listReportingTags: (orgId: string) =>
+    request<ReportingTagWithValues[]>(`/api/v1/organizations/${orgId}/reporting-tags`),
+  createReportingTag: (
+    orgId: string,
+    body: {
+      name: string;
+      description?: string;
+      initial_values: Array<{ code: string; label: string }>;
+    }
+  ) =>
+    request<ReportingTagWithValues>(`/api/v1/organizations/${orgId}/reporting-tags`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getTagPnlSummary: (orgId: string) =>
+    request<TagPnlSummaryRow[]>(`/api/v1/organizations/${orgId}/reports/tag-pnl`),
+
+  listModuleLocks: (orgId: string) =>
+    request<ModuleLock[]>(`/api/v1/organizations/${orgId}/module-locks`),
+  setModuleLock: (
+    orgId: string,
+    body: { module_name: string; lock_before_date: string; is_locked: boolean; reason?: string }
+  ) =>
+    request<ModuleLock>(`/api/v1/organizations/${orgId}/module-locks`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  bulkRecategorizeAccount: (
+    orgId: string,
+    body: {
+      from_account_id: string;
+      to_account_id: string;
+      posting_date: string;
+      amount: string;
+      description?: string;
+    }
+  ) =>
+    request<{ journal_entry_id: string; journal_number: string }>(
+      `/api/v1/organizations/${orgId}/accounts/bulk-recategorize`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+
+  previewCsvImport: (
+    orgId: string,
+    body: { entity_type: string; csv_content: string; posting_date?: string }
+  ) =>
+    request<ImportPreviewResult>(`/api/v1/organizations/${orgId}/import/preview`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  executeCsvImport: (
+    orgId: string,
+    body: { entity_type: string; csv_content: string; posting_date?: string }
+  ) =>
+    request<ImportJobResult>(`/api/v1/organizations/${orgId}/import/execute`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listPriceLists: (orgId: string) =>
+    request<PriceListDetail[]>(`/api/v1/organizations/${orgId}/price-lists`),
+  createPriceList: (
+    orgId: string,
+    body: {
+      name: string;
+      pricing_mode?: string;
+      markup_percent?: string;
+      items?: Array<{ inventory_item_id: string; custom_rate: string }>;
+    }
+  ) =>
+    request<PriceListDetail>(`/api/v1/organizations/${orgId}/price-lists`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listInventoryAdjustments: (orgId: string) =>
+    request<InventoryAdjustment[]>(`/api/v1/organizations/${orgId}/inventory/adjustments`),
+  createInventoryAdjustment: (
+    orgId: string,
+    body: {
+      adjustment_date: string;
+      reason: string;
+      notes?: string;
+      adjustment_account_id?: string;
+      lines: Array<{ inventory_item_id: string; quantity_delta: string; unit_cost?: string }>;
+    }
+  ) =>
+    request<InventoryAdjustment>(`/api/v1/organizations/${orgId}/inventory/adjustments`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listExpenseClaims: (orgId: string) =>
+    request<ExpenseClaim[]>(`/api/v1/organizations/${orgId}/expense-claims`),
+  createExpenseClaim: (
+    orgId: string,
+    body: {
+      employee_name: string;
+      expense_date: string;
+      is_billable: boolean;
+      customer_id?: string;
+      markup_percent?: string;
+      notes?: string;
+      lines: Array<{
+        description: string;
+        category?: string;
+        amount: string;
+        tax_amount?: string;
+        expense_account_id: string;
+        tag_value_id?: string;
+      }>;
+    }
+  ) =>
+    request<ExpenseClaim>(`/api/v1/organizations/${orgId}/expense-claims`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  approveExpenseClaim: (orgId: string, claimId: string) =>
+    request<ExpenseClaim>(`/api/v1/organizations/${orgId}/expense-claims/${claimId}/approve`, {
+      method: "POST",
+    }),
+  billExpenseClaim: (orgId: string, claimId: string) =>
+    request<InvoiceDetail>(
+      `/api/v1/organizations/${orgId}/expense-claims/${claimId}/convert-to-invoice`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+
+  listProjects: (orgId: string) =>
+    request<Project[]>(`/api/v1/organizations/${orgId}/projects`),
+  createProject: (
+    orgId: string,
+    body: {
+      code: string;
+      name: string;
+      customer_id: string;
+      billing_method?: string;
+      hourly_rate?: string;
+      budget_hours?: string;
+    }
+  ) =>
+    request<Project>(`/api/v1/organizations/${orgId}/projects`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  listTimeEntries: (orgId: string, projectId: string) =>
+    request<TimeEntry[]>(`/api/v1/organizations/${orgId}/projects/${projectId}/time-entries`),
+  logTimeEntry: (
+    orgId: string,
+    projectId: string,
+    body: {
+      task_name: string;
+      staff_name: string;
+      work_date: string;
+      hours: string;
+      hourly_rate?: string;
+      billable?: boolean;
+    }
+  ) =>
+    request<TimeEntry>(`/api/v1/organizations/${orgId}/projects/${projectId}/time-entries`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getProjectProfitability: (orgId: string, projectId: string) =>
+    request<ProjectProfitabilitySummary>(
+      `/api/v1/organizations/${orgId}/projects/${projectId}/profitability`
+    ),
+  billProjectTime: (orgId: string, projectId: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/projects/${projectId}/bill-time`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  listSalesOrders: (orgId: string) =>
+    request<SalesOrder[]>(`/api/v1/organizations/${orgId}/sales-orders`),
+  createSalesOrder: (
+    orgId: string,
+    body: {
+      customer_id: string;
+      order_date: string;
+      notes?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_price: string;
+        tax_rate: string;
+        revenue_account_id: string;
+      }>;
+    }
+  ) =>
+    request<SalesOrder>(`/api/v1/organizations/${orgId}/sales-orders`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  confirmSalesOrder: (orgId: string, soId: string) =>
+    request<SalesOrder>(`/api/v1/organizations/${orgId}/sales-orders/${soId}/confirm`, {
+      method: "POST",
+    }),
+  convertSalesOrder: (orgId: string, soId: string) =>
+    request<InvoiceDetail>(`/api/v1/organizations/${orgId}/sales-orders/${soId}/convert`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  listDeliveryChallans: (orgId: string) =>
+    request<DeliveryChallan[]>(`/api/v1/organizations/${orgId}/delivery-challans`),
+  createDeliveryChallan: (
+    orgId: string,
+    body: {
+      challan_type?: string;
+      customer_id?: string;
+      challan_date: string;
+      transporter_name?: string;
+      vehicle_number?: string;
+      lines: Array<{
+        description: string;
+        quantity: string;
+        unit_rate: string;
+        revenue_account_id: string;
+      }>;
+    }
+  ) =>
+    request<DeliveryChallan>(`/api/v1/organizations/${orgId}/delivery-challans`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  dispatchDeliveryChallan: (orgId: string, challanId: string) =>
+    request<DeliveryChallan>(
+      `/api/v1/organizations/${orgId}/delivery-challans/${challanId}/dispatch`,
+      { method: "POST" }
+    ),
+  convertDeliveryChallan: (orgId: string, challanId: string) =>
+    request<InvoiceDetail>(
+      `/api/v1/organizations/${orgId}/delivery-challans/${challanId}/convert`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
+
+  listRetainers: (orgId: string) =>
+    request<RetainerInvoice[]>(`/api/v1/organizations/${orgId}/retainer-invoices`),
+  createRetainer: (
+    orgId: string,
+    body: { customer_id: string; issue_date: string; amount: string; notes?: string }
+  ) =>
+    request<RetainerInvoice>(`/api/v1/organizations/${orgId}/retainer-invoices`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  collectRetainer: (
+    orgId: string,
+    retainerId: string,
+    body: { payment_date: string; amount: string }
+  ) =>
+    request<RetainerInvoice>(
+      `/api/v1/organizations/${orgId}/retainer-invoices/${retainerId}/collect`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+  applyRetainer: (
+    orgId: string,
+    retainerId: string,
+    body: { invoice_id: string; amount: string }
+  ) =>
+    request<RetainerInvoice>(
+      `/api/v1/organizations/${orgId}/retainer-invoices/${retainerId}/apply`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+
+  listWorkflowRules: (orgId: string) =>
+    request<WorkflowRule[]>(`/api/v1/organizations/${orgId}/workflows`),
+  createWorkflowRule: (
+    orgId: string,
+    body: {
+      name: string;
+      trigger_event: string;
+      threshold_amount?: string;
+      overdue_days?: number;
+      action_type: string;
+    }
+  ) =>
+    request<WorkflowRule>(`/api/v1/organizations/${orgId}/workflows`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  executeWorkflowRule: (orgId: string, ruleId: string) =>
+    request<WorkflowExecution>(`/api/v1/organizations/${orgId}/workflows/${ruleId}/execute`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  listScheduledReports: (orgId: string) =>
+    request<ScheduledReport[]>(`/api/v1/organizations/${orgId}/scheduled-reports`),
+  createScheduledReport: (
+    orgId: string,
+    body: {
+      name: string;
+      report_type: string;
+      format?: string;
+      frequency: string;
+      recipient_email: string;
+      next_run_date: string;
+    }
+  ) =>
+    request<ScheduledReport>(`/api/v1/organizations/${orgId}/scheduled-reports`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  runScheduledReports: (orgId: string) =>
+    request<ScheduledReport[]>(`/api/v1/organizations/${orgId}/scheduled-reports/run-due`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  listPortalTokens: (orgId: string) =>
+    request<PortalTokenRecord[]>(`/api/v1/organizations/${orgId}/portals`),
+  createPortalToken: (
+    orgId: string,
+    body: {
+      portal_type: "customer" | "vendor";
+      customer_id?: string;
+      supplier_id?: string;
+      label?: string;
+    }
+  ) =>
+    request<CreatePortalTokenResponse>(`/api/v1/organizations/${orgId}/portals`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  revokePortalToken: (orgId: string, tokenId: string) =>
+    request<void>(`/api/v1/organizations/${orgId}/portals/${tokenId}/revoke`, {
+      method: "POST",
+    }),
+
+  listTdsDeductions: (orgId: string) =>
+    request<TdsDeduction[]>(`/api/v1/organizations/${orgId}/india/tds`),
+  deductTds: (
+    orgId: string,
+    body: {
+      section_code: string;
+      supplier_id: string;
+      bill_id?: string;
+      deduction_date: string;
+      gross_amount: string;
+      tds_rate: string;
+    }
+  ) =>
+    request<TdsDeduction>(`/api/v1/organizations/${orgId}/india/tds`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  listGstr2b: (orgId: string) =>
+    request<Gstr2bReconciliation[]>(`/api/v1/organizations/${orgId}/india/gstr2b`),
+  reconcileGstr2b: (
+    orgId: string,
+    body: {
+      return_period: string;
+      entries: Array<{
+        supplier_gstin: string;
+        supplier_name: string;
+        invoice_number: string;
+        invoice_date: string;
+        taxable_value: string;
+        tax_amount: string;
+      }>;
+    }
+  ) =>
+    request<Gstr2bReconciliation>(`/api/v1/organizations/${orgId}/india/gstr2b/reconcile`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  listEInvoices: (orgId: string) =>
+    request<IndiaEInvoiceRecord[]>(`/api/v1/organizations/${orgId}/india/einvoices`),
+  generateEInvoice: (
+    orgId: string,
+    body: {
+      document_type: "einvoice" | "eway_bill";
+      invoice_id?: string;
+      challan_id?: string;
+      vehicle_number?: string;
+    }
+  ) =>
+    request<IndiaEInvoiceRecord>(`/api/v1/organizations/${orgId}/india/einvoices/generate`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

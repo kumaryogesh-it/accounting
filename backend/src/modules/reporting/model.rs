@@ -11,6 +11,7 @@ pub struct ProfitAndLossQuery {
     pub compare_from_date: Option<NaiveDate>,
     pub compare_to_date: Option<NaiveDate>,
     pub reporting_currency: Option<String>,
+    pub tag_value_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Deserialize, IntoParams)]
@@ -206,4 +207,23 @@ pub struct CashFlowForecastReport {
     pub as_of_date: NaiveDate,
     pub current_cash_balance: Decimal,
     pub horizons: Vec<CashFlowForecastHorizon>,
+}
+
+#[derive(Debug, Clone, Deserialize, IntoParams)]
+pub struct TagPnlSummaryQuery {
+    pub from_date: Option<NaiveDate>,
+    pub to_date: Option<NaiveDate>,
+    pub tag_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
+pub struct TagPnlSummaryRow {
+    pub tag_id: Uuid,
+    pub tag_name: String,
+    pub tag_value_id: Uuid,
+    pub code: String,
+    pub label: String,
+    pub revenue: Decimal,
+    pub expenses: Decimal,
+    pub net_profit: Decimal,
 }

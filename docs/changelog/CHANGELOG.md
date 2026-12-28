@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.16.0] - Full Zoho Books Left-Sidebar Feature Parity Expansion (2026-12-28)
+
+### Added
+- **Milestone A (`0022_create_tags_locks_imports.sql`) — Controls, Dimensions & Onboarding**:
+  - Added **Reporting Tags & Cost Centers** (`reporting_tags`, `reporting_tag_values`, `journal_line_tags`) plus dimensional **Tag P&L** filtering (`ProfitAndLossQuery.tag_value_id` & `GET /reports/tag-pnl`).
+  - Added **Module-Level Transaction Locks** (`module_locks`: `sales`, `purchases`, `banking`, `accountant`) enforced inside GL posting paths.
+  - Added **Recurring Journals** (`recurring_journals`), **Bulk Account Reclassification** (`/accounts/bulk-recategorize`), and **CSV Onboarding Importer** (`/import/preview` & `/import/execute` for Customers, Suppliers, Items, COA, Opening Balances).
+- **Milestone B (`0023_create_inventory_adj_pricelists_expenses.sql`) — Operations & Expenses**:
+  - Added **Inventory Adjustments** (`inventory_adjustments`) with GL shrinkage/gain postings and perpetual valuation sync.
+  - Added **Price Lists** (`price_lists`, `price_list_items`) supporting percentage tiers and SKU overrides.
+  - Added **Employee Expense Claims & Billable Expenses** (`expense_claims`) with approval -> payable/reimbursement journals and 1-click Invoice conversion.
+- **Milestone C (`0024_create_projects_orders_retainers.sql`) — Projects, Orders & Deposits**:
+  - Added **Projects & Time Tracking** (`projects`, `time_entries`), live profitability tracking, and 1-click unbilled-hours-to-invoice conversion.
+  - Added **Sales Orders** (`sales_orders`), **Delivery Challans** (`delivery_challans` with dispatch stock issue & invoice conversion), and **Retainer Invoices** (`retainer_invoices`, collecting `DR Cash / CR Customer Deposits 2300` and offsetting final invoices).
+- **Milestone D (`0025_create_workflows_portals_india_compliance.sql`) — Automation, Portals & India Pack**:
+  - Added **Workflow Rules** (`bill_over_threshold`, `invoice_overdue_reminder`, `scheduled_digest`), **Scheduled Reports**, and **Customer & Vendor Self-Service Portals** (`portal_tokens`, online invoice payment link, quote acceptance, vendor OCR bill upload).
+  - Added **India Compliance Pack**: Section-wise **TDS Deductions** (`194C/194J/194H/194I`), **GSTR-2B ITC Reconciliation**, and NIC IRP **e-Invoice (IRN/QR)** & **e-Way Bill** payload generation.
+- **UI & Tests**: Added [OperationsHubPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OperationsHubPage.tsx), [ControlsCompliancePage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/ControlsCompliancePage.tsx), 31 new MCP tools in [zoho_suite.rs](file:///Users/tekhne/web/accounting/backend/src/mcp/tools/zoho_suite.rs), [zoho_features_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/zoho_features_tests.rs), and [ZohoPages.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/ZohoPages.test.tsx).
+
 ## [0.15.0] - Unified Vouchers Center, Debit Notes & Standalone Payment/Receipt Vouchers (2026-12-27)
 
 ### Added

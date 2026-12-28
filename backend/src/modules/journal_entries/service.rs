@@ -12,6 +12,7 @@ use crate::common::{
 };
 use crate::modules::{
     audit::{model::AuditEvent, service::AuditService},
+    controls::service::ControlsService,
     currencies::service::CurrencyService,
     journal_entries::model::{
         CreateJournalRequest, JournalEntry, JournalEntryDetail, JournalFilter, JournalLine,
@@ -653,6 +654,15 @@ impl JournalService {
             ));
         }
 
+        ControlsService::assert_module_unlocked_tx(
+            &mut tx,
+            ctx.tenant_id,
+            org_id,
+            ControlsService::module_for_source_type(&prev.source_type),
+            prev.posting_date,
+        )
+        .await?;
+
         let lines = Self::fetch_lines_tx(&mut tx, journal_id).await?;
         if lines.len() < 2 {
             return Err(AppError::Validation(
@@ -923,6 +933,15 @@ impl JournalService {
                 period_status
             )));
         }
+
+        ControlsService::assert_module_unlocked_tx(
+            tx,
+            ctx.tenant_id,
+            org_id,
+            ControlsService::module_for_source_type(&params.source_type),
+            params.posting_date,
+        )
+        .await?;
 
         Self::validate_accounts_tx(
             tx,

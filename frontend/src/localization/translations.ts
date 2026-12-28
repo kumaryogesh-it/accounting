@@ -4,6 +4,8 @@ export const en = {
   nav: {
     dashboard: "Dashboard",
     vouchers: "Vouchers & Entries",
+    operations: "Projects, Orders & Claims",
+    compliance: "Controls, Portals & India Tax",
     invoices: "Accounts Receivable",
     bills: "Accounts Payable",
     documents: "Documents & OCR",
@@ -61,6 +63,8 @@ export const ar: Translations = {
   nav: {
     dashboard: "لوحة التحكم",
     vouchers: "السندات والقيود",
+    operations: "المشاريع والطلبات والمصروفات",
+    compliance: "الضوابط والبوابات والامتثال",
     invoices: "حسابات القبض (AR)",
     bills: "حسابات الدفع (AP)",
     documents: "المستندات و OCR",
@@ -116,6 +120,8 @@ export const es: Translations = {
   nav: {
     dashboard: "Panel",
     vouchers: "Comprobantes y Asientos",
+    operations: "Proyectos, Pedidos y Gastos",
+    compliance: "Controles, Portales y Cumplimiento",
     invoices: "Cuentas por Cobrar",
     bills: "Cuentas por Pagar",
     documents: "Documentos y OCR",
@@ -171,6 +177,8 @@ export const fr: Translations = {
   nav: {
     dashboard: "Tableau de Bord",
     vouchers: "Pièces & Écritures",
+    operations: "Projets, Commandes & Dépenses",
+    compliance: "Contrôles, Portails & Conformité",
     invoices: "Comptes Clients (AR)",
     bills: "Comptes Fournisseurs (AP)",
     documents: "Documents & OCR",
@@ -226,6 +234,8 @@ export const hi: Translations = {
   nav: {
     dashboard: "डैशबोर्ड",
     vouchers: "वाउचर और प्रविष्टियाँ",
+    operations: "प्रोजेक्ट, ऑर्डर और खर्च",
+    compliance: "नियंत्रण, पोर्टल और अनुपालन",
     invoices: "प्राप्य खाते (AR)",
     bills: "देय खाते (AP)",
     documents: "दस्तावेज़ और OCR",

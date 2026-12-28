@@ -143,6 +143,7 @@ struct PnlArgs {
     compare_from_date: Option<NaiveDate>,
     compare_to_date: Option<NaiveDate>,
     reporting_currency: Option<String>,
+    tag_value_id: Option<Uuid>,
 }
 #[derive(Deserialize)]
 struct BsArgs {
@@ -201,6 +202,7 @@ pub async fn call_reporting_tool(
                         compare_from_date: a.compare_from_date,
                         compare_to_date: a.compare_to_date,
                         reporting_currency: a.reporting_currency,
+                        tag_value_id: a.tag_value_id,
                     },
                 )
                 .await?;

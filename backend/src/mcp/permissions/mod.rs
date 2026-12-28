@@ -159,6 +159,34 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "document_upload" => Some("document:upload"),
         "document_ocr_process" | "document_extract_fields" => Some("document:process"),
         "document_create_bill" => Some("document:manage"),
+        // Zoho Suite Milestones A-D
+        "reporting_tag_list" => Some("tag:read"),
+        "reporting_tag_create" | "journal_tag_assign" => Some("tag:manage"),
+        "report_tag_pnl" => Some("report:read"),
+        "module_lock_list" => Some("period:read"),
+        "module_lock_set" => Some("module_lock:manage"),
+        "recurring_journal_list" => Some("recurring:read"),
+        "recurring_journal_create" => Some("recurring:manage"),
+        "csv_import_execute" => Some("import:manage"),
+        "account_bulk_recategorize" => Some("journal:post"),
+        "price_list_create" => Some("price_list:manage"),
+        "inventory_adjustment_create" => Some("inventory:adjust"),
+        "expense_claim_create" | "expense_claim_bill" => Some("expense:manage"),
+        "expense_claim_approve" => Some("expense:approve"),
+        "project_create" | "time_entry_log" | "project_bill_time" => Some("project:manage"),
+        "sales_order_create"
+        | "sales_order_convert"
+        | "delivery_challan_create"
+        | "retainer_create"
+        | "retainer_collect"
+        | "retainer_apply" => Some("sales_order:manage"),
+        "workflow_rule_create" | "workflow_rule_execute" | "scheduled_report_create" => {
+            Some("workflow:manage")
+        }
+        "portal_token_create" => Some("portal:manage"),
+        "india_tds_deduct" | "india_gstr2b_reconcile" | "india_einvoice_generate" => {
+            Some("compliance_in:manage")
+        }
         _ => None,
     }
 }

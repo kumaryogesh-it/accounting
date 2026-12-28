@@ -11,8 +11,8 @@ use crate::common::error::AppError;
 use crate::middleware::auth::{AppState, AuthenticatedUser};
 use crate::modules::recurring::{
     model::{
-        CreateRecurringTemplateRequest, RecurringTemplate, RunDueTemplatesRequest,
-        RunDueTemplatesResult,
+        CreateRecurringJournalRequest, CreateRecurringTemplateRequest, RecurringJournal,
+        RecurringTemplate, RunDueTemplatesRequest, RunDueTemplatesResult,
     },
     service::RecurringService,
 };
@@ -124,6 +124,48 @@ pub async fn run_due_templates(
     body: Option<Json<RunDueTemplatesRequest>>,
 ) -> Result<Json<RunDueTemplatesResult>, AppError> {
     let as_of = body.and_then(|b| b.0.as_of_date);
-    let res = RecurringService::run_due_templates(&state.pool, &ctx, org_id, as_of).await?;
+    let mut res = RecurringService::run_due_templates(&state.pool, &ctx, org_id, as_of).await?;
+    let rj = RecurringService::run_due_recurring_journals(&state.pool, &ctx, org_id, as_of).await?;
+    res.generated_count += rj.generated_count;
+    res.generated.extend(rj.generated);
     Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/recurring-journals",
+    tag = "Recurring",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path)),
+    responses((status = 200, description = "Recurring journal schedules", body = [RecurringJournal]))
+)]
+pub async fn list_recurring_journals(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+) -> Result<Json<Vec<RecurringJournal>>, AppError> {
+    Ok(Json(
+        RecurringService::list_recurring_journals(&state.pool, &ctx, org_id).await?,
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{org_id}/recurring-journals",
+    tag = "Recurring",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path)),
+    request_body = CreateRecurringJournalRequest,
+    responses((status = 201, description = "Recurring journal created", body = RecurringJournal))
+)]
+pub async fn create_recurring_journal(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Json(req): Json<CreateRecurringJournalRequest>,
+) -> Result<(StatusCode, Json<RecurringJournal>), AppError> {
+    Ok((
+        StatusCode::CREATED,
+        Json(RecurringService::create_recurring_journal(&state.pool, &ctx, org_id, req).await?),
+    ))
 }

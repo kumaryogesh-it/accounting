@@ -79,3 +79,48 @@ pub struct RunDueTemplatesResult {
     pub generated_count: usize,
     pub generated: Vec<RecurringGeneratedDoc>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RecurringJournalLineInput {
+    pub account_id: Uuid,
+    pub description: Option<String>,
+    #[serde(default)]
+    pub debit_amount: Decimal,
+    #[serde(default)]
+    pub credit_amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct RecurringJournal {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub organization_id: Uuid,
+    pub name: String,
+    pub frequency: String,
+    pub start_date: NaiveDate,
+    pub next_run_date: NaiveDate,
+    pub end_date: Option<NaiveDate>,
+    pub auto_post: bool,
+    pub currency_code: Option<String>,
+    pub reference_prefix: String,
+    pub description: String,
+    pub lines_json: serde_json::Value,
+    pub is_active: bool,
+    pub runs_count: i32,
+    pub last_run_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CreateRecurringJournalRequest {
+    pub name: String,
+    pub frequency: String,
+    pub start_date: NaiveDate,
+    pub end_date: Option<NaiveDate>,
+    pub auto_post: Option<bool>,
+    pub currency_code: Option<String>,
+    pub reference_prefix: Option<String>,
+    pub description: String,
+    pub lines: Vec<RecurringJournalLineInput>,
+}

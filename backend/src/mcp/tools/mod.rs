@@ -10,6 +10,7 @@ pub mod payroll;
 pub mod recurring;
 pub mod reports;
 pub mod taxation;
+pub mod zoho_suite;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -290,6 +291,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     defs.extend(recurring::recurring_tool_definitions());
     defs.extend(assets_budgets::assets_budgets_tool_definitions());
     defs.extend(documents::document_tool_definitions());
+    defs.extend(zoho_suite::zoho_suite_tool_definitions());
     defs
 }
 
@@ -580,7 +582,11 @@ pub async fn call_tool(
             {
                 res
             } else if let Some(res) =
-                documents::call_document_tool(pool, ctx, other, arguments).await
+                documents::call_document_tool(pool, ctx, other, arguments.clone()).await
+            {
+                res
+            } else if let Some(res) =
+                zoho_suite::call_zoho_suite_tool(pool, ctx, other, arguments).await
             {
                 res
             } else {

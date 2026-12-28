@@ -14,6 +14,8 @@ import { PeriodsPage } from "./pages/PeriodsPage";
 import { JournalsPage } from "./pages/JournalsPage";
 import { LedgerPage } from "./pages/LedgerPage";
 import { VouchersPage } from "./pages/VouchersPage";
+import { OperationsHubPage } from "./pages/OperationsHubPage";
+import { ControlsCompliancePage } from "./pages/ControlsCompliancePage";
 import { CurrenciesPage } from "./pages/CurrenciesPage";
 import { AccountsReceivablePage } from "./pages/AccountsReceivablePage";
 import { AccountsPayablePage } from "./pages/AccountsPayablePage";
@@ -68,6 +70,8 @@ export function App() {
                   >
                     <Route index element={<DashboardPage />} />
                     <Route path="vouchers" element={<VouchersPage />} />
+                    <Route path="operations" element={<OperationsHubPage />} />
+                    <Route path="compliance" element={<ControlsCompliancePage />} />
                     <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
                     <Route path="accounting/periods" element={<PeriodsPage />} />
                     <Route path="accounting/journals" element={<JournalsPage />} />

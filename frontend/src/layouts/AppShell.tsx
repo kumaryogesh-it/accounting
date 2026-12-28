@@ -10,6 +10,7 @@ import {
   Building,
   Building2,
   Calendar,
+  ClipboardList,
   Coins,
   Command,
   FilePlus2,
@@ -19,6 +20,7 @@ import {
   Globe,
   Landmark,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Moon,
@@ -86,6 +88,24 @@ export function AppShell() {
             hasPermission("bill:read") ||
             hasPermission("journal:read") ||
             hasPermission("payment:read"),
+        },
+        {
+          to: "/operations",
+          label: t.nav.operations,
+          icon: ClipboardList,
+          show:
+            hasPermission("expense:read") ||
+            hasPermission("project:read") ||
+            hasPermission("sales_order:read"),
+        },
+        {
+          to: "/compliance",
+          label: t.nav.compliance,
+          icon: Lock,
+          show:
+            hasPermission("tag:read") ||
+            hasPermission("workflow:read") ||
+            hasPermission("period:read"),
         },
       ].filter((item) => item.show),
     },

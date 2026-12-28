@@ -15,12 +15,17 @@ use crate::modules::{
         service::AccountsReceivableService,
     },
     audit::{model::AuditEvent, service::AuditService},
+    journal_entries::{
+        model::{CreateJournalRequest, JournalLineInput},
+        service::{validate_double_entry_lines, JournalService},
+    },
     rbac::service::RbacService,
 };
 
 use super::model::{
-    CreateRecurringTemplateRequest, RecurringGeneratedDoc, RecurringTemplate,
-    RecurringTemplateLine, RunDueTemplatesResult,
+    CreateRecurringJournalRequest, CreateRecurringTemplateRequest, RecurringGeneratedDoc,
+    RecurringJournal, RecurringJournalLineInput, RecurringTemplate, RecurringTemplateLine,
+    RunDueTemplatesResult,
 };
 
 pub struct RecurringService;
@@ -424,6 +429,198 @@ impl RecurringService {
             .bind(still_active)
             .execute(pool)
             .await?;
+        }
+
+        Ok(RunDueTemplatesResult {
+            as_of_date: as_of,
+            generated_count: generated.len(),
+            generated,
+        })
+    }
+
+    pub async fn list_recurring_journals(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<Vec<RecurringJournal>, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "recurring:read").await?;
+        let rows = sqlx::query_as::<_, RecurringJournal>(
+            r#"
+            SELECT id, tenant_id, organization_id, name, frequency, start_date, next_run_date,
+                   end_date, auto_post, currency_code, reference_prefix, description, lines_json,
+                   is_active, runs_count, last_run_at, created_at, updated_at
+            FROM recurring_journals
+            WHERE tenant_id = $1 AND organization_id = $2
+            ORDER BY is_active DESC, next_run_date ASC, created_at DESC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn create_recurring_journal(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        req: CreateRecurringJournalRequest,
+    ) -> Result<RecurringJournal, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "recurring:manage").await?;
+        let name = req.name.trim();
+        let freq = req.frequency.trim().to_lowercase();
+        let _ = advance_schedule_date(req.start_date, &freq)?;
+        if name.is_empty() || req.lines.len() < 2 {
+            return Err(AppError::Validation(
+                "Recurring journal requires a name and at least 2 balanced lines".into(),
+            ));
+        }
+        let je_lines: Vec<JournalLineInput> = req
+            .lines
+            .iter()
+            .map(|l| JournalLineInput {
+                account_id: l.account_id,
+                description: l.description.clone(),
+                debit_amount: l.debit_amount,
+                credit_amount: l.credit_amount,
+            })
+            .collect();
+        validate_double_entry_lines(&je_lines, Decimal::ONE, 2)?;
+
+        let mut tx = pool.begin().await?;
+        for l in &req.lines {
+            resolve_org_account_tx(
+                &mut tx,
+                ctx.tenant_id,
+                org_id,
+                Some(l.account_id),
+                "",
+                "Account",
+            )
+            .await?;
+        }
+        let lines_json = serde_json::to_value(&req.lines).unwrap_or_else(|_| json!([]));
+        let row = sqlx::query_as::<_, RecurringJournal>(
+            r#"
+            INSERT INTO recurring_journals (
+                tenant_id, organization_id, name, frequency, start_date, next_run_date,
+                end_date, auto_post, currency_code, reference_prefix, description, lines_json, created_by
+            )
+            VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12)
+            RETURNING id, tenant_id, organization_id, name, frequency, start_date, next_run_date,
+                      end_date, auto_post, currency_code, reference_prefix, description, lines_json,
+                      is_active, runs_count, last_run_at, created_at, updated_at
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(name)
+        .bind(&freq)
+        .bind(req.start_date)
+        .bind(req.end_date)
+        .bind(req.auto_post.unwrap_or(false))
+        .bind(req.currency_code.as_deref().map(|c| c.trim().to_uppercase()))
+        .bind(req.reference_prefix.as_deref().unwrap_or("RJE").trim())
+        .bind(req.description.trim())
+        .bind(&lines_json)
+        .bind(ctx.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(row)
+    }
+
+    pub async fn run_due_recurring_journals(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        as_of_date: Option<NaiveDate>,
+    ) -> Result<RunDueTemplatesResult, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "recurring:manage").await?;
+        let as_of = as_of_date.unwrap_or_else(|| Utc::now().date_naive());
+        let due = sqlx::query_as::<_, RecurringJournal>(
+            r#"
+            SELECT id, tenant_id, organization_id, name, frequency, start_date, next_run_date,
+                   end_date, auto_post, currency_code, reference_prefix, description, lines_json,
+                   is_active, runs_count, last_run_at, created_at, updated_at
+            FROM recurring_journals
+            WHERE tenant_id = $1 AND organization_id = $2
+              AND is_active = TRUE
+              AND next_run_date <= $3
+              AND (end_date IS NULL OR next_run_date <= end_date)
+            ORDER BY next_run_date ASC
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(as_of)
+        .fetch_all(pool)
+        .await?;
+
+        let mut generated = Vec::new();
+        for tpl in due {
+            let parsed: Vec<RecurringJournalLineInput> =
+                serde_json::from_value(tpl.lines_json.clone()).map_err(|e| {
+                    AppError::Internal(format!("Invalid recurring journal lines: {}", e))
+                })?;
+            let run_date = tpl.next_run_date;
+            let detail = JournalService::create(
+                pool,
+                ctx,
+                org_id,
+                CreateJournalRequest {
+                    transaction_date: run_date,
+                    posting_date: Some(run_date),
+                    period_id: None,
+                    currency_code: tpl.currency_code.clone(),
+                    exchange_rate: None,
+                    reference_number: Some(format!("{}-{}", tpl.reference_prefix, run_date)),
+                    description: format!("{} ({})", tpl.description, tpl.name),
+                    lines: parsed
+                        .iter()
+                        .map(|l| JournalLineInput {
+                            account_id: l.account_id,
+                            description: l.description.clone(),
+                            debit_amount: l.debit_amount,
+                            credit_amount: l.credit_amount,
+                        })
+                        .collect(),
+                },
+            )
+            .await?;
+
+            let mut status = detail.entry.status.clone();
+            if tpl.auto_post {
+                let _ = JournalService::submit(pool, ctx, org_id, detail.entry.id).await;
+                let _ = JournalService::approve(pool, ctx, org_id, detail.entry.id).await;
+                let posted = JournalService::post(pool, ctx, org_id, detail.entry.id).await?;
+                status = posted.entry.status;
+            }
+
+            let next_date = advance_schedule_date(run_date, &tpl.frequency)?;
+            let still_active = tpl.end_date.map(|ed| next_date <= ed).unwrap_or(true);
+            sqlx::query(
+                "UPDATE recurring_journals SET next_run_date = $4, is_active = $5, runs_count = runs_count + 1, last_run_at = NOW() WHERE id = $1 AND tenant_id = $2 AND organization_id = $3",
+            )
+            .bind(tpl.id)
+            .bind(ctx.tenant_id)
+            .bind(org_id)
+            .bind(next_date)
+            .bind(still_active)
+            .execute(pool)
+            .await?;
+
+            generated.push(RecurringGeneratedDoc {
+                template_id: tpl.id,
+                template_name: tpl.name.clone(),
+                document_type: "journal".to_string(),
+                document_id: detail.entry.id,
+                document_number: detail.entry.journal_number,
+                status,
+                total_amount: detail.entry.total_debit,
+            });
         }
 
         Ok(RunDueTemplatesResult {

@@ -578,6 +578,15 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
         seed_vouchers_and_debit_notes(pool, &web_ctx, org_us_id).await?;
     }
 
+    let tag_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM reporting_tags WHERE tenant_id = $1")
+            .bind(web_ctx.tenant_id)
+            .fetch_one(pool)
+            .await?;
+    if tag_count == 0 {
+        seed_zoho_suite(pool, &web_ctx, org_us_id).await?;
+    }
+
     Ok(())
 }
 
@@ -1975,6 +1984,187 @@ async fn seed_vouchers_and_debit_notes(
         )
         .await?;
     }
+
+    Ok(())
+}
+
+async fn seed_zoho_suite(pool: &PgPool, ctx: &AuthContext, org_id: Uuid) -> anyhow::Result<()> {
+    use accounting_backend::modules::{
+        automation_compliance::{
+            model::{CreatePortalTokenRequest, CreateWorkflowRuleRequest},
+            service::AutomationComplianceService,
+        },
+        controls::{
+            model::{CreateReportingTagRequest, CreateTagValueInput},
+            service::ControlsService,
+        },
+        operations::{
+            model::{CreateExpenseClaimRequest, CreatePriceListRequest, ExpenseClaimLineInput},
+            service::OperationsService,
+        },
+        projects_orders::{
+            model::{CreateProjectRequest, CreateRetainerRequest, LogTimeEntryRequest},
+            service::ProjectsOrdersService,
+        },
+    };
+
+    ControlsService::create_tag(
+        pool,
+        ctx,
+        org_id,
+        CreateReportingTagRequest {
+            name: "Cost Center".into(),
+            description: Some("Departmental P&L dimension".into()),
+            is_mandatory: Some(false),
+            initial_values: vec![
+                CreateTagValueInput {
+                    code: "ENG".into(),
+                    label: "Cloud Engineering".into(),
+                },
+                CreateTagValueInput {
+                    code: "GTM".into(),
+                    label: "Sales & Marketing".into(),
+                },
+            ],
+        },
+    )
+    .await?;
+
+    OperationsService::create_price_list(
+        pool,
+        ctx,
+        org_id,
+        CreatePriceListRequest {
+            name: "Enterprise Annual 10% Discount".into(),
+            currency_code: Some("USD".into()),
+            pricing_mode: Some("percentage".into()),
+            markup_percent: Some(Decimal::new(-10, 0)),
+            items: vec![],
+        },
+    )
+    .await?;
+
+    let cust_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM customers WHERE organization_id = $1 AND is_active = TRUE ORDER BY created_at ASC LIMIT 1",
+    )
+    .bind(org_id)
+    .fetch_optional(pool)
+    .await?;
+    let exp_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = '6030' LIMIT 1",
+    )
+    .bind(org_id)
+    .fetch_optional(pool)
+    .await?;
+
+    if let (Some(cid), Some(exp)) = (cust_id, exp_id) {
+        let proj = ProjectsOrdersService::create_project(
+            pool,
+            ctx,
+            org_id,
+            CreateProjectRequest {
+                code: "PRJ-CLOUD-26".into(),
+                name: "Enterprise Cloud Migration".into(),
+                customer_id: cid,
+                billing_method: Some("hourly".into()),
+                hourly_rate: Some(Decimal::new(22500, 2)),
+                budget_hours: Some(Decimal::new(120, 0)),
+                budget_amount: Some(Decimal::new(2700000, 2)),
+                currency_code: Some("USD".into()),
+                tag_value_id: None,
+            },
+        )
+        .await?;
+        ProjectsOrdersService::log_time_entry(
+            pool,
+            ctx,
+            org_id,
+            proj.id,
+            LogTimeEntryRequest {
+                task_name: "Architecture & PostgreSQL Cutover".into(),
+                staff_name: "Elena Rostova".into(),
+                work_date: NaiveDate::from_ymd_opt(2026, 12, 20).unwrap(),
+                hours: Decimal::new(65, 1),
+                hourly_rate: None,
+                billable: Some(true),
+                notes: Some("Unbilled milestone sprint".into()),
+            },
+        )
+        .await?;
+
+        ProjectsOrdersService::create_retainer(
+            pool,
+            ctx,
+            org_id,
+            CreateRetainerRequest {
+                customer_id: cid,
+                project_id: Some(proj.id),
+                issue_date: NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(),
+                currency_code: Some("USD".into()),
+                exchange_rate: None,
+                amount: Decimal::new(250000, 2),
+                deposit_account_id: None,
+                notes: Some("Phase 1 kickoff retainer deposit".into()),
+            },
+        )
+        .await?;
+
+        let claim = OperationsService::create_expense_claim(
+            pool,
+            ctx,
+            org_id,
+            CreateExpenseClaimRequest {
+                employee_name: "Marcus Vance".into(),
+                expense_date: NaiveDate::from_ymd_opt(2026, 12, 21).unwrap(),
+                currency_code: Some("USD".into()),
+                exchange_rate: None,
+                is_billable: true,
+                customer_id: Some(cid),
+                markup_percent: Some(Decimal::ZERO),
+                paid_through_account_id: None,
+                notes: Some("Client onsite workshop travel".into()),
+                lines: vec![ExpenseClaimLineInput {
+                    description: "Flight & hotel travel reimbursement".into(),
+                    category: Some("Travel".into()),
+                    amount: Decimal::new(64000, 2),
+                    tax_amount: Decimal::ZERO,
+                    expense_account_id: exp,
+                    tag_value_id: None,
+                }],
+            },
+        )
+        .await?;
+        OperationsService::approve_expense_claim(pool, ctx, org_id, claim.claim.id).await?;
+
+        AutomationComplianceService::create_portal_token(
+            pool,
+            ctx,
+            org_id,
+            CreatePortalTokenRequest {
+                portal_type: "customer".into(),
+                customer_id: Some(cid),
+                supplier_id: None,
+                label: Some("Customer Portal Preview".into()),
+                expires_in_days: Some(90),
+            },
+        )
+        .await?;
+    }
+
+    AutomationComplianceService::create_workflow_rule(
+        pool,
+        ctx,
+        org_id,
+        CreateWorkflowRuleRequest {
+            name: "Flag High-Value Draft Bills (> $2,000)".into(),
+            trigger_event: "bill_over_threshold".into(),
+            threshold_amount: Some(Decimal::new(200000, 2)),
+            overdue_days: None,
+            action_type: "flag_approval".into(),
+            webhook_url: None,
+        },
+    )
+    .await?;
 
     Ok(())
 }

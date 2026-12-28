@@ -1826,3 +1826,273 @@ export interface PaymentVoucher {
   created_by: string | null;
   created_at: string;
 }
+
+// Zoho Suite Milestones A-D Types
+export interface ReportingTag {
+  id: string;
+  name: string;
+  description: string;
+  is_mandatory: boolean;
+  is_active: boolean;
+}
+
+export interface ReportingTagValue {
+  id: string;
+  tag_id: string;
+  code: string;
+  label: string;
+  is_active: boolean;
+}
+
+export interface ReportingTagWithValues {
+  tag: ReportingTag;
+  values: ReportingTagValue[];
+}
+
+export interface TagPnlSummaryRow {
+  tag_id: string;
+  tag_name: string;
+  tag_value_id: string;
+  code: string;
+  label: string;
+  revenue: string;
+  expenses: string;
+  net_profit: string;
+}
+
+export interface ModuleLock {
+  id: string;
+  module_name: string;
+  lock_before_date: string;
+  reason: string;
+  is_locked: boolean;
+  locked_at: string;
+}
+
+export interface ImportPreviewResult {
+  entity_type: string;
+  total_rows: number;
+  ready_count: number;
+  duplicate_count: number;
+  invalid_count: number;
+  rows: Array<{
+    row_number: number;
+    key: string;
+    label: string;
+    status: string;
+    message: string | null;
+  }>;
+}
+
+export interface ImportJobResult {
+  id: string;
+  entity_type: string;
+  total_rows: number;
+  imported_rows: number;
+  skipped_rows: number;
+  status: string;
+  errors_json: string[];
+  created_at: string;
+}
+
+export interface PriceList {
+  id: string;
+  name: string;
+  currency_code: string | null;
+  pricing_mode: string;
+  markup_percent: string;
+  is_active: boolean;
+}
+
+export interface PriceListDetail {
+  price_list: PriceList;
+  items: Array<{
+    id: string;
+    inventory_item_id: string;
+    sku: string;
+    item_name: string;
+    custom_rate: string;
+  }>;
+}
+
+export interface InventoryAdjustment {
+  id: string;
+  adjustment_number: string;
+  adjustment_date: string;
+  reason: string;
+  notes: string;
+  total_value_impact: string;
+  status: string;
+}
+
+export interface ExpenseClaim {
+  id: string;
+  claim_number: string;
+  employee_name: string;
+  expense_date: string;
+  currency_code: string;
+  total_amount: string;
+  is_billable: boolean;
+  customer_id: string | null;
+  customer_name: string | null;
+  markup_percent: string;
+  billed_invoice_id: string | null;
+  status: string;
+  notes: string;
+}
+
+export interface Project {
+  id: string;
+  code: string;
+  name: string;
+  customer_id: string;
+  customer_name: string;
+  billing_method: string;
+  hourly_rate: string;
+  budget_hours: string;
+  currency_code: string;
+  status: string;
+}
+
+export interface TimeEntry {
+  id: string;
+  project_id: string;
+  task_name: string;
+  staff_name: string;
+  work_date: string;
+  hours: string;
+  hourly_rate: string;
+  billable: boolean;
+  billing_status: string;
+  billed_invoice_id: string | null;
+}
+
+export interface ProjectProfitabilitySummary {
+  project: Project;
+  total_hours_logged: string;
+  unbilled_hours: string;
+  billed_hours: string;
+  unbilled_amount: string;
+  billed_amount: string;
+  budget_hours_remaining: string;
+}
+
+export interface SalesOrder {
+  id: string;
+  so_number: string;
+  customer_id: string;
+  customer_name: string;
+  order_date: string;
+  currency_code: string;
+  total_amount: string;
+  status: string;
+  converted_invoice_id: string | null;
+}
+
+export interface DeliveryChallan {
+  id: string;
+  challan_number: string;
+  challan_type: string;
+  customer_name: string | null;
+  challan_date: string;
+  transporter_name: string;
+  vehicle_number: string;
+  eway_bill_number: string | null;
+  status: string;
+  converted_invoice_id: string | null;
+}
+
+export interface RetainerInvoice {
+  id: string;
+  retainer_number: string;
+  customer_id: string;
+  customer_name: string;
+  issue_date: string;
+  currency_code: string;
+  amount: string;
+  amount_collected: string;
+  amount_applied: string;
+  status: string;
+}
+
+export interface WorkflowRule {
+  id: string;
+  name: string;
+  trigger_event: string;
+  threshold_amount: string | null;
+  overdue_days: number | null;
+  action_type: string;
+  is_active: boolean;
+  execution_count: number;
+  last_executed_at: string | null;
+}
+
+export interface WorkflowExecution {
+  id: string;
+  rule_id: string;
+  status: string;
+  matched_count: number;
+  summary: string;
+  executed_at: string;
+}
+
+export interface ScheduledReport {
+  id: string;
+  name: string;
+  report_type: string;
+  format: string;
+  frequency: string;
+  recipient_email: string;
+  next_run_date: string;
+  last_sent_at: string | null;
+}
+
+export interface PortalTokenRecord {
+  id: string;
+  portal_type: "customer" | "vendor";
+  party_name: string;
+  label: string;
+  expires_at: string;
+  is_revoked: boolean;
+}
+
+export interface CreatePortalTokenResponse {
+  record: PortalTokenRecord;
+  portal_token: string;
+}
+
+export interface TdsDeduction {
+  id: string;
+  deduction_number: string;
+  section_code: string;
+  supplier_name: string;
+  deduction_date: string;
+  gross_amount: string;
+  tds_rate: string;
+  tds_amount: string;
+  net_payable: string;
+  challan_number: string | null;
+  status: string;
+}
+
+export interface Gstr2bReconciliation {
+  id: string;
+  return_period: string;
+  total_entries: number;
+  matched_count: number;
+  mismatch_count: number;
+  missing_in_books_count: number;
+  eligible_itc_total: string;
+  created_at: string;
+}
+
+export interface IndiaEInvoiceRecord {
+  id: string;
+  document_type: "einvoice" | "eway_bill";
+  irn: string | null;
+  ack_number: string | null;
+  eway_bill_number: string | null;
+  signed_qr_payload: string | null;
+  status: string;
+  created_at: string;
+}

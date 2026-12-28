@@ -12,7 +12,8 @@ use crate::modules::reporting::{
     model::{
         BalanceSheetQuery, BalanceSheetReport, CashFlowForecastQuery, CashFlowForecastReport,
         CashFlowQuery, CashFlowReport, ExportReportQuery, LedgerActivityQuery,
-        LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport,
+        LedgerActivityReport, ProfitAndLossQuery, ProfitAndLossReport, TagPnlSummaryQuery,
+        TagPnlSummaryRow,
     },
     service::ReportingService,
 };
@@ -131,5 +132,23 @@ pub async fn cash_flow_forecast(
     Query(query): Query<CashFlowForecastQuery>,
 ) -> Result<Json<CashFlowForecastReport>, AppError> {
     let res = ReportingService::cash_flow_forecast(&state.pool, &ctx, org_id, query).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/reports/tag-pnl",
+    tag = "Reporting",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path), TagPnlSummaryQuery),
+    responses((status = 200, description = "Dimensional Profit & Loss by Reporting Tag", body = [TagPnlSummaryRow]))
+)]
+pub async fn tag_pnl_summary(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+    Query(query): Query<TagPnlSummaryQuery>,
+) -> Result<Json<Vec<TagPnlSummaryRow>>, AppError> {
+    let res = ReportingService::tag_pnl_summary(&state.pool, &ctx, org_id, query).await?;
     Ok(Json(res))
 }
