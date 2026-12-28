@@ -124,7 +124,7 @@ async fn main() -> anyhow::Result<()> {
         return run_stdio_server(pool, config, token).await;
     }
 
-    if let Err(err) = DemoCompanyService::ensure_seeded(&pool).await {
+    if let Err(err) = DemoCompanyService::ensure_seeded(&pool, &config).await {
         tracing::warn!(error = %err, "Failed to ensure shared demo company seed on startup");
     }
 

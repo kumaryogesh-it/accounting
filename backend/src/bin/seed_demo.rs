@@ -588,7 +588,7 @@ async fn seed_all(pool: &PgPool, config: &AppConfig) -> anyhow::Result<()> {
         seed_zoho_suite(pool, &web_ctx, org_us_id).await?;
     }
 
-    DemoCompanyService::ensure_seeded(pool).await?;
+    DemoCompanyService::ensure_seeded(pool, config).await?;
 
     Ok(())
 }

@@ -961,13 +961,15 @@ async fn test_unlimited_companies_and_all_features_provisioned_on_every_company(
 async fn test_shared_demo_company_assigned_to_all_users_and_seeded() {
     let (app, pool) = setup_test_app().await;
 
+    let cfg = accounting_backend::config::AppConfig::from_env().unwrap();
+
     // 1. Seed shared Demo Company idempotently twice (safe on repeated restarts)
     let demo_org_id =
-        accounting_backend::modules::demo::service::DemoCompanyService::ensure_seeded(&pool)
+        accounting_backend::modules::demo::service::DemoCompanyService::ensure_seeded(&pool, &cfg)
             .await
             .expect("initial demo seed should succeed");
     let demo_org_id_second =
-        accounting_backend::modules::demo::service::DemoCompanyService::ensure_seeded(&pool)
+        accounting_backend::modules::demo::service::DemoCompanyService::ensure_seeded(&pool, &cfg)
             .await
             .expect("idempotent second demo seed should succeed");
     assert_eq!(demo_org_id, demo_org_id_second);
@@ -1088,6 +1090,149 @@ async fn test_shared_demo_company_assigned_to_all_users_and_seeded() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(tb["is_balanced"], true);
+
+    // 4b. Verify every additional functional module has populated demo records in DEMO-CO
+    for (label, path) in [
+        (
+            "fx-revaluations",
+            format!("/api/v1/organizations/{}/currencies/revaluations", org_id),
+        ),
+        ("quotes", format!("/api/v1/organizations/{}/quotes", org_id)),
+        (
+            "purchase-orders",
+            format!("/api/v1/organizations/{}/purchase-orders", org_id),
+        ),
+        (
+            "credit-notes",
+            format!("/api/v1/organizations/{}/credit-notes", org_id),
+        ),
+        (
+            "debit-notes",
+            format!("/api/v1/organizations/{}/debit-notes", org_id),
+        ),
+        (
+            "payments",
+            format!("/api/v1/organizations/{}/payments", org_id),
+        ),
+        (
+            "bank-rules",
+            format!("/api/v1/organizations/{}/bank-rules", org_id),
+        ),
+        (
+            "recurring-templates",
+            format!("/api/v1/organizations/{}/recurring-templates", org_id),
+        ),
+        (
+            "recurring-journals",
+            format!("/api/v1/organizations/{}/recurring-journals", org_id),
+        ),
+        (
+            "inventory-items",
+            format!("/api/v1/organizations/{}/inventory/items", org_id),
+        ),
+        (
+            "inventory-adjustments",
+            format!("/api/v1/organizations/{}/inventory/adjustments", org_id),
+        ),
+        (
+            "price-lists",
+            format!("/api/v1/organizations/{}/price-lists", org_id),
+        ),
+        (
+            "expense-claims",
+            format!("/api/v1/organizations/{}/expense-claims", org_id),
+        ),
+        (
+            "employees",
+            format!("/api/v1/organizations/{}/payroll/employees", org_id),
+        ),
+        (
+            "payroll-runs",
+            format!("/api/v1/organizations/{}/payroll/runs", org_id),
+        ),
+        (
+            "tax-codes",
+            format!("/api/v1/organizations/{}/tax/codes", org_id),
+        ),
+        (
+            "tax-returns",
+            format!("/api/v1/organizations/{}/tax/returns", org_id),
+        ),
+        (
+            "fixed-assets",
+            format!("/api/v1/organizations/{}/fixed-assets", org_id),
+        ),
+        (
+            "budgets",
+            format!("/api/v1/organizations/{}/budgets", org_id),
+        ),
+        (
+            "documents",
+            format!("/api/v1/organizations/{}/documents", org_id),
+        ),
+        (
+            "reporting-tags",
+            format!("/api/v1/organizations/{}/reporting-tags", org_id),
+        ),
+        (
+            "projects",
+            format!("/api/v1/organizations/{}/projects", org_id),
+        ),
+        (
+            "sales-orders",
+            format!("/api/v1/organizations/{}/sales-orders", org_id),
+        ),
+        (
+            "delivery-challans",
+            format!("/api/v1/organizations/{}/delivery-challans", org_id),
+        ),
+        (
+            "retainers",
+            format!("/api/v1/organizations/{}/retainer-invoices", org_id),
+        ),
+        (
+            "workflows",
+            format!("/api/v1/organizations/{}/workflows", org_id),
+        ),
+        (
+            "scheduled-reports",
+            format!("/api/v1/organizations/{}/scheduled-reports", org_id),
+        ),
+        (
+            "portals",
+            format!("/api/v1/organizations/{}/portals", org_id),
+        ),
+        (
+            "integrations",
+            format!("/api/v1/organizations/{}/integrations", org_id),
+        ),
+    ] {
+        let (st, data) = send_json(&app, "GET", &path, Some(&demo_token), None).await;
+        assert_eq!(st, StatusCode::OK, "GET {} ({}) failed", label, path);
+        let non_empty = if let Some(arr) = data.as_array() {
+            !arr.is_empty()
+        } else if let Some(items) = data["items"].as_array() {
+            !items.is_empty()
+        } else {
+            false
+        };
+        assert!(
+            non_empty,
+            "Expected non-empty seeded data for {} ({})",
+            label, path
+        );
+    }
+
+    let (st, workbench) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/audit/workbench", org_id),
+        Some(&demo_token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!workbench["workpapers"].as_array().unwrap().is_empty());
 
     // 5. Verify dedicated 1-click demo explorer login works
     let (st, explorer_login) = send_json(

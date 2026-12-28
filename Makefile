@@ -33,7 +33,7 @@ db-reset:
 
 ## Seed realistic demo data into local development database (idempotent)
 seed:
-	cd backend && DATABASE_URL=$(DATABASE_URL) cargo run --bin seed_demo
+	./scripts/seed_demo.sh $(DATABASE_URL)
 
 ## Run local backend dev server
 dev-backend:

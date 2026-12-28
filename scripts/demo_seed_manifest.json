@@ -1,0 +1,51 @@
+{
+  "manifest_version": "1.0.0",
+  "script": "./scripts/seed_demo.sh",
+  "makefile_target": "make seed",
+  "rust_binary": "backend/src/bin/seed_demo.rs",
+  "shared_demo_service": "backend/src/modules/demo/service.rs",
+  "shared_demo_company": {
+    "tenant_slug": "demo-sandbox",
+    "tenant_name": "Demo Sandbox",
+    "organization_code": "DEMO-CO",
+    "organization_name": "Global Commerce Demo Company",
+    "country_code": "US",
+    "functional_currency": "USD",
+    "accounting_framework": "us_gaap",
+    "explorer_login": {
+      "email": "demo@ledgerai.io",
+      "password": "DemoPass123!",
+      "assigned_to_all_users": true
+    },
+    "seeded_modules": [
+      "chart_of_accounts (us_gaap_standard)",
+      "accounting_periods (12 monthly periods)",
+      "currencies & exchange_rates (EUR, GBP, INR, AED, JPY) + currency_revaluations",
+      "journal_entries (posted capital, lease, reversed duplicate entry, draft accrual)",
+      "customers & invoices (paid milestone, EUR draft, EUR revaluation receivable)",
+      "suppliers & bills (paid bill, approved unpaid bill)",
+      "quotes, purchase_orders, credit_notes, debit_notes & payment/receipt vouchers",
+      "bank_accounts, bank_transactions, bank_reconciliations & bank_rules",
+      "recurring_templates & recurring_journals",
+      "inventory_items, inventory_movements, inventory_adjustments & price_lists",
+      "employees & paid payroll_runs",
+      "taxes & tax_returns",
+      "fixed_assets, depreciation & budgets",
+      "documents & OCR extractions",
+      "reporting_tags, expense_claims, projects, time_entries, sales_orders, delivery_challans, retainers",
+      "workflow_rules, scheduled_reports, portal_tokens, audit_workpapers & integrations (Xero sandbox)"
+    ]
+  },
+  "workspace_tenants": [
+    {
+      "email": "admin@apexglobal.io",
+      "password": "DemoPass123!",
+      "organizations": ["APEX-US", "APEX-UK", "APEX-IN", "APEX-OLD", "APEX-AE"]
+    },
+    {
+      "email": "nordic@nordicventures.io",
+      "password": "DemoPass123!",
+      "organizations": ["NORDIC-SE"]
+    }
+  ]
+}
