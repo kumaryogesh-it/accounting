@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
@@ -20,7 +20,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const hasToken = Boolean(getStoredAccessToken());
+  const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredAccessToken()));
 
   const { data, isLoading } = useQuery({
     queryKey: ["auth", "me"],
@@ -30,7 +30,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   const onAuthSuccess = (res: AuthResponse) => {
+    void queryClient.cancelQueries();
+    queryClient.clear();
+    localStorage.removeItem("accounting_active_org_id");
     setStoredTokens(res.access_token, res.refresh_token);
+    setHasToken(true);
     queryClient.setQueryData(["auth", "me"], {
       user: res.user,
       tenant: res.tenant,
@@ -44,17 +48,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
       ],
     } satisfies MeResponse);
-    queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   };
 
   const logout = async () => {
-    await api.logout().catch(() => undefined);
+    const refreshToken = localStorage.getItem("accounting_refresh_token");
     clearStoredTokens();
+    localStorage.removeItem("accounting_active_org_id");
+    setHasToken(false);
+    void queryClient.cancelQueries();
     queryClient.clear();
+    await api.logout(refreshToken).catch(() => undefined);
   };
 
   const hasPermission = (perm: string) => {
-    if (!data) return false;
+    if (!hasToken || !data) return false;
     return data.user.is_super_admin || data.permissions.includes(perm);
   };
 

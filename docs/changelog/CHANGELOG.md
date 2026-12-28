@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.18.0] - Complete End-to-End Test Coverage & Tenant Cache Isolation (2026-12-28)
+
+### Added
+- **Backend E2E Integration Suite** ([e2e_completeness_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/e2e_completeness_tests.rs)): End-to-end PostgreSQL + HTTP + MCP + RBAC tests covering Recurring Journals (`recurring_journals` execution & schedule advancement), Bulk Account Reclassification (`/accounts/bulk-recategorize` + `read_only` RBAC denial), Sales Orders (confirm -> invoice conversion), Delivery Challans (dispatch stock deduction -> invoice conversion), Customer Self-Service Portal (comment, online invoice payment -> `paid` GL settlement, token revocation), Vendor Self-Service Portal (bill upload to OCR inbox), India TDS Sec 194J deduction -> ITNS-281 challan deposit, Scheduled Reports execution, Trial Balance verification, and cross-tenant isolation.
+- **Frontend Page Tests**: Added [DashboardPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/DashboardPage.test.tsx), [PeriodsPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/PeriodsPage.test.tsx), [TeamPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/TeamPage.test.tsx), and expanded [ZohoPages.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/ZohoPages.test.tsx) across all tabs and interactive actions.
+
+### Fixed
+- **Tenant Switch / New Workspace Cache Isolation** ([useAuth.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useAuth.tsx), [useActiveOrg.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useActiveOrg.tsx)): Scoped the active organizations React Query cache key by `me?.tenant.id` and cleared stale `accounting_active_org_id` + non-auth queries on `onAuthSuccess` and `logout`, eliminating stale-org 404 requests when switching or onboarding new tenants.
+
 ## [0.17.0] - Unified Design System & Platform-Wide UI/UX Alignment (2026-12-28)
 
 ### Changed

@@ -19,12 +19,17 @@ const STORAGE_KEY = "accounting_active_org_id";
 export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
   const { me, hasPermission } = useAuth();
   const queryClient = useQueryClient();
+  const tenantId = me?.tenant.id ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(() =>
     localStorage.getItem(STORAGE_KEY)
   );
 
+  useEffect(() => {
+    setSelectedId(tenantId ? localStorage.getItem(STORAGE_KEY) : null);
+  }, [tenantId]);
+
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["organizations", { status: "active" }],
+    queryKey: ["organizations", tenantId, { status: "active" }],
     queryFn: () => api.listOrganizations({ status: "active", per_page: 100 }),
     enabled: Boolean(me) && hasPermission("organization:list"),
   });
@@ -38,6 +43,9 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
     if (activeOrg && activeOrg.id !== selectedId) {
       setSelectedId(activeOrg.id);
       localStorage.setItem(STORAGE_KEY, activeOrg.id);
+    } else if (!activeOrg && selectedId) {
+      setSelectedId(null);
+      localStorage.removeItem(STORAGE_KEY);
     }
   }, [activeOrg, selectedId, isFetching]);
 
@@ -48,7 +56,7 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
 
   const activateNewOrganization = (org: Organization) => {
     queryClient.setQueryData<PaginatedResponse<Organization>>(
-      ["organizations", { status: "active" }],
+      ["organizations", tenantId, { status: "active" }],
       (prev) => {
         const existing = prev?.items ?? [];
         const deduped = [org, ...existing.filter((item) => item.id !== org.id)];

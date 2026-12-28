@@ -255,11 +255,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  logout: () => {
-    const refresh_token = localStorage.getItem(REFRESH_TOKEN_KEY);
+  logout: (refreshTokenOverride?: string | null) => {
+    const refresh_token = refreshTokenOverride ?? localStorage.getItem(REFRESH_TOKEN_KEY);
     if (!refresh_token) return Promise.resolve();
     return request<void>("/api/v1/auth/logout", {
       method: "POST",
+      keepalive: true,
       body: JSON.stringify({ refresh_token }),
     });
   },
