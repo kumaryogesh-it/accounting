@@ -11,6 +11,11 @@ use crate::modules::integrations::{
         url_encode, AccountingConnector, BoxFuture, ExternalWriteResult, OAuthTokenExchangeResult,
         ResolvedCredentials,
     },
+    extended_connectors::{
+        AfasConnector, Dynamics365Connector, FreeAgentConnector, FreshBooksConnector,
+        MyobConnector, NetSuiteConnector, OdooConnector, SapBusinessOneConnector,
+        TallyPrimeConnector, WaveConnector,
+    },
     model::{
         ConnectionHealth, ExternalAccount, ExternalBill, ExternalDocumentLine, ExternalInvoice,
         ExternalJournal, ExternalJournalLine, ExternalParty, IntegrationProvider,
@@ -19,13 +24,13 @@ use crate::modules::integrations::{
     },
 };
 
-struct Client;
+pub(crate) struct Client;
 
-fn build_http_client() -> Result<Client, AppError> {
+pub(crate) fn build_http_client() -> Result<Client, AppError> {
     Ok(Client)
 }
 
-fn require_bearer(creds: &ResolvedCredentials) -> Result<&str, AppError> {
+pub(crate) fn require_bearer(creds: &ResolvedCredentials) -> Result<&str, AppError> {
     creds
         .access_token
         .as_deref()
@@ -39,7 +44,7 @@ fn require_bearer(creds: &ResolvedCredentials) -> Result<&str, AppError> {
         })
 }
 
-fn dec_from_val(v: Option<&Value>) -> Decimal {
+pub(crate) fn dec_from_val(v: Option<&Value>) -> Decimal {
     match v {
         Some(Value::String(s)) => Decimal::from_str(s.trim()).unwrap_or(Decimal::ZERO),
         Some(Value::Number(n)) => Decimal::from_str(&n.to_string()).unwrap_or(Decimal::ZERO),
@@ -47,7 +52,7 @@ fn dec_from_val(v: Option<&Value>) -> Decimal {
     }
 }
 
-fn date_from_val(v: Option<&Value>) -> NaiveDate {
+pub(crate) fn date_from_val(v: Option<&Value>) -> NaiveDate {
     if let Some(s) = v.and_then(|x| x.as_str()) {
         let prefix = s.get(..10).unwrap_or(s);
         if let Ok(d) = NaiveDate::parse_from_str(prefix, "%Y-%m-%d") {
@@ -57,7 +62,7 @@ fn date_from_val(v: Option<&Value>) -> NaiveDate {
     Utc::now().date_naive()
 }
 
-fn str_field(obj: &Value, keys: &[&str]) -> Option<String> {
+pub(crate) fn str_field(obj: &Value, keys: &[&str]) -> Option<String> {
     for k in keys {
         if let Some(val) = obj.get(*k) {
             if let Some(s) = val.as_str() {
@@ -72,7 +77,7 @@ fn str_field(obj: &Value, keys: &[&str]) -> Option<String> {
     None
 }
 
-async fn send_json_with_retry(
+pub(crate) async fn send_json_with_retry(
     _client: &Client,
     method: Method,
     url: &str,
@@ -259,6 +264,16 @@ pub fn provider_catalog() -> Vec<ProviderCatalogEntry> {
         ZohoBooksConnector.metadata(),
         SageConnector.metadata(),
         ExactOnlineConnector.metadata(),
+        FreshBooksConnector.metadata(),
+        WaveConnector.metadata(),
+        Dynamics365Connector.metadata(),
+        OdooConnector.metadata(),
+        SapBusinessOneConnector.metadata(),
+        AfasConnector.metadata(),
+        NetSuiteConnector.metadata(),
+        MyobConnector.metadata(),
+        FreeAgentConnector.metadata(),
+        TallyPrimeConnector.metadata(),
     ]
 }
 
@@ -270,10 +285,20 @@ pub fn connector_for(provider: IntegrationProvider) -> Box<dyn AccountingConnect
         IntegrationProvider::ZohoBooks => Box::new(ZohoBooksConnector),
         IntegrationProvider::Sage => Box::new(SageConnector),
         IntegrationProvider::ExactOnline => Box::new(ExactOnlineConnector),
+        IntegrationProvider::Freshbooks => Box::new(FreshBooksConnector),
+        IntegrationProvider::Wave => Box::new(WaveConnector),
+        IntegrationProvider::Dynamics365 => Box::new(Dynamics365Connector),
+        IntegrationProvider::Odoo => Box::new(OdooConnector),
+        IntegrationProvider::SapBusinessOne => Box::new(SapBusinessOneConnector),
+        IntegrationProvider::Afas => Box::new(AfasConnector),
+        IntegrationProvider::Netsuite => Box::new(NetSuiteConnector),
+        IntegrationProvider::Myob => Box::new(MyobConnector),
+        IntegrationProvider::Freeagent => Box::new(FreeAgentConnector),
+        IntegrationProvider::TallyPrime => Box::new(TallyPrimeConnector),
     }
 }
 
-fn validate_write_journal(payload: &WriteJournalPayload) -> Result<(), AppError> {
+pub(crate) fn validate_write_journal(payload: &WriteJournalPayload) -> Result<(), AppError> {
     if payload.lines.len() < 2 {
         return Err(AppError::Validation(
             "External journal entry requires at least two lines".into(),
@@ -2321,7 +2346,7 @@ macro_rules! impl_standard_rest_connector {
     };
 }
 
-fn extract_array(v: &Value, keys: &[&str]) -> Vec<Value> {
+pub(crate) fn extract_array(v: &Value, keys: &[&str]) -> Vec<Value> {
     if let Some(arr) = v.as_array() {
         return arr.clone();
     }
@@ -2372,8 +2397,8 @@ impl_standard_rest_connector!(
 impl_standard_rest_connector!(
     ExactOnlineConnector,
     provider_id: "exact_online",
-    aliases: ["exact", "exact_online", "afas"],
-    display: "Exact Online / AFAS",
+    aliases: ["exact", "exact_online"],
+    display: "Exact Online",
     auth_url: "https://start.exactonline.nl/api/oauth2/auth",
     tok_url: "https://start.exactonline.nl/api/oauth2/token",
     api_base: "https://start.exactonline.nl/api/v1",

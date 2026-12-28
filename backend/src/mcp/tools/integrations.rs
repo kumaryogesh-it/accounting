@@ -26,7 +26,7 @@ pub fn integration_tool_definitions() -> Vec<McpToolDefinition> {
     vec![
         McpToolDefinition {
             name: "integration_providers",
-            description: "List supported external accounting platforms (Xero, QuickBooks Online, DATEV/Datav, Zoho Books, Sage, Exact Online) and their OAuth/API capabilities.",
+            description: "List all 16 supported external accounting & ERP platforms (QuickBooks Online, Xero, DATEV/Datav, Zoho Books, Sage, Exact Online, FreshBooks, Wave, Dynamics 365, Odoo, SAP Business One, AFAS Profit, NetSuite, MYOB, FreeAgent, TallyPrime) and their capabilities.",
             input_schema: json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         },
         McpToolDefinition {
@@ -41,7 +41,7 @@ pub fn integration_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "integration_connect",
-            description: "Connect or configure an external accounting system (xero, quickbooks_online, datev/datav, zoho_books, sage, exact_online) with OAuth credentials and AI read/write settings.",
+            description: "Connect or configure any of the 16 supported external accounting/ERP systems (xero, quickbooks_online, datev/datav, zoho_books, sage, exact_online, freshbooks, wave, dynamics_365, odoo, sap_business_one, afas, netsuite, myob, freeagent, tally_prime) with OAuth/API credentials and AI read/write settings.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id", "provider"],
@@ -175,7 +175,7 @@ pub fn integration_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "integration_import",
-            description: "Import accounts, customers, suppliers, and journals from an external accounting system into LedgerAI with deduplication. Requires integration:sync AND ai_read_enabled.",
+            description: "Import accounts, customers, suppliers, invoices, bills, and journals in dependency order from an external accounting platform into LedgerAI with deduplication. Requires integration:sync AND ai_read_enabled.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id", "integration_id"],

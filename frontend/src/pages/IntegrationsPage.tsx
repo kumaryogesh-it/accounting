@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Bot,
+  Download,
   ExternalLink,
   KeyRound,
   Plug,
@@ -25,6 +26,7 @@ import {
   Field,
   Input,
   PageHeader,
+  SearchInput,
   Select,
   Table,
   Tabs,
@@ -83,6 +85,15 @@ export function IntegrationsPage() {
   const [syncDirection, setSyncDirection] = useState<"import" | "export" | "bidirectional">(
     "import"
   );
+  const [providerSearch, setProviderSearch] = useState("");
+  const [syncEntities, setSyncEntities] = useState<string[]>([
+    "accounts",
+    "customers",
+    "suppliers",
+    "invoices",
+    "bills",
+    "journals",
+  ]);
 
   const canManage = hasPermission("integration:manage");
   const canRead = hasPermission("integration:read");
@@ -295,15 +306,18 @@ export function IntegrationsPage() {
   });
 
   const syncMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (override?: {
+      direction: "import" | "export" | "bidirectional";
+      entity_types: string[];
+    }) =>
       api.runIntegrationSync(activeOrgId!, activeSelectionId!, {
-        direction: syncDirection,
-        entity_types: ["accounts", "customers", "suppliers", "journals"],
+        direction: override?.direction ?? syncDirection,
+        entity_types: override?.entity_types ?? syncEntities,
       }),
     onSuccess: (job) => {
       setErrorMessage(null);
       setStatusMessage(
-        `Sync (${job.direction}) ${job.status}: processed ${job.records_processed}, created ${job.records_created}, failed ${job.records_failed}.`
+        `Sync (${job.direction}) ${job.status}: processed ${job.records_processed}, created ${job.records_created}, updated ${job.records_updated}, failed ${job.records_failed}.`
       );
       invalidateAll();
     },
@@ -311,6 +325,20 @@ export function IntegrationsPage() {
       setErrorMessage(err instanceof ApiError ? err.message : "Sync job failed");
     },
   });
+
+  const filteredProviders = (providers ?? []).filter((p) => {
+    const q = providerSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${p.display_name} ${p.provider} ${p.aliases.join(" ")} ${p.documentation_notes}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const toggleSyncEntity = (entity: string) => {
+    setSyncEntities((prev) =>
+      prev.includes(entity) ? prev.filter((x) => x !== entity) : [...prev, entity]
+    );
+  };
 
   if (!activeOrgId) {
     return (
@@ -328,7 +356,12 @@ export function IntegrationsPage() {
     <div className="space-y-6 animate-fade-up">
       <PageHeader
         title="External Accounting Integrations"
-        subtitle="Connect Xero, QuickBooks Online, DATEV (Datav), Zoho Books, Sage, and Exact Online for real-time read/write sync with per-connector LLM MCP permission controls"
+        subtitle="Connect 16 global accounting & ERP apps (QuickBooks Online, Xero, DATEV, Zoho Books, Sage, Exact Online, FreshBooks, Wave, Dynamics 365, Odoo, SAP B1, AFAS Profit, NetSuite, MYOB, FreeAgent, TallyPrime) with 1-click full books import and per-connector LLM MCP permission controls"
+        badge={
+          <Badge variant="brand" dot>
+            {providers?.length ?? 16} supported apps
+          </Badge>
+        }
         actions={
           canManage && (
             <Button
@@ -344,43 +377,57 @@ export function IntegrationsPage() {
       {statusMessage && <Alert tone="success">{statusMessage}</Alert>}
       {errorMessage && <Alert tone="error">{errorMessage}</Alert>}
 
-      {/* Supported Providers Catalog */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {providers?.map((p) => (
-          <Card key={p.provider} className="p-4 flex flex-col justify-between gap-3 hover:shadow-card-hover transition-all">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold text-[var(--text-primary)] text-sm">
-                  {p.display_name}
-                </h2>
-                <Badge variant="neutral">
-                  <span className="font-mono">{p.auth_type}</span>
-                </Badge>
+      {/* Supported Providers Directory */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Supported Accounting &amp; ERP Platforms ({filteredProviders.length} / {providers?.length ?? 0})
+          </div>
+          <div className="w-full sm:w-72">
+            <SearchInput
+              value={providerSearch}
+              onChange={(e) => setProviderSearch(e.target.value)}
+              placeholder="Search Xero, Tally, Odoo, Wave, SAP..."
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {filteredProviders.map((p) => (
+            <Card key={p.provider} className="p-4 flex flex-col justify-between gap-3 hover:shadow-card-hover transition-all">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-semibold text-[var(--text-primary)] text-sm">
+                    {p.display_name}
+                  </h2>
+                  <Badge variant="neutral">
+                    <span className="font-mono">{p.auth_type}</span>
+                  </Badge>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed line-clamp-3">
+                  {p.documentation_notes}
+                </p>
               </div>
-              <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed">
-                {p.documentation_notes}
-              </p>
-            </div>
-            <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border-subtle)]">
-              <span className="text-[11px] font-mono text-[var(--text-muted)]">
-                Read + Write ({p.supported_entities.length} entities)
-              </span>
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProvider(p.provider);
-                    setDisplayName(p.display_name);
-                    setShowConnectForm(true);
-                  }}
-                  className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline"
-                >
-                  Configure
-                </button>
-              )}
-            </div>
-          </Card>
-        ))}
+              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border-subtle)]">
+                <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                  Read + Write ({p.supported_entities.length} entities)
+                </span>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProvider(p.provider);
+                      setDisplayName(p.display_name);
+                      setShowConnectForm(true);
+                    }}
+                    className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline"
+                  >
+                    Configure
+                  </button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
       </div>
 
       {/* Connect Form */}
@@ -391,12 +438,14 @@ export function IntegrationsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Field label="Provider">
                 <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
-                  <option value="xero">Xero Accounting</option>
-                  <option value="quickbooks_online">QuickBooks Online</option>
-                  <option value="datev">DATEV (Datav)</option>
-                  <option value="zoho_books">Zoho Books</option>
-                  <option value="sage">Sage Business Cloud</option>
-                  <option value="exact_online">Exact Online / AFAS</option>
+                  {(providers ?? []).map((p) => (
+                    <option key={p.provider} value={p.provider}>
+                      {p.display_name}
+                    </option>
+                  ))}
+                  {(!providers || providers.length === 0) && (
+                    <option value="xero">Xero Accounting</option>
+                  )}
                 </Select>
               </Field>
               <Field label="Display Name">
@@ -650,7 +699,29 @@ export function IntegrationsPage() {
               </>
             }
             action={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {canSync && (
+                  <Button
+                    size="sm"
+                    icon={<Download className="w-3.5 h-3.5" />}
+                    loading={syncMutation.isPending}
+                    onClick={() =>
+                      syncMutation.mutate({
+                        direction: "import",
+                        entity_types: [
+                          "accounts",
+                          "customers",
+                          "suppliers",
+                          "invoices",
+                          "bills",
+                          "journals",
+                        ],
+                      })
+                    }
+                  >
+                    Import All Books Data
+                  </Button>
+                )}
                 {canManage && detail?.credentials?.client_id && (
                   <Button
                     variant="outline"
@@ -843,27 +914,54 @@ export function IntegrationsPage() {
             {explorerTab === "sync" && (
               <div className="space-y-4">
                 {canSync && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="w-64">
-                      <Select
-                        value={syncDirection}
-                        onChange={(e) =>
-                          setSyncDirection(
-                            e.target.value as "import" | "export" | "bidirectional"
-                          )
-                        }
-                      >
-                        <option value="import">Import from External Platform</option>
-                        <option value="export">Export to External Platform</option>
-                        <option value="bidirectional">Two-Way Bidirectional Sync</option>
-                      </Select>
+                  <div className="space-y-3 p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                    <div className="text-xs font-medium text-[var(--text-secondary)]">
+                      Entities to Import / Synchronize (automatically ordered: Accounts → Customers &amp; Suppliers → Invoices, Bills &amp; Journals)
                     </div>
-                    <Button
-                      loading={syncMutation.isPending}
-                      onClick={() => syncMutation.mutate()}
-                    >
-                      {syncMutation.isPending ? "Syncing..." : "Run Synchronization"}
-                    </Button>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(["accounts", "customers", "suppliers", "invoices", "bills", "journals"] as const).map(
+                        (ent) => {
+                          const active = syncEntities.includes(ent);
+                          return (
+                            <button
+                              key={ent}
+                              type="button"
+                              onClick={() => toggleSyncEntity(ent)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-mono border transition-colors ${
+                                active
+                                  ? "bg-brand-600 text-white border-brand-600 shadow-xs"
+                                  : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)]"
+                              }`}
+                            >
+                              {ent}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <div className="w-64">
+                        <Select
+                          value={syncDirection}
+                          onChange={(e) =>
+                            setSyncDirection(
+                              e.target.value as "import" | "export" | "bidirectional"
+                            )
+                          }
+                        >
+                          <option value="import">Import into LedgerAI</option>
+                          <option value="export">Export to External Platform</option>
+                          <option value="bidirectional">Two-Way Bidirectional Sync</option>
+                        </Select>
+                      </div>
+                      <Button
+                        loading={syncMutation.isPending}
+                        disabled={syncEntities.length === 0}
+                        onClick={() => syncMutation.mutate(undefined)}
+                      >
+                        {syncMutation.isPending ? "Syncing..." : "Run Synchronization"}
+                      </Button>
+                    </div>
                   </div>
                 )}
 

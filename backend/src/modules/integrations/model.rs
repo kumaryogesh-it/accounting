@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::common::error::AppError;
 
-/// Canonical supported third-party accounting platforms.
+/// Canonical supported third-party accounting & ERP platforms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum IntegrationProvider {
@@ -18,10 +18,20 @@ pub enum IntegrationProvider {
     ZohoBooks,
     Sage,
     ExactOnline,
+    Freshbooks,
+    Wave,
+    Dynamics365,
+    Odoo,
+    SapBusinessOne,
+    Afas,
+    Netsuite,
+    Myob,
+    Freeagent,
+    TallyPrime,
 }
 
 impl IntegrationProvider {
-    /// Parses canonical provider keys and common spellings (including "datav" -> Datev, "qbo" -> QuickBooks Online).
+    /// Parses canonical provider keys and common spellings across 16 global accounting & ERP platforms.
     pub fn parse(raw: &str) -> Result<Self, AppError> {
         match raw.trim().to_ascii_lowercase().replace('-', "_").as_str() {
             "quickbooks_online" | "quickbooks" | "qbo" | "intuit" => {
@@ -30,10 +40,29 @@ impl IntegrationProvider {
             "xero" => Ok(IntegrationProvider::Xero),
             "datev" | "datav" => Ok(IntegrationProvider::Datev),
             "zoho_books" | "zoho" => Ok(IntegrationProvider::ZohoBooks),
-            "sage" | "sage_business_cloud" => Ok(IntegrationProvider::Sage),
-            "exact_online" | "exact" | "afas" => Ok(IntegrationProvider::ExactOnline),
+            "sage" | "sage_business_cloud" | "sage_accounting" => Ok(IntegrationProvider::Sage),
+            "exact_online" | "exact" => Ok(IntegrationProvider::ExactOnline),
+            "freshbooks" | "fresh_books" | "fb" => Ok(IntegrationProvider::Freshbooks),
+            "wave" | "waveapps" | "wave_apps" => Ok(IntegrationProvider::Wave),
+            "dynamics_365"
+            | "dynamics365"
+            | "business_central"
+            | "d365"
+            | "bc"
+            | "microsoft_dynamics" => Ok(IntegrationProvider::Dynamics365),
+            "odoo" | "odoo_erp" | "odoo_accounting" => Ok(IntegrationProvider::Odoo),
+            "sap_business_one" | "sap_b1" | "sap" | "sap_s4hana" => {
+                Ok(IntegrationProvider::SapBusinessOne)
+            }
+            "afas" | "afas_profit" | "profit" => Ok(IntegrationProvider::Afas),
+            "netsuite" | "oracle_netsuite" | "netsuite_erp" => Ok(IntegrationProvider::Netsuite),
+            "myob" | "myob_business" | "myob_accountright" => Ok(IntegrationProvider::Myob),
+            "freeagent" | "free_agent" => Ok(IntegrationProvider::Freeagent),
+            "tally_prime" | "tally" | "tally_erp" | "tallyprime" => {
+                Ok(IntegrationProvider::TallyPrime)
+            }
             _ => Err(AppError::Validation(format!(
-                "Unsupported accounting integration provider '{}'. Supported: quickbooks_online, xero, datev (datav), zoho_books, sage, exact_online",
+                "Unsupported accounting integration provider '{}'. Supported: quickbooks_online, xero, datev, zoho_books, sage, exact_online, freshbooks, wave, dynamics_365, odoo, sap_business_one, afas, netsuite, myob, freeagent, tally_prime",
                 raw
             ))),
         }
@@ -47,6 +76,16 @@ impl IntegrationProvider {
             IntegrationProvider::ZohoBooks => "zoho_books",
             IntegrationProvider::Sage => "sage",
             IntegrationProvider::ExactOnline => "exact_online",
+            IntegrationProvider::Freshbooks => "freshbooks",
+            IntegrationProvider::Wave => "wave",
+            IntegrationProvider::Dynamics365 => "dynamics_365",
+            IntegrationProvider::Odoo => "odoo",
+            IntegrationProvider::SapBusinessOne => "sap_business_one",
+            IntegrationProvider::Afas => "afas",
+            IntegrationProvider::Netsuite => "netsuite",
+            IntegrationProvider::Myob => "myob",
+            IntegrationProvider::Freeagent => "freeagent",
+            IntegrationProvider::TallyPrime => "tally_prime",
         }
     }
 }

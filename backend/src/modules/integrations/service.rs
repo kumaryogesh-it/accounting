@@ -13,8 +13,14 @@ use crate::common::{
     pagination::PaginationParams,
 };
 use crate::modules::{
-    accounts_payable::{model::CreateSupplierRequest, service::AccountsPayableService},
-    accounts_receivable::{model::CreateCustomerRequest, service::AccountsReceivableService},
+    accounts_payable::{
+        model::{BillLineInput, CreateBillRequest, CreateSupplierRequest},
+        service::AccountsPayableService,
+    },
+    accounts_receivable::{
+        model::{CreateCustomerRequest, CreateInvoiceRequest, InvoiceLineInput},
+        service::AccountsReceivableService,
+    },
     audit::{model::AuditEvent, service::AuditService},
     chart_of_accounts::{
         model::{AccountFilter, CreateAccountRequest},
@@ -1277,6 +1283,8 @@ impl IntegrationService {
                 "accounts".into(),
                 "customers".into(),
                 "suppliers".into(),
+                "invoices".into(),
+                "bills".into(),
                 "journals".into(),
             ]
         });
@@ -1306,10 +1314,23 @@ impl IntegrationService {
         let mut updated = 0i32;
         let mut failed = 0i32;
 
-        // Import phase
+        // Import phase (processed in strict foreign-key dependency order)
         if direction == "import" || direction == "bidirectional" {
-            for entity in &entities {
-                match entity.as_str() {
+            let ordered_import = [
+                "accounts",
+                "customers",
+                "suppliers",
+                "invoices",
+                "bills",
+                "journals",
+            ];
+            let import_sequence: Vec<&str> = ordered_import
+                .into_iter()
+                .filter(|k| entities.iter().any(|e| e.eq_ignore_ascii_case(k)))
+                .collect();
+
+            for entity in import_sequence {
+                match entity {
                     "accounts" => {
                         if let Ok(ext_accs) = connector.list_accounts(&creds, limit).await {
                             for ea in ext_accs {
@@ -1340,6 +1361,33 @@ impl IntegrationService {
                                 } else {
                                     ea.code.clone()
                                 };
+
+                                // If COA already has this account code, auto-link it seamlessly.
+                                let matched_by_code: Option<Uuid> = sqlx::query_scalar(
+                                    "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = $2 LIMIT 1",
+                                )
+                                .bind(org_id)
+                                .bind(&safe_code)
+                                .fetch_optional(pool)
+                                .await?;
+
+                                if let Some(local_id) = matched_by_code {
+                                    let _ = Self::upsert_mapping_internal(
+                                        pool,
+                                        ctx.tenant_id,
+                                        org_id,
+                                        integration_id,
+                                        "account",
+                                        local_id,
+                                        &ea.external_id,
+                                        Some(&safe_code),
+                                        Some(&ea.name),
+                                    )
+                                    .await;
+                                    updated += 1;
+                                    continue;
+                                }
+
                                 match ChartOfAccountsService::create(
                                     pool,
                                     ctx,
@@ -1555,6 +1603,516 @@ impl IntegrationService {
                                             Some(&es.external_id),
                                             None,
                                             &format!("Skipped supplier '{}': {}", es.name, err),
+                                        )
+                                        .await;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "invoices" => {
+                        if let Ok(ext_invs) = connector.list_invoices(&creds, limit).await {
+                            let default_rev_acc: Option<Uuid> = sqlx::query_scalar(
+                                "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND account_type = 'revenue' AND is_active = TRUE ORDER BY code ASC LIMIT 1",
+                            )
+                            .bind(org_id)
+                            .fetch_optional(pool)
+                            .await?;
+
+                            for ei in ext_invs {
+                                processed += 1;
+                                let existing_inv: Option<Uuid> = sqlx::query_scalar(
+                                    r#"
+                                    SELECT local_entity_id FROM integration_mappings
+                                    WHERE integration_id = $1 AND entity_type = 'invoice' AND external_entity_id = $2
+                                    "#,
+                                )
+                                .bind(integration_id)
+                                .bind(&ei.external_id)
+                                .fetch_optional(pool)
+                                .await?;
+                                if existing_inv.is_some() {
+                                    updated += 1;
+                                    continue;
+                                }
+
+                                let cust_ext_key = if ei.customer_external_id.trim().is_empty() {
+                                    ei.customer_name
+                                        .clone()
+                                        .unwrap_or_else(|| "EXT-CUST".into())
+                                } else {
+                                    ei.customer_external_id.clone()
+                                };
+                                let mapped_cust: Option<Uuid> = sqlx::query_scalar(
+                                    r#"
+                                    SELECT local_entity_id FROM integration_mappings
+                                    WHERE integration_id = $1 AND entity_type = 'customer' AND external_entity_id = $2
+                                    LIMIT 1
+                                    "#,
+                                )
+                                .bind(integration_id)
+                                .bind(&cust_ext_key)
+                                .fetch_optional(pool)
+                                .await?;
+
+                                let local_cust_id = match mapped_cust {
+                                    Some(cid) => cid,
+                                    None => {
+                                        let cust_name = ei
+                                            .customer_name
+                                            .clone()
+                                            .unwrap_or_else(|| cust_ext_key.clone());
+                                        let safe_code: String = format!(
+                                            "EXTC-{}",
+                                            cust_ext_key
+                                                .chars()
+                                                .filter(|c| c.is_ascii_alphanumeric())
+                                                .take(12)
+                                                .collect::<String>()
+                                        );
+                                        match AccountsReceivableService::create_customer(
+                                            pool,
+                                            ctx,
+                                            org_id,
+                                            CreateCustomerRequest {
+                                                code: if safe_code == "EXTC-" {
+                                                    format!(
+                                                        "EXTC-{}",
+                                                        ei.external_id
+                                                            .chars()
+                                                            .take(8)
+                                                            .collect::<String>()
+                                                    )
+                                                } else {
+                                                    safe_code
+                                                },
+                                                name: cust_name.clone(),
+                                                legal_name: None,
+                                                email: None,
+                                                phone: None,
+                                                tax_id: None,
+                                                billing_address: None,
+                                                currency_code: Some(ei.currency_code.clone()),
+                                                payment_terms_days: Some(30),
+                                                receivable_account_id: None,
+                                                notes: Some(format!(
+                                                    "Auto-created importing {} invoice {}",
+                                                    integration.provider, ei.invoice_number
+                                                )),
+                                            },
+                                        )
+                                        .await
+                                        {
+                                            Ok(c) => {
+                                                let _ = Self::upsert_mapping_internal(
+                                                    pool,
+                                                    ctx.tenant_id,
+                                                    org_id,
+                                                    integration_id,
+                                                    "customer",
+                                                    c.id,
+                                                    &cust_ext_key,
+                                                    Some(&c.code),
+                                                    Some(&c.name),
+                                                )
+                                                .await;
+                                                c.id
+                                            }
+                                            Err(err) => {
+                                                failed += 1;
+                                                let _ = Self::log_sync(
+                                                    pool,
+                                                    job_id,
+                                                    integration_id,
+                                                    ctx.tenant_id,
+                                                    org_id,
+                                                    "warn",
+                                                    Some("invoice"),
+                                                    Some(&ei.external_id),
+                                                    None,
+                                                    &format!("Skipped invoice {}: customer resolution failed: {}", ei.invoice_number, err),
+                                                )
+                                                .await;
+                                                continue;
+                                            }
+                                        }
+                                    }
+                                };
+
+                                let Some(rev_acc_id) = default_rev_acc else {
+                                    failed += 1;
+                                    let _ = Self::log_sync(
+                                        pool,
+                                        job_id,
+                                        integration_id,
+                                        ctx.tenant_id,
+                                        org_id,
+                                        "warn",
+                                        Some("invoice"),
+                                        Some(&ei.external_id),
+                                        None,
+                                        "Skipped invoice import: no active revenue account in organization",
+                                    )
+                                    .await;
+                                    continue;
+                                };
+
+                                let mut lines_in = Vec::new();
+                                for l in &ei.lines {
+                                    let line_acc = if let Some(ref code) = l.account_code {
+                                        let m: Option<Uuid> = sqlx::query_scalar(
+                                            "SELECT local_entity_id FROM integration_mappings WHERE integration_id = $1 AND entity_type = 'account' AND (external_entity_id = $2 OR external_code = $2) LIMIT 1",
+                                        )
+                                        .bind(integration_id)
+                                        .bind(code)
+                                        .fetch_optional(pool)
+                                        .await?;
+                                        m.unwrap_or(rev_acc_id)
+                                    } else {
+                                        rev_acc_id
+                                    };
+                                    lines_in.push(InvoiceLineInput {
+                                        description: l.description.clone(),
+                                        quantity: if l.quantity <= Decimal::ZERO {
+                                            Decimal::ONE
+                                        } else {
+                                            l.quantity
+                                        },
+                                        unit_price: l.unit_price,
+                                        tax_rate: Decimal::ZERO,
+                                        tax_code_id: None,
+                                        inventory_item_id: None,
+                                        revenue_account_id: line_acc,
+                                    });
+                                }
+                                if lines_in.is_empty() && ei.total_amount > Decimal::ZERO {
+                                    lines_in.push(InvoiceLineInput {
+                                        description: format!(
+                                            "Imported {} #{}",
+                                            integration.provider, ei.invoice_number
+                                        ),
+                                        quantity: Decimal::ONE,
+                                        unit_price: ei.total_amount,
+                                        tax_rate: Decimal::ZERO,
+                                        tax_code_id: None,
+                                        inventory_item_id: None,
+                                        revenue_account_id: rev_acc_id,
+                                    });
+                                }
+                                if lines_in.is_empty() {
+                                    failed += 1;
+                                    continue;
+                                }
+
+                                match AccountsReceivableService::create_invoice(
+                                    pool,
+                                    ctx,
+                                    org_id,
+                                    CreateInvoiceRequest {
+                                        customer_id: local_cust_id,
+                                        issue_date: ei.issue_date,
+                                        due_date: ei.due_date,
+                                        currency_code: Some(ei.currency_code.clone()),
+                                        exchange_rate: None,
+                                        reference_number: if ei.invoice_number.is_empty() {
+                                            Some(ei.external_id.clone())
+                                        } else {
+                                            Some(ei.invoice_number.clone())
+                                        },
+                                        notes: Some(format!(
+                                            "Imported from {} ({})",
+                                            integration.provider, ei.status
+                                        )),
+                                        receivable_account_id: None,
+                                        lines: lines_in,
+                                    },
+                                )
+                                .await
+                                {
+                                    Ok(inv) => {
+                                        let _ = Self::upsert_mapping_internal(
+                                            pool,
+                                            ctx.tenant_id,
+                                            org_id,
+                                            integration_id,
+                                            "invoice",
+                                            inv.invoice.id,
+                                            &ei.external_id,
+                                            Some(&inv.invoice.invoice_number),
+                                            Some(&ei.invoice_number),
+                                        )
+                                        .await;
+                                        created += 1;
+                                    }
+                                    Err(err) => {
+                                        failed += 1;
+                                        let _ = Self::log_sync(
+                                            pool,
+                                            job_id,
+                                            integration_id,
+                                            ctx.tenant_id,
+                                            org_id,
+                                            "warn",
+                                            Some("invoice"),
+                                            Some(&ei.external_id),
+                                            None,
+                                            &format!(
+                                                "Skipped invoice {}: {}",
+                                                ei.invoice_number, err
+                                            ),
+                                        )
+                                        .await;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "bills" => {
+                        if let Ok(ext_bills) = connector.list_bills(&creds, limit).await {
+                            let default_exp_acc: Option<Uuid> = sqlx::query_scalar(
+                                "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND account_type IN ('expenses', 'cost_of_goods_sold') AND is_active = TRUE ORDER BY code ASC LIMIT 1",
+                            )
+                            .bind(org_id)
+                            .fetch_optional(pool)
+                            .await?;
+
+                            for eb in ext_bills {
+                                processed += 1;
+                                let existing_bill: Option<Uuid> = sqlx::query_scalar(
+                                    r#"
+                                    SELECT local_entity_id FROM integration_mappings
+                                    WHERE integration_id = $1 AND entity_type = 'bill' AND external_entity_id = $2
+                                    "#,
+                                )
+                                .bind(integration_id)
+                                .bind(&eb.external_id)
+                                .fetch_optional(pool)
+                                .await?;
+                                if existing_bill.is_some() {
+                                    updated += 1;
+                                    continue;
+                                }
+
+                                let sup_ext_key = if eb.supplier_external_id.trim().is_empty() {
+                                    eb.supplier_name.clone().unwrap_or_else(|| "EXT-SUP".into())
+                                } else {
+                                    eb.supplier_external_id.clone()
+                                };
+                                let mapped_sup: Option<Uuid> = sqlx::query_scalar(
+                                    r#"
+                                    SELECT local_entity_id FROM integration_mappings
+                                    WHERE integration_id = $1 AND entity_type = 'supplier' AND external_entity_id = $2
+                                    LIMIT 1
+                                    "#,
+                                )
+                                .bind(integration_id)
+                                .bind(&sup_ext_key)
+                                .fetch_optional(pool)
+                                .await?;
+
+                                let local_sup_id = match mapped_sup {
+                                    Some(sid) => sid,
+                                    None => {
+                                        let sup_name = eb
+                                            .supplier_name
+                                            .clone()
+                                            .unwrap_or_else(|| sup_ext_key.clone());
+                                        let safe_code: String = format!(
+                                            "EXTS-{}",
+                                            sup_ext_key
+                                                .chars()
+                                                .filter(|c| c.is_ascii_alphanumeric())
+                                                .take(12)
+                                                .collect::<String>()
+                                        );
+                                        match AccountsPayableService::create_supplier(
+                                            pool,
+                                            ctx,
+                                            org_id,
+                                            CreateSupplierRequest {
+                                                code: if safe_code == "EXTS-" {
+                                                    format!(
+                                                        "EXTS-{}",
+                                                        eb.external_id
+                                                            .chars()
+                                                            .take(8)
+                                                            .collect::<String>()
+                                                    )
+                                                } else {
+                                                    safe_code
+                                                },
+                                                name: sup_name,
+                                                legal_name: None,
+                                                email: None,
+                                                phone: None,
+                                                tax_id: None,
+                                                billing_address: None,
+                                                currency_code: Some(eb.currency_code.clone()),
+                                                payment_terms_days: Some(30),
+                                                payable_account_id: None,
+                                                default_expense_account_id: None,
+                                                notes: Some(format!(
+                                                    "Auto-created importing {} bill {}",
+                                                    integration.provider, eb.bill_number
+                                                )),
+                                            },
+                                        )
+                                        .await
+                                        {
+                                            Ok(s) => {
+                                                let _ = Self::upsert_mapping_internal(
+                                                    pool,
+                                                    ctx.tenant_id,
+                                                    org_id,
+                                                    integration_id,
+                                                    "supplier",
+                                                    s.id,
+                                                    &sup_ext_key,
+                                                    Some(&s.code),
+                                                    Some(&s.name),
+                                                )
+                                                .await;
+                                                s.id
+                                            }
+                                            Err(err) => {
+                                                failed += 1;
+                                                let _ = Self::log_sync(
+                                                    pool,
+                                                    job_id,
+                                                    integration_id,
+                                                    ctx.tenant_id,
+                                                    org_id,
+                                                    "warn",
+                                                    Some("bill"),
+                                                    Some(&eb.external_id),
+                                                    None,
+                                                    &format!("Skipped bill {}: supplier resolution failed: {}", eb.bill_number, err),
+                                                )
+                                                .await;
+                                                continue;
+                                            }
+                                        }
+                                    }
+                                };
+
+                                let Some(exp_acc_id) = default_exp_acc else {
+                                    failed += 1;
+                                    let _ = Self::log_sync(
+                                        pool,
+                                        job_id,
+                                        integration_id,
+                                        ctx.tenant_id,
+                                        org_id,
+                                        "warn",
+                                        Some("bill"),
+                                        Some(&eb.external_id),
+                                        None,
+                                        "Skipped bill import: no active expense account in organization",
+                                    )
+                                    .await;
+                                    continue;
+                                };
+
+                                let mut lines_in = Vec::new();
+                                for l in &eb.lines {
+                                    let line_acc = if let Some(ref code) = l.account_code {
+                                        let m: Option<Uuid> = sqlx::query_scalar(
+                                            "SELECT local_entity_id FROM integration_mappings WHERE integration_id = $1 AND entity_type = 'account' AND (external_entity_id = $2 OR external_code = $2) LIMIT 1",
+                                        )
+                                        .bind(integration_id)
+                                        .bind(code)
+                                        .fetch_optional(pool)
+                                        .await?;
+                                        m.unwrap_or(exp_acc_id)
+                                    } else {
+                                        exp_acc_id
+                                    };
+                                    lines_in.push(BillLineInput {
+                                        description: l.description.clone(),
+                                        quantity: if l.quantity <= Decimal::ZERO {
+                                            Decimal::ONE
+                                        } else {
+                                            l.quantity
+                                        },
+                                        unit_price: l.unit_price,
+                                        tax_rate: Decimal::ZERO,
+                                        tax_code_id: None,
+                                        inventory_item_id: None,
+                                        expense_account_id: line_acc,
+                                    });
+                                }
+                                if lines_in.is_empty() && eb.total_amount > Decimal::ZERO {
+                                    lines_in.push(BillLineInput {
+                                        description: format!(
+                                            "Imported {} #{}",
+                                            integration.provider, eb.bill_number
+                                        ),
+                                        quantity: Decimal::ONE,
+                                        unit_price: eb.total_amount,
+                                        tax_rate: Decimal::ZERO,
+                                        tax_code_id: None,
+                                        inventory_item_id: None,
+                                        expense_account_id: exp_acc_id,
+                                    });
+                                }
+                                if lines_in.is_empty() {
+                                    failed += 1;
+                                    continue;
+                                }
+
+                                match AccountsPayableService::create_bill(
+                                    pool,
+                                    ctx,
+                                    org_id,
+                                    CreateBillRequest {
+                                        supplier_id: local_sup_id,
+                                        supplier_invoice_number: if eb.bill_number.is_empty() {
+                                            Some(eb.external_id.clone())
+                                        } else {
+                                            Some(eb.bill_number.clone())
+                                        },
+                                        issue_date: eb.issue_date,
+                                        due_date: eb.due_date,
+                                        currency_code: Some(eb.currency_code.clone()),
+                                        exchange_rate: None,
+                                        notes: Some(format!(
+                                            "Imported from {} ({})",
+                                            integration.provider, eb.status
+                                        )),
+                                        payable_account_id: None,
+                                        lines: lines_in,
+                                    },
+                                )
+                                .await
+                                {
+                                    Ok(bill) => {
+                                        let _ = Self::upsert_mapping_internal(
+                                            pool,
+                                            ctx.tenant_id,
+                                            org_id,
+                                            integration_id,
+                                            "bill",
+                                            bill.bill.id,
+                                            &eb.external_id,
+                                            Some(&bill.bill.bill_number),
+                                            Some(&eb.bill_number),
+                                        )
+                                        .await;
+                                        created += 1;
+                                    }
+                                    Err(err) => {
+                                        failed += 1;
+                                        let _ = Self::log_sync(
+                                            pool,
+                                            job_id,
+                                            integration_id,
+                                            ctx.tenant_id,
+                                            org_id,
+                                            "warn",
+                                            Some("bill"),
+                                            Some(&eb.external_id),
+                                            None,
+                                            &format!("Skipped bill {}: {}", eb.bill_number, err),
                                         )
                                         .await;
                                     }

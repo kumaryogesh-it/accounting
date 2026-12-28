@@ -656,3 +656,372 @@ async fn test_external_accounting_integrations_read_write_sync_and_llm_permissio
     assert_eq!(mock_state.qbo_writes.load(Ordering::SeqCst), 1);
     assert_eq!(mock_state.datev_writes.load(Ordering::SeqCst), 1);
 }
+
+async fn start_expanded_mock_server() -> String {
+    let app = Router::new()
+        // Wave GraphQL endpoint
+        .route(
+            "/wave/graphql",
+            post(|Json(body): Json<Value>| async move {
+                let q = body["query"].as_str().unwrap_or("");
+                if q.contains("accountCreate") {
+                    return Json(json!({
+                        "data": { "accountCreate": { "didSucceed": true, "account": { "id": "wave-acc-created", "name": "Ops" } } }
+                    }));
+                }
+                Json(json!({
+                    "data": {
+                        "business": {
+                            "accounts": { "edges": [{ "node": { "id": "wave-a1", "displayId": "4850", "name": "Wave Consulting Revenue", "currency": { "code": "USD" }, "type": { "name": "INCOME" }, "isArchived": false } }] },
+                            "customers": { "edges": [{ "node": { "id": "wave-c1", "name": "Wave Client Co", "email": "client@wave.test", "currency": { "code": "USD" } } }] },
+                            "vendors": { "edges": [{ "node": { "id": "wave-v1", "name": "Wave Cloud Host", "email": "ap@cloud.test", "currency": { "code": "USD" } } }] },
+                            "invoices": { "edges": [{ "node": { "id": "wave-inv-1", "invoiceNumber": "WV-1001", "status": "UNPAID", "invoiceDate": "2026-09-01", "dueDate": "2026-09-30", "customer": { "id": "wave-c1", "name": "Wave Client Co" }, "amountDue": { "value": "900.00", "currency": { "code": "USD" } }, "total": { "value": "900.00", "currency": { "code": "USD" } } } }] }
+                        }
+                    }
+                }))
+            }),
+        )
+        // Microsoft Dynamics 365 Business Central OData endpoints
+        .route(
+            "/d365/companies(company-us-01)/accounts",
+            get(|| async move {
+                Json(json!({
+                    "value": [
+                        { "id": "d365-a1", "number": "4820", "displayName": "D365 Cloud Revenue", "category": "Income", "blocked": false },
+                        { "id": "d365-a2", "number": "6820", "displayName": "D365 Logistics", "category": "Expense", "blocked": false }
+                    ]
+                }))
+            }),
+        )
+        .route(
+            "/d365/companies(company-us-01)/customers",
+            get(|| async move {
+                Json(json!({
+                    "value": [{ "id": "d365-c1", "number": "CUST-D365", "displayName": "Northwind Traders", "email": "ap@northwind.test" }]
+                }))
+            }),
+        )
+        .route(
+            "/d365/companies(company-us-01)/vendors",
+            get(|| async move {
+                Json(json!({
+                    "value": [{ "id": "d365-v1", "number": "VEND-D365", "displayName": "Contoso Supply", "email": "ar@contoso.test" }]
+                }))
+            }),
+        )
+        .route(
+            "/d365/companies(company-us-01)/salesInvoices",
+            get(|| async move {
+                Json(json!({
+                    "value": [{
+                        "id": "d365-si-1",
+                        "number": "SI-2026-01",
+                        "customerId": "d365-c1",
+                        "customerName": "Northwind Traders",
+                        "invoiceDate": "2026-09-10",
+                        "dueDate": "2026-10-10",
+                        "currencyCode": "USD",
+                        "status": "Open",
+                        "totalAmountIncludingTax": 1250.00,
+                        "remainingAmount": 1250.00,
+                        "salesInvoiceLines": [{ "description": "D365 License", "quantity": 1, "unitPrice": 1250.00, "amount": 1250.00, "accountCode": "4820" }]
+                    }]
+                }))
+            }),
+        )
+        .route(
+            "/d365/companies(company-us-01)/purchaseInvoices",
+            get(|| async move {
+                Json(json!({
+                    "value": [{
+                        "id": "d365-pi-1",
+                        "number": "PI-2026-01",
+                        "vendorId": "d365-v1",
+                        "vendorName": "Contoso Supply",
+                        "invoiceDate": "2026-09-12",
+                        "dueDate": "2026-10-12",
+                        "currencyCode": "USD",
+                        "status": "Open",
+                        "totalAmountIncludingTax": 400.00,
+                        "remainingAmount": 400.00,
+                        "purchaseInvoiceLines": [{ "description": "Freight Delivery", "quantity": 1, "unitPrice": 400.00, "amount": 400.00, "accountCode": "6820" }]
+                    }]
+                }))
+            }),
+        )
+        .route(
+            "/d365/companies(company-us-01)/generalLedgerEntries",
+            get(|| async move { Json(json!({ "value": [] })) }),
+        )
+        // TallyPrime XML HTTP gateway
+        .route(
+            "/tally-xml",
+            post(|body: String| async move {
+                if body.contains("Sundry Debtors") {
+                    return "<ENVELOPE><LEDGER NAME=\"Reliance Traders\"><PARENT>Sundry Debtors</PARENT><PARTYGSTIN>27AAACR5055K1Z7</PARTYGSTIN><EMAIL>billing@reliance.test</EMAIL></LEDGER></ENVELOPE>".to_string();
+                }
+                "<ENVELOPE><LEDGER NAME=\"HDFC Bank HDFC001\"><PARENT>Bank Accounts</PARENT></LEDGER><LEDGER NAME=\"Professional Fees Income\"><PARENT>Direct Incomes</PARENT></LEDGER></ENVELOPE>".to_string()
+            }),
+        )
+        // AFAS Profit (verifies AfasToken scheme)
+        .route(
+            "/afas/connectors/Profit_Accounts",
+            get(|headers: HeaderMap| async move {
+                let auth = headers
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                if !auth.starts_with("AfasToken ") {
+                    return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Expected AfasToken" })));
+                }
+                (
+                    StatusCode::OK,
+                    Json(json!({ "rows": [{ "id": "afas-8000", "code": "8000", "name": "AFAS Omzet", "account_type": "revenue" }] })),
+                )
+            }),
+        )
+        // FreshBooks, Odoo, SAP B1, NetSuite, MYOB, FreeAgent common accounts probes
+        .route("/fb/accounting/account/{realm}/expenses/categories", get(|| async move { Json(json!({ "response": { "result": { "categories": [{ "categoryid": "fb-1", "category": "Software" }] } } })) }))
+        .route("/odoo/accounts", get(|| async move { Json(json!({ "records": [{ "id": "odo-1", "code": "700000", "name": "Odoo Product Sales", "account_type": "revenue" }] })) }))
+        .route("/sapb1/ChartOfAccounts", get(|| async move { Json(json!({ "value": [{ "Code": "410000", "Name": "SAP Sales Revenues", "AccountType": "at_Revenues" }] })) }))
+        .route("/netsuite/account", get(|| async move { Json(json!({ "items": [{ "id": "ns-1", "acctNumber": "4050", "acctName": "NetSuite SaaS", "acctType": "Income" }] })) }))
+        .route("/myob/GeneralLedger/Account", get(|| async move { Json(json!({ "Items": [{ "UID": "myob-1", "DisplayID": "4-1000", "Name": "MYOB Income", "Type": "Income" }] })) }))
+        .route("/freeagent/categories", get(|| async move { Json(json!({ "normal_categories": [{ "url": "fa-1", "nominal_code": "001", "description": "FreeAgent Sales" }] })) }));
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{}", addr)
+}
+
+#[tokio::test]
+async fn test_expanded_accounting_connectors_and_full_books_import() {
+    let mock_url = start_expanded_mock_server().await;
+    let (app, _pool) = setup_test_app().await;
+    let (token, _, _) = register_tenant_admin(&app, "integ_16", "Global Integrator Corp").await;
+
+    let (st, org) = send_json(
+        &app,
+        "POST",
+        "/api/v1/organizations",
+        Some(&token),
+        Some(json!({
+            "name": "Global Migration LLC",
+            "code": "MIG-16",
+            "legal_name": "Global Migration LLC",
+            "country_code": "US",
+            "functional_currency": "USD",
+            "accounting_framework": "ifrs",
+            "coa_template": "ifrs_standard",
+            "generate_fiscal_year": 2026
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let org_id = org["id"].as_str().unwrap().to_string();
+
+    // 1. All 16 accounting platforms appear in the catalog
+    let (st, catalog) = send_json(
+        &app,
+        "GET",
+        "/api/v1/integrations/providers",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let arr = catalog.as_array().unwrap();
+    assert_eq!(arr.len(), 16);
+    for key in [
+        "quickbooks_online",
+        "xero",
+        "datev",
+        "zoho_books",
+        "sage",
+        "exact_online",
+        "freshbooks",
+        "wave",
+        "dynamics_365",
+        "odoo",
+        "sap_business_one",
+        "afas",
+        "netsuite",
+        "myob",
+        "freeagent",
+        "tally_prime",
+    ] {
+        assert!(
+            arr.iter().any(|p| p["provider"] == key),
+            "Missing provider {}",
+            key
+        );
+    }
+
+    // 2. Microsoft Dynamics 365 full 1-click import: accounts + customers + suppliers + invoices + bills
+    let (st, d365) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/integrations", org_id),
+        Some(&token),
+        Some(json!({
+            "provider": "dynamics_365",
+            "environment": "custom",
+            "api_base_url": format!("{}/d365", mock_url),
+            "external_realm_id": "company-us-01",
+            "access_token": "d365-token",
+            "ai_read_enabled": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let d365_id = d365["integration"]["id"].as_str().unwrap();
+
+    let (st, sync_res) = send_json(
+        &app,
+        "POST",
+        &format!(
+            "/api/v1/organizations/{}/integrations/{}/sync",
+            org_id, d365_id
+        ),
+        Some(&token),
+        Some(json!({ "direction": "import" })), // Defaults to all 6 entity types including invoices & bills!
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(sync_res["status"], "completed");
+    // 2 accounts + 1 customer + 1 supplier + 1 sales invoice + 1 purchase bill = 6 created!
+    assert_eq!(sync_res["records_created"], 6);
+
+    let (st, invoices) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/invoices", org_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(invoices["total"], 1);
+    assert_eq!(invoices["items"][0]["total_amount"], "1250.0000");
+
+    let (st, bills) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/bills", org_id),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(bills["total"], 1);
+    assert_eq!(bills["items"][0]["total_amount"], "400.0000");
+
+    // 3. Wave GraphQL connector live read & write + import
+    let (st, wave) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/integrations", org_id),
+        Some(&token),
+        Some(json!({
+            "provider": "wave",
+            "environment": "custom",
+            "api_base_url": format!("{}/wave/graphql", mock_url),
+            "external_realm_id": "wave-biz-1",
+            "access_token": "wave-oauth-tok"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let wave_id = wave["integration"]["id"].as_str().unwrap();
+    let (st, wave_inv) = send_json(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/organizations/{}/integrations/{}/remote?entity_type=invoices",
+            org_id, wave_id
+        ),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(wave_inv["records"][0]["invoice_number"], "WV-1001");
+
+    // 4. TallyPrime XML gateway test + customer & ledger import
+    let (st, tally) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/integrations", org_id),
+        Some(&token),
+        Some(json!({
+            "provider": "tally_prime",
+            "environment": "custom",
+            "api_base_url": format!("{}/tally-xml", mock_url),
+            "external_realm_id": "India Books Pvt Ltd"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let tally_id = tally["integration"]["id"].as_str().unwrap();
+    let (st, tally_custs) = send_json(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/organizations/{}/integrations/{}/remote?entity_type=customers",
+            org_id, tally_id
+        ),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tally_custs["records"][0]["name"], "Reliance Traders");
+    assert_eq!(tally_custs["records"][0]["tax_id"], "27AAACR5055K1Z7");
+
+    // 5. AFAS Profit (verifies AfasToken formatting), FreshBooks, Odoo, SAP B1, NetSuite, MYOB, FreeAgent
+    for (prov, suffix, expected_field, expected_val) in [
+        ("afas", "/afas", "code", "8000"),
+        ("freshbooks", "/fb", "name", "Software"),
+        ("odoo", "/odoo", "code", "700000"),
+        ("sap_business_one", "/sapb1", "code", "410000"),
+        ("netsuite", "/netsuite", "code", "4050"),
+        ("myob", "/myob", "code", "4-1000"),
+        ("freeagent", "/freeagent", "name", "FreeAgent Sales"),
+    ] {
+        let (st, rec) = send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/organizations/{}/integrations", org_id),
+            Some(&token),
+            Some(json!({
+                "provider": prov,
+                "environment": "custom",
+                "api_base_url": format!("{}{}", mock_url, suffix),
+                "external_realm_id": "realm-1",
+                "access_token": "tok-123"
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "connect {}: {}", prov, rec);
+        let id = rec["integration"]["id"].as_str().unwrap();
+        let (st, rd) = send_json(
+            &app,
+            "GET",
+            &format!(
+                "/api/v1/organizations/{}/integrations/{}/remote?entity_type=accounts",
+                org_id, id
+            ),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "remote_read {}: {}", prov, rd);
+        assert_eq!(
+            rd["records"][0][expected_field], expected_val,
+            "provider {}",
+            prov
+        );
+    }
+}

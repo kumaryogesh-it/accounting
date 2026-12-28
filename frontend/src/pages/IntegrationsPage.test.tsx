@@ -191,5 +191,29 @@ describe("IntegrationsPage", () => {
     const fetchBtn = await screen.findByRole("button", { name: "Fetch Live Records" });
     fireEvent.click(fetchBtn);
     await waitFor(() => expect(readSpy).toHaveBeenCalledWith("o1", "int-1", "accounts", 50));
+
+    const syncSpy = vi.spyOn(api, "runIntegrationSync").mockResolvedValue({
+      id: "job-1",
+      integration_id: "int-1",
+      direction: "import",
+      entity_types: ["accounts", "customers", "suppliers", "invoices", "bills", "journals"],
+      status: "completed",
+      records_processed: 10,
+      records_created: 10,
+      records_updated: 0,
+      records_failed: 0,
+      source_interface: "web",
+      summary: {},
+      started_at: new Date().toISOString(),
+      completed_at: new Date().toISOString(),
+    });
+    const importAllBtn = await screen.findByRole("button", { name: /Import All Books Data/i });
+    fireEvent.click(importAllBtn);
+    await waitFor(() =>
+      expect(syncSpy).toHaveBeenCalledWith("o1", "int-1", {
+        direction: "import",
+        entity_types: ["accounts", "customers", "suppliers", "invoices", "bills", "journals"],
+      })
+    );
   });
 });

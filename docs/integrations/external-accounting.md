@@ -1,6 +1,6 @@
 # Third-Party Accounting Integrations & LLM Permission Architecture
 
-Implemented in `backend/src/modules/integrations/` (`model.rs`, `connector.rs`, `providers.rs`, `service.rs`) and `migrations/0012_create_integrations.sql`.
+Implemented in `backend/src/modules/integrations/` (`model.rs`, `connector.rs`, `providers.rs`, `extended_connectors.rs`, `service.rs`), `migrations/0012_create_integrations.sql`, and `migrations/0026_expand_integration_providers.sql`.
 
 ---
 
@@ -12,34 +12,32 @@ Every external provider adapter implements `AccountingConnector` (`connector.rs`
 - Read Operations: `list_accounts`, `list_customers`, `list_suppliers`, `list_invoices`, `list_bills`, `list_journals`.
 - Write Operations: `create_account`, `create_invoice`, `create_bill`, `create_journal` (enforcing `validate_write_journal`: at least 2 lines, `total_debit == total_credit > 0`).
 
-### Supported Providers & Validated API Contracts (`providers.rs`)
+### Supported Platforms (16 Integrations)
 
-1. **`quickbooks_online`** (aliases: `quickbooks`, `qbo`, `intuit`) — `QuickBooksOnlineConnector`:
-   - OAuth 2.0 (`appcenter.intuit.com/connect/oauth2`, `oauth.platform.intuit.com/oauth2/v1/tokens/bearer`).
-   - Queries via `/v3/company/{realmId}/query?query=SELECT * FROM ...` and writes via `POST /account`, `/invoice`, `/bill`, `/journalentry`.
-2. **`xero`** — `XeroConnector`:
-   - OAuth 2.0 (`login.xero.com`, `identity.xero.com/connect/token`, `offline_access`).
-   - Supplies mandatory `Xero-Tenant-Id` header; reads/writes `/Accounts`, `/Contacts`, `/Invoices` (`Type=ACCREC` for sales, `Type=ACCPAY` for bills), and `/ManualJournals`.
-3. **`datev`** (alias: `datav`, validated against DATEV Developer API) — `DatevConnector`:
-   - OAuth 2.0 + PKCE S256 (`login.datev.de/openid/authorize`, `api.datev.de/token`).
-   - Supplies mandatory `X-DATEV-Client-Id` header; operates on `/clients/{client_id}/accounts`, `/customers`, `/vendors`, `/documents`, and `/accounting-postings`.
-4. **`zoho_books`** (`zoho`), **`sage`** (`sage_business_cloud`), **`exact_online`** (`exact`, `afas`):
-   - Standardized REST adapters supporting regional `api_base_url` overrides and OAuth 2.0 token flows.
+1. **`quickbooks_online`** (`quickbooks`, `qbo`, `intuit`) — Intuit QuickBooks Online REST API v3 (`/query`, `/account`, `/invoice`, `/bill`, `/journalentry`).
+2. **`xero`** — Xero Accounting API v2.0 with mandatory `Xero-Tenant-Id` header (`/Accounts`, `/Contacts`, `/Invoices`, `/ManualJournals`).
+3. **`datev`** (`datav`) — DATEV Accounting REST API with OAuth 2.0 + PKCE S256 and `X-DATEV-Client-Id` header.
+4. **`zoho_books`** (`zoho`) — Zoho Books REST API v3 (`/chartofaccounts`, `/contacts`, `/invoices`, `/bills`, `/journals`).
+5. **`sage`** (`sage_business_cloud`) — Sage Business Cloud Accounting API v3.1.
+6. **`exact_online`** (`exact`) — Exact Online REST API v1 (`/financial/GLAccounts`, `/crm/Accounts`, `/salesinvoice/SalesInvoices`, `/purchaseentry/PurchaseEntries`).
+7. **`freshbooks`** (`fresh_books`, `fb`) — FreshBooks Accounting API (`/expenses/categories`, `/users/clients`, `/bill_vendors/bill_vendors`, `/invoices/invoices`, `/bills/bills`).
+8. **`wave`** (`waveapps`) — Wave Public GraphQL API (`POST https://gql.waveapps.com/graphql/public`) with native GraphQL queries & mutations.
+9. **`dynamics_365`** (`business_central`, `d365`, `bc`, `microsoft_dynamics`) — Microsoft Dynamics 365 Business Central OData v2.0 (`/companies({companyId})/accounts`, `customers`, `vendors`, `salesInvoices`, `purchaseInvoices`, `generalLedgerEntries`).
+10. **`odoo`** (`odoo_erp`, `odoo_accounting`) — Odoo Accounting REST/API bridge (`account.account`, `res.partner`, `account.move`).
+11. **`sap_business_one`** (`sap_b1`, `sap`) — SAP Business One Service Layer OData (`/ChartOfAccounts`, `/BusinessPartners`, `/Invoices`, `/PurchaseInvoices`, `/JournalEntries`).
+12. **`afas`** (`afas_profit`, `profit`) — Dedicated AFAS Profit GetConnector / UpdateConnector with automatic `AfasToken` authorization formatting.
+13. **`netsuite`** (`oracle_netsuite`) — Oracle NetSuite SuiteTalk REST Record API v1.
+14. **`myob`** (`myob_business`, `myob_accountright`) — MYOB Business / AccountRight Live REST API v2.
+15. **`freeagent`** (`free_agent`) — FreeAgent UK Accounting API v2 (production & sandbox).
+16. **`tally_prime`** (`tally`, `tally_erp`) — TallyPrime HTTP XML/JSON Gateway (`<ENVELOPE>/<LEDGER>/<VOUCHER>` parser & importer for Indian/APAC ledgers, sundry debtors/creditors, and vouchers).
 
 ---
 
-## 2. Application Service & Dual-Layer LLM Safety (`IntegrationService`)
+## 2. Application Service, Effortless Full-Books Import & LLM Safety (`IntegrationService`)
 
-- **`list_providers()`**: Returns catalog metadata, supported entities, OAuth URLs, and documentation notes.
-- **`connect()` / `disconnect()` / `build_authorize_url()` / `handle_oauth_callback()`**:
-  - Encrypts `client_secret`, `access_token`, `refresh_token`, and PKCE `code_verifier` at rest with `common::crypto::encrypt_secret` before storing in `integration_credentials`.
-  - Redacts credentials in `audit_logs` and never exposes secrets in API/MCP payloads.
-  - Transparently refreshes expired OAuth access tokens (`resolve_credentials`) when a `refresh_token` is present via `refresh_oauth_token`.
-- **`update_ai_permissions()` & `enforce_ai_gate(integration, is_write)`**:
-  - Connections default to `ai_read_enabled = FALSE` and `ai_write_enabled = FALSE`.
-  - Any request arriving over `SourceInterface::McpHttp` or `McpStdio` must pass **both** RBAC/MCP token scopes (`integration:read`, `integration:write`, `integration:sync`) **and** the per-integration AI permission flag (`ai_read_enabled` for reads/imports, `ai_write_enabled` for writes/exports). Blocked LLM attempts return `403 Forbidden`.
-- **`remote_read()` & `remote_write()`**:
-  - Live reads normalized external records or pushes new/local entities (`account`, `invoice`, `bill`, `journal`) directly to the connected external system, recording `integration_mappings`, `integration_sync_jobs`, `integration_sync_logs`, and `audit_logs`.
-- **`run_sync()`**:
-  - Supports `import`, `export`, and `bidirectional` sync jobs with deduplication via `integration_mappings` (`UNIQUE(integration_id, entity_type, external_entity_id)` and `sync_hash`).
-- **`list_mappings()` & `upsert_mapping()`**: Manages explicit local-UUID ↔ external-ID mappings.
+- **`run_sync()` (1-Click Full Books Import)**:
+  - Defaults to importing **all 6 entity types** (`accounts`, `customers`, `suppliers`, `invoices`, `bills`, `journals`) in strict foreign-key dependency order (`accounts` → `customers` → `suppliers` → `invoices` → `bills` → `journals`).
+  - Auto-links matching existing COA account codes into `integration_mappings` cleanly to prevent duplicate account code conflicts.
+  - Auto-resolves or creates missing customers/suppliers when importing AR Invoices (`AccountsReceivableService::create_invoice`) and AP Bills (`AccountsPayableService::create_bill`), recording idempotent mappings (`UNIQUE(integration_id, entity_type, external_entity_id)`).
+- **Encrypted Credentials & Token Lifecycle**: Encrypts secrets, access/refresh tokens, and PKCE verifiers at rest with `common::crypto::encrypt_secret`; automatically refreshes expired OAuth access tokens.
+- **Dual-Layer LLM Safety (`enforce_ai_gate`)**: All integrations default to `ai_read_enabled = FALSE` and `ai_write_enabled = FALSE`. MCP callers must pass both RBAC/token scopes and the connector's explicit AI toggle.

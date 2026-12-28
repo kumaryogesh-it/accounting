@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0] - 16 External Accounting & ERP Connectors + 1-Click Full Books Import (2026-12-28)
+
+### Added
+- **Migration `0026_expand_integration_providers.sql` & Expanded Catalog**: Expanded external accounting integrations from 6 to **16 platforms** ([model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/integrations/model.rs), [extended_connectors.rs](file:///Users/tekhne/web/accounting/backend/src/modules/integrations/extended_connectors.rs)): added **FreshBooks**, **Wave Accounting (GraphQL)**, **Microsoft Dynamics 365 Business Central (OData v2.0)**, **Odoo**, **SAP Business One Service Layer**, dedicated **AFAS Profit** (`AfasToken` auth), **Oracle NetSuite SuiteTalk**, **MYOB Business**, **FreeAgent**, and **TallyPrime** (XML/JSON gateway parser & voucher importer), alongside QuickBooks Online, Xero, DATEV, Zoho Books, Sage, and Exact Online.
+- **End-to-End Books Import Engine** ([service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/integrations/service.rs)): Upgraded `IntegrationService::run_sync` to default to all 6 accounting entity types (`accounts`, `customers`, `suppliers`, `invoices`, `bills`, `journals`) processed in strict dependency order, automatically linking matching local COA codes, auto-resolving/creating missing customers and suppliers during invoice/bill import, and recording idempotent `integration_mappings`.
+- **1-Click Import UI & Directory Search** ([IntegrationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.tsx)): Added searchable 16-app directory cards, dynamic provider selector, per-entity sync checkboxes, and **Import All Books Data** 1-click button; updated [external-accounting.md](file:///Users/tekhne/web/accounting/docs/integrations/external-accounting.md), [integrations_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/integrations_tests.rs), and [IntegrationsPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.test.tsx).
+
 ## [0.19.0] - Complete MCP Tool Parity & External Application Authentication (2026-12-28)
 
 ### Added
