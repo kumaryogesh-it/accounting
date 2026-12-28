@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.0] - Custom SaaS DatePicker Calendar Across All Date Inputs (2026-12-28)
+
+### Added & Changed
+- **Custom Interactive Calendar (`DatePicker`)** ([DatePicker.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ui/DatePicker.tsx), [FormField.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ui/FormField.tsx), [index.ts](file:///Users/tekhne/web/accounting/frontend/src/components/ui/index.ts)):
+  - Built a modern custom `DatePicker` calendar popover rendered via React portal (`createPortal`) with viewport edge/flip positioning, quick Month & Year selectors, weekday grid, highlighted today & selected states, `min`/`max` bounds enforcement, quick **Today** / **Clear** actions, formatted `MMM DD, YYYY` trigger display, full Light & Dark mode harmony, and backing `<input type="date">` synchronization for both controlled React inputs and `react-hook-form`.
+  - Automatically upgraded every `<Input type="date" />` field across all modules (Journals, Invoices, Bills, Vouchers, Banking, Reports, Taxation, Payroll, Assets, Inventory, Documents/OCR, Currencies, Integrations, Compliance) to use `DatePicker`.
+  - Added automated calendar popover interaction tests in [ui.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ui/ui.test.tsx).
+
 ## [0.23.0] - Flexible Base / Functional Currency Updates Across API, MCP & UI (2026-12-28)
 
 ### Added

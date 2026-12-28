@@ -8,6 +8,7 @@ import {
   Checkbox,
   ConfirmDialog,
   DataTable,
+  Input,
   Modal,
   NoActiveOrgCard,
   SearchInput,
@@ -150,5 +151,27 @@ describe("Centralized UI Design System", () => {
     expect(buttonClasses("primary", "sm")).toContain("bg-brand-600");
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(onConfirm).toHaveBeenCalled();
+  });
+
+  it("renders custom DatePicker calendar when Input type='date' and emits YYYY-MM-DD selections", () => {
+    const onChange = vi.fn();
+    render(
+      <Input
+        type="date"
+        aria-label="Invoice Date"
+        value="2026-12-10"
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: "Invoice Date" });
+    expect(trigger).toHaveTextContent("Dec 10, 2026");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Choose date" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Calendar month"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "2026-11-15" }));
+    expect(onChange).toHaveBeenCalledWith("2026-11-15");
   });
 });
