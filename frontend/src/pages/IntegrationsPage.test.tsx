@@ -79,6 +79,38 @@ function renderIntegrations() {
       supports_write: true,
       documentation_notes: "Xero v2 API",
     },
+    {
+      provider: "quickbooks_online",
+      aliases: ["quickbooks", "qbo"],
+      display_name: "QuickBooks Online",
+      auth_type: "oauth2",
+      authorize_url: "https://appcenter.intuit.com/connect/oauth2",
+      token_url: "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer",
+      default_api_base: "https://quickbooks.api.intuit.com/v3",
+      sandbox_api_base: "https://sandbox-quickbooks.api.intuit.com/v3",
+      default_scopes: ["com.intuit.quickbooks.accounting"],
+      required_headers: ["Accept"],
+      supported_entities: ["accounts", "customers", "invoices"],
+      supports_read: true,
+      supports_write: true,
+      documentation_notes: "QuickBooks Online v3",
+    },
+    {
+      provider: "tally_prime",
+      aliases: ["tally"],
+      display_name: "TallyPrime",
+      auth_type: "api_key",
+      authorize_url: "",
+      token_url: "",
+      default_api_base: "http://localhost:9000",
+      sandbox_api_base: null,
+      default_scopes: [],
+      required_headers: [],
+      supported_entities: ["accounts", "journals"],
+      supports_read: true,
+      supports_write: true,
+      documentation_notes: "TallyPrime XML Gateway",
+    },
   ]);
   vi.spyOn(api, "listIntegrations").mockResolvedValue([
     {
@@ -178,6 +210,21 @@ describe("IntegrationsPage", () => {
       await screen.findByText("External Accounting Integrations")
     ).toBeInTheDocument();
     expect(await screen.findByText("Xero Live")).toBeInTheDocument();
+
+    const xeroLogos = screen.getAllByAltText("Xero Accounting logo");
+    expect(xeroLogos.length).toBeGreaterThan(0);
+    expect(xeroLogos[0]).toHaveAttribute("src", "/logos/xero.svg");
+    const xeroLiveLogos = screen.getAllByAltText("Xero Live logo");
+    expect(xeroLiveLogos.length).toBeGreaterThan(0);
+    expect(xeroLiveLogos[0]).toHaveAttribute("src", "/logos/xero.svg");
+    expect(screen.getByAltText("QuickBooks Online logo")).toHaveAttribute(
+      "src",
+      "/logos/quickbooks_online.svg"
+    );
+    expect(screen.getByAltText("TallyPrime logo")).toHaveAttribute(
+      "src",
+      "/logos/tally_prime.png"
+    );
 
     const blockedBtns = screen.getAllByRole("button", { name: "Blocked" });
     fireEvent.click(blockedBtns[0]);

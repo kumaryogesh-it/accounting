@@ -37,6 +37,7 @@ import {
   Tr,
   statusBadgeVariant,
 } from "../components/ui";
+import { IntegrationLogo } from "../components/IntegrationLogo";
 
 type RemoteEntity = "accounts" | "customers" | "suppliers" | "invoices" | "bills" | "journals";
 type WriteEntity = "account" | "invoice" | "bill" | "journal";
@@ -395,14 +396,19 @@ export function IntegrationsPage() {
           {filteredProviders.map((p) => (
             <Card key={p.provider} className="p-4 flex flex-col justify-between gap-3 hover:shadow-card-hover transition-all min-w-0">
               <div className="min-w-0">
-                <div className="flex items-start justify-between gap-2 min-w-0">
-                  <h2 className="font-semibold text-[var(--text-primary)] text-sm min-w-0 break-words leading-snug">
-                    {p.display_name}
-                  </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <IntegrationLogo
+                    provider={p.provider}
+                    displayName={p.display_name}
+                    size="md"
+                  />
                   <Badge variant="neutral" className="shrink-0">
                     <span className="font-mono">{p.auth_type}</span>
                   </Badge>
                 </div>
+                <h2 className="mt-3 font-semibold text-[var(--text-primary)] text-sm leading-snug">
+                  {p.display_name}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed line-clamp-3">
                   {p.documentation_notes}
                 </p>
@@ -433,7 +439,16 @@ export function IntegrationsPage() {
       {/* Connect Form */}
       {showConnectForm && canManage && (
         <Card>
-          <CardHeader title="Configure Accounting Connector" />
+          <CardHeader
+            icon={
+              <IntegrationLogo
+                provider={provider}
+                displayName={providers?.find((p) => p.provider === provider)?.display_name}
+                size="sm"
+              />
+            }
+            title="Configure Accounting Connector"
+          />
           <CardBody className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Field label="Provider">
@@ -588,7 +603,14 @@ export function IntegrationsPage() {
                     }`}
                   >
                     <Td className="font-medium text-[var(--text-primary)]">
-                      {rec.display_name}
+                      <div className="flex items-center gap-2.5">
+                        <IntegrationLogo
+                          provider={rec.provider}
+                          displayName={rec.display_name}
+                          size="sm"
+                        />
+                        <span>{rec.display_name}</span>
+                      </div>
                     </Td>
                     <Td className="font-mono text-xs text-[var(--text-secondary)]">
                       {rec.provider}
@@ -690,6 +712,13 @@ export function IntegrationsPage() {
       {current && (
         <Card>
           <CardHeader
+            icon={
+              <IntegrationLogo
+                provider={current.provider}
+                displayName={current.display_name}
+                size="lg"
+              />
+            }
             title={current.display_name}
             subtitle={
               <>

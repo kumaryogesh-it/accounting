@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.24.1] - Official Accounting Platform Logos on `/integrations` (2026-12-28)
+
+### Added & Changed
+- **Official Brand Logos for All 16 Supported Accounting Platforms** ([IntegrationLogo.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/IntegrationLogo.tsx), [IntegrationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.tsx)):
+  - Added bundled official SVG/PNG brand assets in `frontend/public/logos/` for all 16 supported accounting/ERP providers (`quickbooks_online`, `xero`, `datev`, `zoho_books`, `sage`, `exact_online`, `freshbooks`, `wave`, `dynamics_365`, `odoo`, `sap_business_one`, `afas`, `netsuite`, `myob`, `freeagent`, `tally_prime`).
+  - Created `IntegrationLogo` component with crisp light/dark-mode contrast framing and accessible monogram fallback, and wired it across the Supported Platforms directory cards, Connect Form header, Connected Company Connections table, and Selected Connection details panel.
+  - Added automated logo rendering assertions in [IntegrationsPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.test.tsx).
+
 ## [0.24.0] - Custom SaaS DatePicker Calendar Across All Date Inputs (2026-12-28)
 
 ### Added & Changed
