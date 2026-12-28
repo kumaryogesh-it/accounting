@@ -230,6 +230,7 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         | "india_tds_challan_deposit"
         | "india_gstr2b_reconcile"
         | "india_einvoice_generate" => Some("compliance_in:manage"),
+        "ai_chat_config_get" | "ai_chat_sessions_list" | "ai_chat_ask" => Some("ai:chat"),
         _ => None,
     }
 }

@@ -20,6 +20,7 @@ pub fn test_db_url() -> String {
         .unwrap_or_else(|_| "postgres://postgres@localhost:5432/accounting_test".to_string())
 }
 
+#[allow(dead_code)]
 pub async fn setup_test_app() -> (axum::Router, PgPool) {
     let db_url = test_db_url();
     let config = AppConfig {
@@ -36,6 +37,11 @@ pub async fn setup_test_app() -> (axum::Router, PgPool) {
             .join("accounting_test_storage")
             .to_string_lossy()
             .to_string(),
+        openrouter_api_key: None,
+        openrouter_base_url: "https://openrouter.ai/api/v1".to_string(),
+        openrouter_default_model: "openai/gpt-4o".to_string(),
+        openrouter_site_url: "http://localhost:5173".to_string(),
+        openrouter_site_name: "LedgerAI Accounting Platform".to_string(),
     };
 
     let pool = create_pool(&db_url, 5)

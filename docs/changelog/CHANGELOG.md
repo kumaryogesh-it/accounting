@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.0] - OpenRouter Gemini-Style Financial AI Chat & Live Task Execution (2026-12-28)
+
+### Added
+- **Migration `0028_ai_chat.sql` & Rust `ai_chat` Engine** ([ai_chat/model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/model.rs), [ai_chat/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/service.rs), [api/ai_chat.rs](file:///Users/tekhne/web/accounting/backend/src/api/ai_chat.rs)):
+  - Added PostgreSQL tables `ai_provider_configs`, `ai_chat_sessions`, and `ai_chat_messages`, plus RBAC permissions `ai:chat` and `ai:manage`.
+  - Implemented OpenRouter `/api/v1/chat/completions` integration supporting `openai/gpt-4o`, `google/gemini-2.5-pro`, `google/gemini-2.5-flash`, `anthropic/claude-sonnet-4`, and `openai/gpt-4o-mini` with server `.env` (`OPENROUTER_API_KEY`) fallback and encrypted per-organization API key override via `common::crypto`.
+  - Wired multi-round OpenAI/OpenRouter tool calling directly into the platform's RBAC-scoped MCP tool registry (`mcp::tools::call_tool`), supporting both Read-Only financial Q&A and full task execution with audit logging (`ai_chat.completed`) and exposed MCP tools (`ai_chat_config_get`, `ai_chat_sessions_list`, `ai_chat_ask`).
+- **Gemini-Style Web Chat UI (`AiChatPanel`, `/assistant` & Slide-Over Drawer)** ([AiChatPanel.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/AiChatPanel.tsx), [AiAssistantPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AiAssistantPage.tsx), [AppShell.tsx](file:///Users/tekhne/web/accounting/frontend/src/layouts/AppShell.tsx)):
+  - Built persistent conversation history, clickable financial & task starter prompts, model selector, **Ask & Act** vs **Read-Only** mode toggle, collapsible tool execution trace cards, Markdown table/list rendering, and OpenRouter configuration dialog.
+  - Added global **Ask AI** button (`Cmd/Ctrl+J`) in the header to summon the chat drawer from any screen, alongside the full `/assistant` workspace.
+- **Tests & Docs**: Added [ai_chat_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/ai_chat_tests.rs), [AiAssistantPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AiAssistantPage.test.tsx), and documented `ai_chat` in [modules-reference.md](file:///Users/tekhne/web/accounting/docs/modules/modules-reference.md).
+
 ## [0.24.2] - Transparent Token Refresh, File Download Auth & Dashboard KPI Polish (2026-12-28)
 
 ### Fixed & Improved

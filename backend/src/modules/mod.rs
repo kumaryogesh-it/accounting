@@ -1,6 +1,7 @@
 pub mod accounting_periods;
 pub mod accounts_payable;
 pub mod accounts_receivable;
+pub mod ai_chat;
 pub mod audit;
 pub mod automation_compliance;
 pub mod banking;

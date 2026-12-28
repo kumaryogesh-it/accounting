@@ -1,0 +1,286 @@
+mod common;
+
+use axum::{
+    body::Body,
+    http::{header, Request, StatusCode},
+    routing::post,
+    Json, Router,
+};
+use serde_json::{json, Value};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
+use tokio::net::TcpListener;
+use tower::ServiceExt;
+
+use accounting_backend::{
+    api::build_router,
+    config::AppConfig,
+    database::{create_pool, run_migrations},
+    middleware::auth::AppState,
+};
+use common::{register_tenant_admin, send_json, test_db_url};
+
+async fn spawn_mock_openrouter_server() -> (String, Arc<AtomicUsize>, Arc<tokio::sync::Mutex<Vec<Value>>>) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let captured_bodies = Arc::new(tokio::sync::Mutex::new(Vec::<Value>::new()));
+    let calls_ref = calls.clone();
+    let bodies_ref = captured_bodies.clone();
+
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(body): Json<Value>| {
+            let calls_inner = calls_ref.clone();
+            let bodies_inner = bodies_ref.clone();
+            async move {
+                let n = calls_inner.fetch_add(1, Ordering::SeqCst);
+                bodies_inner.lock().await.push(body.clone());
+                if n == 0 {
+                    Json(json!({
+                        "id": "chatcmpl-mock-1",
+                        "choices": [{
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [{
+                                    "id": "call_cust_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "customer_create",
+                                        "arguments": "{\"code\":\"AI-CUST-1\",\"name\":\"OpenRouter AI Labs\",\"email\":\"ai@labs.example.com\",\"currency_code\":\"USD\"}"
+                                    }
+                                }]
+                            }
+                        }],
+                        "usage": { "prompt_tokens": 120, "completion_tokens": 25, "total_tokens": 145 }
+                    }))
+                } else {
+                    Json(json!({
+                        "id": "chatcmpl-mock-2",
+                        "choices": [{
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": "Created customer **OpenRouter AI Labs** (`AI-CUST-1`) in USD."
+                            }
+                        }],
+                        "usage": { "prompt_tokens": 180, "completion_tokens": 18, "total_tokens": 198 }
+                    }))
+                }
+            }
+        }),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    (format!("http://{}/v1", addr), calls, captured_bodies)
+}
+
+#[tokio::test]
+async fn test_openrouter_ai_chat_tool_execution_config_encryption_and_isolation() {
+    let (mock_base, call_count, captured_bodies) = spawn_mock_openrouter_server().await;
+    let db_url = test_db_url();
+    let config = AppConfig {
+        app_env: "test".to_string(),
+        host: "127.0.0.1".to_string(),
+        port: 0,
+        database_url: db_url.clone(),
+        database_max_connections: 5,
+        jwt_secret: "integration-test-jwt-secret-key-min-32-chars".to_string(),
+        jwt_access_ttl_seconds: 900,
+        jwt_refresh_ttl_seconds: 604800,
+        cors_allowed_origins: vec![],
+        object_storage_dir: std::env::temp_dir()
+            .join("accounting_test_storage")
+            .to_string_lossy()
+            .to_string(),
+        openrouter_api_key: Some("sk-or-v1-test-server-secret-9988".to_string()),
+        openrouter_base_url: mock_base,
+        openrouter_default_model: "openai/gpt-4o".to_string(),
+        openrouter_site_url: "http://localhost:5173".to_string(),
+        openrouter_site_name: "LedgerAI Test".to_string(),
+    };
+
+    let pool = create_pool(&db_url, 5).await.unwrap();
+    run_migrations(&pool).await.unwrap();
+    let app = build_router(
+        AppState {
+            pool: pool.clone(),
+            config: config.clone(),
+        },
+        &config,
+    );
+
+    let (token_a, _, _) = register_tenant_admin(&app, "ai_owner", "AI Tenant A").await;
+    let (st_org, org_body) = send_json(
+        &app,
+        "POST",
+        "/api/v1/organizations",
+        Some(&token_a),
+        Some(json!({
+            "name": "AI Corp",
+            "code": "AICORP",
+            "legal_name": "AI Corp LLC",
+            "country_code": "US",
+            "functional_currency": "USD",
+            "coa_template": "us_gaap_standard",
+            "fiscal_year": 2026
+        })),
+    )
+    .await;
+    assert_eq!(st_org, StatusCode::CREATED);
+    let org_id = org_body["id"].as_str().unwrap().to_string();
+
+    // 1. Inspect AI config: masked key hint shown, raw secret never leaked
+    let (st, cfg_body) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/ai/config", org_id),
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(cfg_body["has_api_key"], true);
+    assert_eq!(cfg_body["key_source"], "environment");
+    assert_eq!(cfg_body["default_model"], "openai/gpt-4o");
+    assert!(!cfg_body.to_string().contains("test-server-secret"));
+
+    // 2. Save encrypted organization-level API key override & model preference
+    let (st, updated_cfg) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/organizations/{}/ai/config", org_id),
+        Some(&token_a),
+        Some(json!({
+            "default_model": "openai/gpt-4o",
+            "api_key": "sk-or-v1-org-override-key-4321",
+            "temperature": "0.15",
+            "allow_tool_execution": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(updated_cfg["key_source"], "organization");
+    assert!(!updated_cfg.to_string().contains("org-override-key-4321"));
+
+    // 3. Send chat message requiring task execution -> calls mock OpenRouter -> invokes MCP customer_create -> persists in DB
+    let (st, chat_res) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/ai/chat", org_id),
+        Some(&token_a),
+        Some(json!({
+            "message": "Create customer OpenRouter AI Labs with code AI-CUST-1",
+            "execute_actions": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(call_count.load(Ordering::SeqCst) >= 2);
+    assert!(chat_res["assistant_message"]["content"]
+        .as_str()
+        .unwrap()
+        .contains("OpenRouter AI Labs"));
+    let actions = chat_res["actions_executed"].as_array().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0]["tool_name"], "customer_create");
+    assert_eq!(actions[0]["success"], true);
+
+    // Verify customer truly created in PostgreSQL
+    let (st, cust_list) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/customers", org_id),
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(cust_list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["code"] == "AI-CUST-1"));
+
+    // 4. Verify Read-Only mode excludes write tools from OpenRouter tools schema
+    let (st, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/ai/chat", org_id),
+        Some(&token_a),
+        Some(json!({
+            "session_id": chat_res["session"]["id"],
+            "message": "Just answer read-only about our accounts",
+            "execute_actions": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    {
+        let bodies = captured_bodies.lock().await;
+        let last_tools = bodies.last().unwrap()["tools"].as_array().unwrap();
+        assert!(!last_tools
+            .iter()
+            .any(|t| t["function"]["name"] == "customer_create"));
+        assert!(last_tools
+            .iter()
+            .any(|t| t["function"]["name"] == "report_balance_sheet"));
+    }
+
+    // 5. Verify tenant isolation: Tenant B cannot access Tenant A sessions/config
+    let (token_b, _, _) = register_tenant_admin(&app, "ai_other", "AI Tenant B").await;
+    let (st_iso, _) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/organizations/{}/ai/sessions", org_id),
+        Some(&token_b),
+        None,
+    )
+    .await;
+    assert_eq!(st_iso, StatusCode::NOT_FOUND);
+
+    // 6. Verify session deletion
+    let sess_id = chat_res["session"]["id"].as_str().unwrap();
+    let (st_del, _) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/organizations/{}/ai/sessions/{}", org_id, sess_id),
+        Some(&token_a),
+        None,
+    )
+    .await;
+    assert_eq!(st_del, StatusCode::NO_CONTENT);
+
+    // 7. Verify MCP tool discovery exposes ai_chat_sessions_list
+    let mcp_res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/mcp")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+                .body(Body::from(
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "ai_chat_sessions_list",
+                            "arguments": { "organization_id": org_id }
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(mcp_res.status(), StatusCode::OK);
+}

@@ -1,0 +1,1049 @@
+use std::collections::HashSet;
+use std::time::Duration;
+
+use axum::http::Method;
+use chrono::Utc;
+use rust_decimal::Decimal;
+use serde_json::{json, Value};
+use sqlx::PgPool;
+use uuid::Uuid;
+use validator::Validate;
+
+use crate::common::{
+    context::AuthContext,
+    crypto::{decrypt_secret, encrypt_secret},
+    error::AppError,
+    http_client::send_request,
+};
+use crate::config::AppConfig;
+use crate::mcp::{
+    permissions::required_permission_for_tool,
+    protocol::McpToolDefinition,
+    tools::{call_tool, list_tool_definitions},
+};
+use crate::modules::{
+    audit::{model::AuditEvent, service::AuditService},
+    organizations::model::Organization,
+    rbac::service::RbacService,
+};
+
+use super::model::{
+    AiActionTrace, AiChatConfigView, AiChatMessage, AiChatSession, AiChatSessionDetail,
+    AiModelOption, AiProviderConfigRow, SendAiChatRequest, SendAiChatResponse,
+    UpdateAiConfigRequest,
+};
+
+const MAX_TOOL_ROUNDS: usize = 6;
+const MAX_TOOLS_IN_REQUEST: usize = 32;
+
+const CORE_FINANCE_TOOLS: &[&str] = &[
+    "organization_list",
+    "organization_get",
+    "account_list",
+    "account_create",
+    "account_balance_get",
+    "period_list",
+    "journal_list",
+    "journal_get",
+    "journal_create",
+    "journal_submit",
+    "journal_approve",
+    "journal_post",
+    "ledger_summary",
+    "ledger_trial_balance",
+    "ledger_get",
+    "report_profit_and_loss",
+    "report_balance_sheet",
+    "report_cash_flow",
+    "report_cash_flow_forecast",
+    "report_accounts_receivable",
+    "report_accounts_payable",
+    "report_ledger_activity",
+    "customer_list",
+    "customer_create",
+    "invoice_list",
+    "invoice_get",
+    "invoice_create",
+    "invoice_approve",
+    "invoice_record_payment",
+    "supplier_list",
+    "supplier_create",
+    "bill_list",
+    "bill_get",
+    "bill_create",
+    "bill_approve",
+    "bill_pay",
+    "bank_account_list",
+    "bank_transaction_list",
+    "currency_convert",
+    "currency_get_exchange_rate",
+    "tax_calculate",
+    "tax_code_list",
+    "inventory_item_list",
+    "inventory_valuation_get",
+    "payroll_run_list",
+    "fixed_asset_list",
+    "audit_health_check",
+    "integration_list",
+];
+
+pub struct AiChatService;
+
+impl AiChatService {
+    pub fn available_models() -> Vec<AiModelOption> {
+        vec![
+            AiModelOption {
+                id: "openrouter/free".to_string(),
+                label: "OpenRouter Free Auto-Router (:free)".to_string(),
+                provider: "OpenRouter".to_string(),
+                recommended_for: "Works out-of-the-box on free-tier OpenRouter keys with tool calling".to_string(),
+            },
+            AiModelOption {
+                id: "google/gemma-4-31b-it:free".to_string(),
+                label: "Gemma 4 31B (:free via OpenRouter)".to_string(),
+                provider: "Google".to_string(),
+                recommended_for: "Free-tier multimodal & accounting tool calling".to_string(),
+            },
+            AiModelOption {
+                id: "openai/gpt-4o".to_string(),
+                label: "GPT-4o (OpenAI via OpenRouter)".to_string(),
+                provider: "OpenAI".to_string(),
+                recommended_for: "Balanced reasoning & multi-step accounting tasks (requires OpenRouter credits)".to_string(),
+            },
+            AiModelOption {
+                id: "google/gemini-2.5-pro".to_string(),
+                label: "Gemini 2.5 Pro (Google via OpenRouter)".to_string(),
+                provider: "Google".to_string(),
+                recommended_for: "Deep financial analysis, reconciliation & audit checks".to_string(),
+            },
+            AiModelOption {
+                id: "google/gemini-2.5-flash".to_string(),
+                label: "Gemini 2.5 Flash (Google via OpenRouter)".to_string(),
+                provider: "Google".to_string(),
+                recommended_for: "Fast everyday finance Q&A and quick entries".to_string(),
+            },
+            AiModelOption {
+                id: "anthropic/claude-sonnet-4".to_string(),
+                label: "Claude Sonnet 4 (Anthropic via OpenRouter)".to_string(),
+                provider: "Anthropic".to_string(),
+                recommended_for: "Structured reporting narratives & tool workflows".to_string(),
+            },
+            AiModelOption {
+                id: "openai/gpt-4o-mini".to_string(),
+                label: "GPT-4o Mini (OpenAI via OpenRouter)".to_string(),
+                provider: "OpenAI".to_string(),
+                recommended_for: "Low-latency, cost-efficient lookups".to_string(),
+            },
+        ]
+    }
+
+    pub async fn get_config(
+        pool: &PgPool,
+        config: &AppConfig,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<AiChatConfigView, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "ai:chat").await?;
+        let _org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        let row = sqlx::query_as::<_, AiProviderConfigRow>(
+            r#"
+            SELECT id, tenant_id, organization_id, provider, default_model, api_key_encrypted,
+                   temperature, max_tokens, allow_tool_execution, custom_system_prompt,
+                   updated_by, created_at, updated_at
+            FROM ai_provider_configs
+            WHERE tenant_id = $1 AND organization_id = $2
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_optional(pool)
+        .await?;
+
+        Ok(Self::build_config_view(org_id, row.as_ref(), config))
+    }
+
+    pub async fn update_config(
+        pool: &PgPool,
+        config: &AppConfig,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        req: UpdateAiConfigRequest,
+    ) -> Result<AiChatConfigView, AppError> {
+        req.validate()
+            .map_err(|e| AppError::Validation(format!("Invalid AI configuration: {}", e)))?;
+        RbacService::require_permission(pool, ctx, Some(org_id), "ai:manage").await?;
+        let _org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        if let Some(temp) = req.temperature {
+            if temp < Decimal::ZERO || temp > Decimal::new(2, 0) {
+                return Err(AppError::Validation(
+                    "Temperature must be between 0.0 and 2.0".to_string(),
+                ));
+            }
+        }
+        if let Some(max_tokens) = req.max_tokens {
+            if !(128..=32768).contains(&max_tokens) {
+                return Err(AppError::Validation(
+                    "max_tokens must be between 128 and 32768".to_string(),
+                ));
+            }
+        }
+
+        let existing = sqlx::query_as::<_, AiProviderConfigRow>(
+            r#"
+            SELECT id, tenant_id, organization_id, provider, default_model, api_key_encrypted,
+                   temperature, max_tokens, allow_tool_execution, custom_system_prompt,
+                   updated_by, created_at, updated_at
+            FROM ai_provider_configs
+            WHERE tenant_id = $1 AND organization_id = $2
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_optional(pool)
+        .await?;
+
+        let next_model = req
+            .default_model
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| {
+                existing
+                    .as_ref()
+                    .map(|r| r.default_model.clone())
+                    .unwrap_or_else(|| config.openrouter_default_model.clone())
+            });
+
+        let next_key_enc = match req.api_key {
+            Some(raw) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(encrypt_secret(trimmed))
+                }
+            }
+            None => existing.as_ref().and_then(|r| r.api_key_encrypted.clone()),
+        };
+
+        let next_temp = req.temperature.unwrap_or_else(|| {
+            existing
+                .as_ref()
+                .map(|r| r.temperature)
+                .unwrap_or_else(|| Decimal::new(20, 2))
+        });
+        let next_max_tokens = req
+            .max_tokens
+            .unwrap_or_else(|| existing.as_ref().map(|r| r.max_tokens).unwrap_or(2048));
+        let next_allow_tools = req
+            .allow_tool_execution
+            .unwrap_or_else(|| existing.as_ref().map(|r| r.allow_tool_execution).unwrap_or(true));
+        let next_prompt = match req.custom_system_prompt {
+            Some(p) => {
+                let t = p.trim();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t.to_string())
+                }
+            }
+            None => existing.as_ref().and_then(|r| r.custom_system_prompt.clone()),
+        };
+
+        let mut tx = pool.begin().await?;
+        let saved = sqlx::query_as::<_, AiProviderConfigRow>(
+            r#"
+            INSERT INTO ai_provider_configs (
+                tenant_id, organization_id, provider, default_model, api_key_encrypted,
+                temperature, max_tokens, allow_tool_execution, custom_system_prompt, updated_by
+            )
+            VALUES ($1, $2, 'openrouter', $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (tenant_id, organization_id) DO UPDATE SET
+                default_model = EXCLUDED.default_model,
+                api_key_encrypted = EXCLUDED.api_key_encrypted,
+                temperature = EXCLUDED.temperature,
+                max_tokens = EXCLUDED.max_tokens,
+                allow_tool_execution = EXCLUDED.allow_tool_execution,
+                custom_system_prompt = EXCLUDED.custom_system_prompt,
+                updated_by = EXCLUDED.updated_by
+            RETURNING id, tenant_id, organization_id, provider, default_model, api_key_encrypted,
+                      temperature, max_tokens, allow_tool_execution, custom_system_prompt,
+                      updated_by, created_at, updated_at
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(&next_model)
+        .bind(&next_key_enc)
+        .bind(next_temp)
+        .bind(next_max_tokens)
+        .bind(next_allow_tools)
+        .bind(&next_prompt)
+        .bind(ctx.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        AuditService::record(
+            &mut *tx,
+            ctx,
+            AuditEvent {
+                organization_id: Some(org_id),
+                action: "ai_config.updated",
+                resource_type: "ai_provider_config",
+                resource_id: Some(saved.id),
+                previous_values: None,
+                new_values: Some(json!({
+                    "default_model": saved.default_model,
+                    "allow_tool_execution": saved.allow_tool_execution,
+                    "has_custom_api_key": saved.api_key_encrypted.is_some()
+                })),
+            },
+        )
+        .await?;
+
+        tx.commit().await?;
+        Ok(Self::build_config_view(org_id, Some(&saved), config))
+    }
+
+    pub async fn list_sessions(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<Vec<AiChatSession>, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "ai:chat").await?;
+        let _org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        let rows = sqlx::query_as::<_, AiChatSession>(
+            r#"
+            SELECT id, tenant_id, organization_id, user_id, title, model, created_at, updated_at
+            FROM ai_chat_sessions
+            WHERE tenant_id = $1 AND organization_id = $2 AND user_id = $3
+            ORDER BY updated_at DESC
+            LIMIT 50
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(ctx.user_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn get_session(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<AiChatSessionDetail, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "ai:chat").await?;
+        let _org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        let session = sqlx::query_as::<_, AiChatSession>(
+            r#"
+            SELECT id, tenant_id, organization_id, user_id, title, model, created_at, updated_at
+            FROM ai_chat_sessions
+            WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 AND user_id = $4
+            "#,
+        )
+        .bind(session_id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(ctx.user_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("AI chat session not found".to_string()))?;
+
+        let messages = sqlx::query_as::<_, AiChatMessage>(
+            r#"
+            SELECT id, session_id, tenant_id, organization_id, role, content,
+                   actions_executed, token_usage, model, created_at
+            FROM ai_chat_messages
+            WHERE session_id = $1 AND tenant_id = $2 AND organization_id = $3
+              AND role IN ('user', 'assistant')
+            ORDER BY created_at ASC
+            "#,
+        )
+        .bind(session.id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+
+        Ok(AiChatSessionDetail { session, messages })
+    }
+
+    pub async fn delete_session(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<(), AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "ai:chat").await?;
+        let _org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        let res = sqlx::query(
+            r#"
+            DELETE FROM ai_chat_sessions
+            WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 AND user_id = $4
+            "#,
+        )
+        .bind(session_id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(ctx.user_id)
+        .execute(pool)
+        .await?;
+
+        if res.rows_affected() == 0 {
+            return Err(AppError::NotFound("AI chat session not found".to_string()));
+        }
+        Ok(())
+    }
+
+    pub async fn send_message(
+        pool: &PgPool,
+        config: &AppConfig,
+        ctx: &AuthContext,
+        org_id: Uuid,
+        req: SendAiChatRequest,
+    ) -> Result<SendAiChatResponse, AppError> {
+        req.validate()
+            .map_err(|e| AppError::Validation(format!("Invalid chat message: {}", e)))?;
+        RbacService::require_permission(pool, ctx, Some(org_id), "ai:chat").await?;
+        let org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        let cfg_row = sqlx::query_as::<_, AiProviderConfigRow>(
+            r#"
+            SELECT id, tenant_id, organization_id, provider, default_model, api_key_encrypted,
+                   temperature, max_tokens, allow_tool_execution, custom_system_prompt,
+                   updated_by, created_at, updated_at
+            FROM ai_provider_configs
+            WHERE tenant_id = $1 AND organization_id = $2
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_optional(pool)
+        .await?;
+
+        let api_key = Self::resolve_api_key(cfg_row.as_ref(), config)?;
+        let model = req
+            .model
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| {
+                cfg_row
+                    .as_ref()
+                    .map(|r| r.default_model.clone())
+                    .unwrap_or_else(|| config.openrouter_default_model.clone())
+            });
+
+        let temperature = cfg_row
+            .as_ref()
+            .and_then(|r| r.temperature.to_string().parse::<f64>().ok())
+            .unwrap_or(0.2);
+        let max_tokens = cfg_row.as_ref().map(|r| r.max_tokens).unwrap_or(2048);
+        let org_allows_tools = cfg_row.as_ref().map(|r| r.allow_tool_execution).unwrap_or(true);
+        let allow_writes = req.execute_actions.unwrap_or(true) && org_allows_tools;
+
+        let mut session = if let Some(sid) = req.session_id {
+            sqlx::query_as::<_, AiChatSession>(
+                r#"
+                SELECT id, tenant_id, organization_id, user_id, title, model, created_at, updated_at
+                FROM ai_chat_sessions
+                WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 AND user_id = $4
+                "#,
+            )
+            .bind(sid)
+            .bind(ctx.tenant_id)
+            .bind(org_id)
+            .bind(ctx.user_id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or_else(|| AppError::NotFound("AI chat session not found".to_string()))?
+        } else {
+            let title = derive_session_title(&req.message);
+            sqlx::query_as::<_, AiChatSession>(
+                r#"
+                INSERT INTO ai_chat_sessions (tenant_id, organization_id, user_id, title, model)
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING id, tenant_id, organization_id, user_id, title, model, created_at, updated_at
+                "#,
+            )
+            .bind(ctx.tenant_id)
+            .bind(org_id)
+            .bind(ctx.user_id)
+            .bind(&title)
+            .bind(&model)
+            .fetch_one(pool)
+            .await?
+        };
+
+        let history = sqlx::query_as::<_, AiChatMessage>(
+            r#"
+            SELECT id, session_id, tenant_id, organization_id, role, content,
+                   actions_executed, token_usage, model, created_at
+            FROM ai_chat_messages
+            WHERE session_id = $1 AND tenant_id = $2 AND organization_id = $3
+              AND role IN ('user', 'assistant')
+            ORDER BY created_at DESC
+            LIMIT 16
+            "#,
+        )
+        .bind(session.id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+
+        let user_msg = sqlx::query_as::<_, AiChatMessage>(
+            r#"
+            INSERT INTO ai_chat_messages (
+                session_id, tenant_id, organization_id, role, content, model
+            )
+            VALUES ($1, $2, $3, 'user', $4, $5)
+            RETURNING id, session_id, tenant_id, organization_id, role, content,
+                      actions_executed, token_usage, model, created_at
+            "#,
+        )
+        .bind(session.id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(req.message.trim())
+        .bind(&model)
+        .fetch_one(pool)
+        .await?;
+
+        let user_perms = RbacService::get_effective_permissions(pool, ctx, Some(org_id)).await?;
+        let selected_tools = select_tools_for_user(
+            &user_perms,
+            ctx,
+            allow_writes,
+            &req.message,
+        );
+        let openai_tools: Vec<Value> = selected_tools
+            .iter()
+            .map(mcp_tool_to_openai_schema)
+            .collect();
+
+        let system_prompt = build_system_prompt(
+            &org,
+            ctx,
+            allow_writes,
+            cfg_row.as_ref().and_then(|r| r.custom_system_prompt.as_deref()),
+        );
+
+        let mut messages_payload: Vec<Value> = vec![json!({
+            "role": "system",
+            "content": system_prompt
+        })];
+        for msg in history.into_iter().rev() {
+            if !msg.content.trim().is_empty() {
+                messages_payload.push(json!({
+                    "role": msg.role,
+                    "content": msg.content
+                }));
+            }
+        }
+        messages_payload.push(json!({
+            "role": "user",
+            "content": req.message.trim()
+        }));
+
+        let mut actions_executed: Vec<AiActionTrace> = Vec::new();
+        let mut final_reply = String::new();
+        let mut latest_usage: Option<Value> = None;
+
+        for round in 0..MAX_TOOL_ROUNDS {
+            let mut body = json!({
+                "model": model,
+                "messages": messages_payload,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+            });
+            if !openai_tools.is_empty() && round < MAX_TOOL_ROUNDS - 1 {
+                body["tools"] = Value::Array(openai_tools.clone());
+                body["tool_choice"] = json!("auto");
+            }
+
+            let resp_json = call_openrouter(config, &api_key, &body).await?;
+            if let Some(usage) = resp_json.get("usage") {
+                latest_usage = Some(usage.clone());
+            }
+
+            let choice = resp_json
+                .get("choices")
+                .and_then(|c| c.as_array())
+                .and_then(|arr| arr.first())
+                .ok_or_else(|| {
+                    AppError::Validation("OpenRouter returned no completion choices".to_string())
+                })?;
+
+            let assistant_obj = choice.get("message").ok_or_else(|| {
+                AppError::Validation("OpenRouter response missing message object".to_string())
+            })?;
+
+            let content_text = extract_message_content(assistant_obj.get("content"));
+            let tool_calls = assistant_obj
+                .get("tool_calls")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+
+            if tool_calls.is_empty() {
+                final_reply = if content_text.trim().is_empty() {
+                    "Completed your request.".to_string()
+                } else {
+                    content_text
+                };
+                break;
+            }
+
+            // Append assistant tool_calls turn and execute each MCP tool safely using user's RBAC context
+            messages_payload.push(assistant_obj.clone());
+
+            for tc in tool_calls {
+                let tc_id = tc
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("call_1")
+                    .to_string();
+                let fn_name = tc
+                    .get("function")
+                    .and_then(|f| f.get("name"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let raw_args = tc
+                    .get("function")
+                    .and_then(|f| f.get("arguments"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("{}");
+
+                let mut parsed_args: Value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
+                inject_default_org_id(&selected_tools, &fn_name, &mut parsed_args, org_id);
+
+                let (success, tool_result_val) = if !is_tool_permitted(&selected_tools, &fn_name) {
+                    (
+                        false,
+                        json!({
+                            "error": format!("Tool '{}' is not permitted in current mode or for your RBAC role.", fn_name)
+                        }),
+                    )
+                } else {
+                    match call_tool(pool, ctx, &fn_name, parsed_args.clone()).await {
+                        Ok(val) => (true, val),
+                        Err(e) => (false, json!({ "error": e.to_string() })),
+                    }
+                };
+
+                let pretty_or_compact = serde_json::to_string(&tool_result_val)
+                    .unwrap_or_else(|_| "{}".to_string());
+                let preview = truncate_str(&pretty_or_compact, 320);
+
+                actions_executed.push(AiActionTrace {
+                    tool_name: fn_name.clone(),
+                    arguments: parsed_args,
+                    success,
+                    result_preview: preview,
+                });
+
+                messages_payload.push(json!({
+                    "role": "tool",
+                    "tool_call_id": tc_id,
+                    "content": truncate_str(&pretty_or_compact, 12000),
+                }));
+            }
+        }
+
+        if final_reply.is_empty() {
+            final_reply = "Executed requested financial operations. Review the tool execution trace above for exact details.".to_string();
+        }
+
+        let actions_json = serde_json::to_value(&actions_executed).unwrap_or_else(|_| json!([]));
+        let assistant_msg = sqlx::query_as::<_, AiChatMessage>(
+            r#"
+            INSERT INTO ai_chat_messages (
+                session_id, tenant_id, organization_id, role, content,
+                actions_executed, token_usage, model
+            )
+            VALUES ($1, $2, $3, 'assistant', $4, $5, $6, $7)
+            RETURNING id, session_id, tenant_id, organization_id, role, content,
+                      actions_executed, token_usage, model, created_at
+            "#,
+        )
+        .bind(session.id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .bind(&final_reply)
+        .bind(&actions_json)
+        .bind(&latest_usage)
+        .bind(&model)
+        .fetch_one(pool)
+        .await?;
+
+        session = sqlx::query_as::<_, AiChatSession>(
+            r#"
+            UPDATE ai_chat_sessions
+            SET model = $2, updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, tenant_id, organization_id, user_id, title, model, created_at, updated_at
+            "#,
+        )
+        .bind(session.id)
+        .bind(&model)
+        .fetch_one(pool)
+        .await?;
+
+        let mut tx = pool.begin().await?;
+        let tool_names: Vec<&str> = actions_executed
+            .iter()
+            .map(|a| a.tool_name.as_str())
+            .collect();
+        AuditService::record(
+            &mut *tx,
+            ctx,
+            AuditEvent {
+                organization_id: Some(org_id),
+                action: "ai_chat.completed",
+                resource_type: "ai_chat_session",
+                resource_id: Some(session.id),
+                previous_values: None,
+                new_values: Some(json!({
+                    "model": model,
+                    "execute_actions": allow_writes,
+                    "tools_invoked": tool_names,
+                })),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+
+        Ok(SendAiChatResponse {
+            session,
+            user_message: user_msg,
+            assistant_message: assistant_msg,
+            actions_executed,
+            model,
+            token_usage: latest_usage,
+        })
+    }
+
+    async fn ensure_org(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<Organization, AppError> {
+        sqlx::query_as::<_, Organization>(
+            r#"
+            SELECT id, tenant_id, name, code, legal_name, tax_id, country_code,
+                   functional_currency, status, archived_at, created_by, created_at, updated_at
+            FROM organizations
+            WHERE id = $1 AND tenant_id = $2
+            "#,
+        )
+        .bind(org_id)
+        .bind(ctx.tenant_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Organization not found".to_string()))
+    }
+
+    fn resolve_api_key(
+        row: Option<&AiProviderConfigRow>,
+        config: &AppConfig,
+    ) -> Result<String, AppError> {
+        if let Some(enc) = row.and_then(|r| r.api_key_encrypted.as_deref()) {
+            let dec = decrypt_secret(enc)?;
+            if !dec.trim().is_empty() {
+                return Ok(dec);
+            }
+        }
+        config.openrouter_api_key.clone().ok_or_else(|| {
+            AppError::Validation(
+                "OpenRouter API key is not configured. Set OPENROUTER_API_KEY in environment or save one in AI Assistant settings."
+                    .to_string(),
+            )
+        })
+    }
+
+    fn build_config_view(
+        org_id: Uuid,
+        row: Option<&AiProviderConfigRow>,
+        config: &AppConfig,
+    ) -> AiChatConfigView {
+        let org_secret = row
+            .and_then(|r| r.api_key_encrypted.as_deref())
+            .and_then(|enc| decrypt_secret(enc).ok())
+            .filter(|s| !s.trim().is_empty());
+
+        let (has_api_key, key_source, key_hint) = if let Some(secret) = org_secret {
+            (true, "organization".to_string(), Some(mask_key(&secret)))
+        } else if let Some(env_key) = config.openrouter_api_key.as_deref() {
+            (true, "environment".to_string(), Some(mask_key(env_key)))
+        } else {
+            (false, "none".to_string(), None)
+        };
+
+        AiChatConfigView {
+            organization_id: org_id,
+            provider: row
+                .map(|r| r.provider.clone())
+                .unwrap_or_else(|| "openrouter".to_string()),
+            default_model: row
+                .map(|r| r.default_model.clone())
+                .unwrap_or_else(|| config.openrouter_default_model.clone()),
+            has_api_key,
+            key_source,
+            key_hint,
+            temperature: row
+                .map(|r| r.temperature)
+                .unwrap_or_else(|| Decimal::new(20, 2)),
+            max_tokens: row.map(|r| r.max_tokens).unwrap_or(2048),
+            allow_tool_execution: row.map(|r| r.allow_tool_execution).unwrap_or(true),
+            custom_system_prompt: row.and_then(|r| r.custom_system_prompt.clone()),
+            available_models: Self::available_models(),
+            updated_at: row.map(|r| r.updated_at),
+        }
+    }
+}
+
+fn mask_key(secret: &str) -> String {
+    let trimmed = secret.trim();
+    if trimmed.len() <= 10 {
+        return "••••••••".to_string();
+    }
+    let prefix = &trimmed[..8.min(trimmed.len())];
+    let suffix = &trimmed[trimmed.len().saturating_sub(4)..];
+    format!("{}••••{}", prefix, suffix)
+}
+
+fn derive_session_title(message: &str) -> String {
+    let single_line = message
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if single_line.chars().count() <= 68 {
+        single_line
+    } else {
+        let mut s: String = single_line.chars().take(65).collect();
+        s.push_str("...");
+        s
+    }
+}
+
+fn is_read_only_permission(perm: &str) -> bool {
+    perm.ends_with(":read")
+        || perm.ends_with(":list")
+        || perm.ends_with(":export")
+}
+
+fn select_tools_for_user(
+    user_perms: &[String],
+    ctx: &AuthContext,
+    allow_writes: bool,
+    prompt: &str,
+) -> Vec<McpToolDefinition> {
+    let all_tools = list_tool_definitions();
+    let lower_prompt = prompt.to_ascii_lowercase();
+    let core_set: HashSet<&'static str> = CORE_FINANCE_TOOLS.iter().copied().collect();
+
+    let mut permitted: Vec<McpToolDefinition> = all_tools
+        .into_iter()
+        .filter(|t| {
+            let Some(perm) = required_permission_for_tool(t.name) else {
+                return false;
+            };
+            if !ctx.token_allows_scope(perm) {
+                return false;
+            }
+            if !ctx.is_super_admin && !user_perms.iter().any(|ep| ep == perm) {
+                return false;
+            }
+            if !allow_writes && !is_read_only_permission(perm) {
+                return false;
+            }
+            true
+        })
+        .collect();
+
+    // Prioritize core accounting tools + prompt-matched domain tools within MAX_TOOLS_IN_REQUEST
+    permitted.sort_by_key(|t| {
+        let is_core = core_set.contains(t.name);
+        let keyword_hit = t
+            .name
+            .split('_')
+            .any(|part| part.len() >= 3 && lower_prompt.contains(part));
+        match (keyword_hit, is_core) {
+            (true, _) => 0,
+            (false, true) => 1,
+            (false, false) => 2,
+        }
+    });
+    permitted.truncate(MAX_TOOLS_IN_REQUEST);
+    permitted
+}
+
+fn is_tool_permitted(selected: &[McpToolDefinition], name: &str) -> bool {
+    selected.iter().any(|t| t.name == name)
+}
+
+fn mcp_tool_to_openai_schema(tool: &McpToolDefinition) -> Value {
+    let mut params = tool.input_schema.clone();
+    if let Some(obj) = params.as_object_mut() {
+        obj.entry("type").or_insert_with(|| json!("object"));
+        obj.entry("properties").or_insert_with(|| json!({}));
+    }
+    json!({
+        "type": "function",
+        "function": {
+            "name": tool.name,
+            "description": tool.description,
+            "parameters": params
+        }
+    })
+}
+
+fn inject_default_org_id(
+    selected: &[McpToolDefinition],
+    tool_name: &str,
+    args: &mut Value,
+    org_id: Uuid,
+) {
+    let expects_org = selected.iter().any(|t| {
+        t.name == tool_name
+            && t.input_schema
+                .get("properties")
+                .and_then(|p| p.get("organization_id"))
+                .is_some()
+    });
+    if expects_org {
+        if let Some(obj) = args.as_object_mut() {
+            obj.entry("organization_id")
+                .or_insert_with(|| json!(org_id.to_string()));
+        }
+    }
+}
+
+fn build_system_prompt(
+    org: &Organization,
+    ctx: &AuthContext,
+    allow_writes: bool,
+    custom_prompt: Option<&str>,
+) -> String {
+    let mode_line = if allow_writes {
+        "Mode: Read & Action Execution enabled (subject to user's RBAC permissions, double-entry balancing, closed accounting period protections, and approval workflows)."
+    } else {
+        "Mode: Read-Only Financial Q&A (do not attempt create/update/post/pay actions; only query reports and records)."
+    };
+    let today = Utc::now().format("%Y-%m-%d");
+    let mut prompt = format!(
+        "You are LedgerAI Assistant, an expert AI financial analyst & accounting copilot integrated directly into the user's live double-entry accounting workspace.\n\
+         Active Organization: {name} (Code: {code}, ID: {id}, Base Currency: {currency}, Country: {country})\n\
+         Authenticated User: {email}\n\
+         Current Date: {today}\n\
+         {mode}\n\n\
+         Operating Rules:\n\
+         1. Always call tools to read real balances, statements, invoices, bills, journals, tax codes, bank transactions, inventory, payroll, or audit items before quoting numbers.\n\
+         2. When calling organization-scoped tools, pass organization_id=\"{id}\".\n\
+         3. Never fabricate account balances, IDs, or transaction results. If a tool returns an error or missing permission, explain it transparently.\n\
+         4. For accounting actions (e.g., creating customers, invoices, bills, journals, quotes, FX conversions), verify inputs carefully and report the created numbers/IDs/statuses returned by the tool.\n\
+         5. Keep financial answers clear, structured with clean Markdown tables or bullet points where helpful, and state amounts with currency codes.",
+        name = org.name,
+        code = org.code,
+        id = org.id,
+        currency = org.functional_currency,
+        country = org.country_code,
+        email = ctx.email,
+        today = today,
+        mode = mode_line
+    );
+
+    if let Some(custom) = custom_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        prompt.push_str("\n\nOrganization Custom Instructions:\n");
+        prompt.push_str(custom);
+    }
+    prompt
+}
+
+async fn call_openrouter(
+    config: &AppConfig,
+    api_key: &str,
+    payload: &Value,
+) -> Result<Value, AppError> {
+    let url = format!("{}/chat/completions", config.openrouter_base_url);
+    let body_bytes = serde_json::to_vec(payload)
+        .map_err(|e| AppError::Internal(format!("Failed to serialize AI request: {}", e)))?;
+
+    let headers = vec![
+        ("Content-Type".to_string(), "application/json".to_string()),
+        ("Authorization".to_string(), format!("Bearer {}", api_key)),
+        ("HTTP-Referer".to_string(), config.openrouter_site_url.clone()),
+        ("X-Title".to_string(), config.openrouter_site_name.clone()),
+        ("Accept-Encoding".to_string(), "identity".to_string()),
+    ];
+
+    let resp = send_request(
+        Method::POST,
+        &url,
+        headers,
+        Some(body_bytes),
+        Duration::from_secs(60),
+    )
+    .await?;
+
+    let parsed: Value = serde_json::from_slice(&resp.body).unwrap_or_else(|_| {
+        json!({
+            "error": {
+                "message": String::from_utf8_lossy(&resp.body).to_string()
+            }
+        })
+    });
+
+    if !(200..300).contains(&resp.status) {
+        let err_msg = parsed
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+            .unwrap_or("OpenRouter request failed");
+        let sanitized = err_msg.replace(api_key, "[REDACTED]");
+        if resp.status == 402 {
+            return Err(AppError::Validation(format!(
+                "OpenRouter API error (402): {} — Switch model to 'openrouter/free' for free-tier keys or add credits on openrouter.ai.",
+                sanitized
+            )));
+        }
+        return Err(AppError::Validation(format!(
+            "OpenRouter API error ({}): {}",
+            resp.status, sanitized
+        )));
+    }
+
+    Ok(parsed)
+}
+
+fn extract_message_content(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn truncate_str(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_string()
+    } else {
+        let mut out: String = s.chars().take(max_chars).collect();
+        out.push_str("...[truncated]");
+        out
+    }
+}

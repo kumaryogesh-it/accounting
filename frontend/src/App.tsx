@@ -28,6 +28,7 @@ import { PayrollPage } from "./pages/PayrollPage";
 import { TaxationPage } from "./pages/TaxationPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
+import { AiAssistantPage } from "./pages/AiAssistantPage";
 import { TeamPage } from "./pages/TeamPage";
 import { McpPage } from "./pages/McpPage";
 import { AuditPage } from "./pages/AuditPage";
@@ -111,6 +112,7 @@ export function App() {
                     <Route path="organizations/:id" element={<OrganizationDetailPage />} />
                     <Route path="team" element={<TeamPage />} />
                     <Route path="mcp" element={<McpPage />} />
+                    <Route path="assistant" element={<AiAssistantPage />} />
                     <Route path="integrations" element={<IntegrationsPage />} />
                     <Route path="audit" element={<AuditPage />} />
                     <Route path="errors" element={<ErrorLogsPage />} />

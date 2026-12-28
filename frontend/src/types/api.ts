@@ -2096,3 +2096,70 @@ export interface IndiaEInvoiceRecord {
   status: string;
   created_at: string;
 }
+
+export interface AiModelOption {
+  id: string;
+  label: string;
+  provider: string;
+  recommended_for: string;
+}
+
+export interface AiChatConfigView {
+  organization_id: string;
+  provider: string;
+  default_model: string;
+  has_api_key: boolean;
+  key_source: string;
+  key_hint: string | null;
+  temperature: string;
+  max_tokens: number;
+  allow_tool_execution: boolean;
+  custom_system_prompt: string | null;
+  available_models: AiModelOption[];
+  updated_at: string | null;
+}
+
+export interface AiChatSession {
+  id: string;
+  tenant_id: string;
+  organization_id: string;
+  user_id: string;
+  title: string;
+  model: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiActionTrace {
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  success: boolean;
+  result_preview: string;
+}
+
+export interface AiChatMessage {
+  id: string;
+  session_id: string;
+  tenant_id: string;
+  organization_id: string;
+  role: "user" | "assistant" | string;
+  content: string;
+  actions_executed: AiActionTrace[];
+  token_usage: Record<string, unknown> | null;
+  model: string | null;
+  created_at: string;
+}
+
+export interface AiChatSessionDetail {
+  session: AiChatSession;
+  messages: AiChatMessage[];
+}
+
+export interface SendAiChatResponse {
+  session: AiChatSession;
+  user_message: AiChatMessage;
+  assistant_message: AiChatMessage;
+  actions_executed: AiActionTrace[];
+  model: string;
+  token_usage: Record<string, unknown> | null;
+}

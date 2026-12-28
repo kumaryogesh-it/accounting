@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod ai_chat;
 pub mod assets_budgets;
 pub mod audit;
 pub mod auth;
@@ -889,7 +890,24 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         // Error Logs
         .route("/error-logs", get(error_logs::list))
         .route("/error-logs/client", post(error_logs::ingest_client))
-        .route("/error-logs/{id}/resolve", post(error_logs::resolve));
+        .route("/error-logs/{id}/resolve", post(error_logs::resolve))
+        // AI Assistant (OpenRouter Chat & Tool Execution)
+        .route(
+            "/organizations/{org_id}/ai/config",
+            get(ai_chat::get_config).patch(ai_chat::update_config),
+        )
+        .route(
+            "/organizations/{org_id}/ai/sessions",
+            get(ai_chat::list_sessions),
+        )
+        .route(
+            "/organizations/{org_id}/ai/sessions/{session_id}",
+            get(ai_chat::get_session).delete(ai_chat::delete_session),
+        )
+        .route(
+            "/organizations/{org_id}/ai/chat",
+            post(ai_chat::send_message),
+        );
 
     Router::new()
         .route("/health", get(health::liveness))

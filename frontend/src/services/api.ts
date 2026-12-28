@@ -4,6 +4,9 @@ import type {
   AccountingPeriod,
   AccountingSummary,
   AgingReport,
+  AiChatConfigView,
+  AiChatSession,
+  AiChatSessionDetail,
   ApplyBankRulesResult,
   AuditLog,
   AuditProvenanceChain,
@@ -113,6 +116,7 @@ import type {
   WorkflowRule,
   ImportJobResult,
   ImportPreviewResult,
+  SendAiChatResponse,
 } from "../types/api";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -2628,6 +2632,51 @@ export const api = {
     }
   ) =>
     request<IndiaEInvoiceRecord>(`/api/v1/organizations/${orgId}/india/einvoices/generate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  // AI Assistant (OpenRouter Chat & Tool Execution)
+  getAiConfig: (orgId: string) =>
+    request<AiChatConfigView>(`/api/v1/organizations/${orgId}/ai/config`),
+
+  updateAiConfig: (
+    orgId: string,
+    body: {
+      default_model?: string;
+      api_key?: string;
+      temperature?: string;
+      max_tokens?: number;
+      allow_tool_execution?: boolean;
+      custom_system_prompt?: string;
+    }
+  ) =>
+    request<AiChatConfigView>(`/api/v1/organizations/${orgId}/ai/config`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  listAiSessions: (orgId: string) =>
+    request<AiChatSession[]>(`/api/v1/organizations/${orgId}/ai/sessions`),
+
+  getAiSession: (orgId: string, sessionId: string) =>
+    request<AiChatSessionDetail>(`/api/v1/organizations/${orgId}/ai/sessions/${sessionId}`),
+
+  deleteAiSession: (orgId: string, sessionId: string) =>
+    request<void>(`/api/v1/organizations/${orgId}/ai/sessions/${sessionId}`, {
+      method: "DELETE",
+    }),
+
+  sendAiChat: (
+    orgId: string,
+    body: {
+      session_id?: string;
+      message: string;
+      model?: string;
+      execute_actions?: boolean;
+    }
+  ) =>
+    request<SendAiChatResponse>(`/api/v1/organizations/${orgId}/ai/chat`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

@@ -21,8 +21,10 @@ use crate::auth::service::{AuthService, CreateMcpTokenRequest};
 use crate::common::{
     context::AuthContext, error::AppError, export::encode_base64, pagination::PaginationParams,
 };
+use crate::config::AppConfig;
 use crate::mcp::{permissions::required_permission_for_tool, protocol::McpToolDefinition};
 use crate::modules::{
+    ai_chat::{model::SendAiChatRequest, service::AiChatService},
     audit::{
         model::{AuditLogFilter, UpsertWorkpaperRequest},
         service::AuditService,
@@ -400,6 +402,46 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "ai_chat_config_get",
+            description: "Inspect the active OpenRouter AI configuration, model options, and key availability for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "ai_chat_sessions_list",
+            description: "List recent AI financial assistant chat sessions for the user in an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "ai_chat_ask",
+            description: "Ask the OpenRouter AI Financial Assistant a question or request an authorized accounting task.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "message"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "session_id": { "type": "string", "format": "uuid" },
+                    "message": { "type": "string" },
+                    "model": { "type": "string" },
+                    "execute_actions": { "type": "boolean", "default": true }
+                },
+                "additionalProperties": false
+            }),
+        },
     ];
     defs.extend(accounting::accounting_tool_definitions());
     defs.extend(billing::billing_tool_definitions());
@@ -499,6 +541,15 @@ struct McpTokenRevokeArg {
 struct AuditPackExportArg {
     organization_id: Uuid,
     format: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AiChatAskArg {
+    organization_id: Uuid,
+    session_id: Option<Uuid>,
+    message: String,
+    model: Option<String>,
+    execute_actions: Option<bool>,
 }
 
 fn default_page() -> i64 {
@@ -742,6 +793,35 @@ pub async fn call_tool(
         "error_log_resolve" => {
             let args: ErrorResolveArg = parse_args(arguments)?;
             let res = ErrorLogService::resolve(pool, ctx, args.error_log_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "ai_chat_config_get" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let cfg = AppConfig::from_env().map_err(|e| AppError::Internal(e.to_string()))?;
+            let res = AiChatService::get_config(pool, &cfg, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "ai_chat_sessions_list" => {
+            let args: OrgIdArg = parse_args(arguments)?;
+            let res = AiChatService::list_sessions(pool, ctx, args.organization_id).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "ai_chat_ask" => {
+            let args: AiChatAskArg = parse_args(arguments)?;
+            let cfg = AppConfig::from_env().map_err(|e| AppError::Internal(e.to_string()))?;
+            let res = Box::pin(AiChatService::send_message(
+                pool,
+                &cfg,
+                ctx,
+                args.organization_id,
+                SendAiChatRequest {
+                    session_id: args.session_id,
+                    message: args.message,
+                    model: args.model,
+                    execute_actions: args.execute_actions,
+                },
+            ))
+            .await?;
             Ok(serde_json::to_value(res).unwrap_or(Value::Null))
         }
         other => {

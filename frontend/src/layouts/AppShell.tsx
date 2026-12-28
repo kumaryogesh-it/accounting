@@ -30,6 +30,7 @@ import {
   Receipt,
   Scale,
   Search,
+  Sparkles,
   Sun,
   Truck,
   Users,
@@ -42,6 +43,7 @@ import { useTheme } from "../hooks/useTheme";
 import { api } from "../services/api";
 import { SUPPORTED_LOCALES, type LocaleKey } from "../localization/translations";
 import { Badge, buttonClasses } from "../components/ui";
+import { AiChatPanel } from "../components/AiChatPanel";
 
 export function AppShell() {
   const { me, logout, hasPermission, switchTenant } = useAuth();
@@ -53,15 +55,20 @@ export function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCommandOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setAiDrawerOpen((prev) => !prev);
       } else if (e.key === "Escape") {
         setCommandOpen(false);
         setMobileMenuOpen(false);
+        setAiDrawerOpen(false);
       }
     };
     window.addEventListener("keydown", handler);
@@ -78,6 +85,12 @@ export function AppShell() {
       heading: "Overview",
       items: [
         { to: "/", label: t.nav.dashboard, icon: LayoutDashboard, show: true },
+        {
+          to: "/assistant",
+          label: t.nav.assistant,
+          icon: Sparkles,
+          show: hasPermission("ai:chat"),
+        },
         {
           to: "/vouchers",
           label: t.nav.vouchers,
@@ -459,6 +472,18 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {hasPermission("ai:chat") && (
+              <button
+                type="button"
+                onClick={() => setAiDrawerOpen((prev) => !prev)}
+                aria-label="Open AI Financial Chat"
+                title="Ask LedgerAI Assistant (Cmd/Ctrl + J)"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-brand-300/70 dark:border-brand-500/40 bg-gradient-to-r from-brand-500/10 via-indigo-500/10 to-violet-500/10 text-xs font-semibold text-brand-700 dark:text-brand-300 hover:from-brand-500/20 hover:to-violet-500/20 transition-all shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-brand-500" />
+                <span className="hidden sm:inline">Ask AI</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
@@ -509,6 +534,22 @@ export function AppShell() {
       </div>
 
       {/* Quick Command Palette */}
+      {aiDrawerOpen && hasPermission("ai:chat") && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[1px] flex justify-end"
+          onClick={() => setAiDrawerOpen(false)}
+          role="dialog"
+          aria-label="AI Financial Chat Drawer"
+        >
+          <div
+            className="w-full max-w-[520px] h-full bg-[var(--bg-surface)] border-l border-[var(--border-subtle)] shadow-modal animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <AiChatPanel mode="drawer" onClose={() => setAiDrawerOpen(false)} />
+          </div>
+        </div>
+      )}
+
       {commandOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-start justify-center pt-[14vh] p-4"

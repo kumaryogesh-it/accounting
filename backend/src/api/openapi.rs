@@ -26,6 +26,10 @@ use crate::modules::{
         InvoiceDetail, InvoiceLine, InvoiceLineInput, PaymentRecord, RecordInvoicePaymentRequest,
         UpdateCustomerRequest, UpdateInvoiceRequest,
     },
+    ai_chat::model::{
+        AiActionTrace, AiChatConfigView, AiChatMessage, AiChatSession, AiChatSessionDetail,
+        AiModelOption, SendAiChatRequest, SendAiChatResponse, UpdateAiConfigRequest,
+    },
     audit::model::{
         AuditControlCheck, AuditFinding, AuditLog, AuditProvenanceChain, AuditWorkbenchReport,
         AuditWorkpaper, ProvenanceJournalSummary, UpsertWorkpaperRequest,
@@ -444,6 +448,12 @@ impl Modify for BearerSecurityAddon {
         crate::api::zoho_suite::reconcile_gstr2b,
         crate::api::zoho_suite::list_einvoices,
         crate::api::zoho_suite::generate_einvoice,
+        crate::api::ai_chat::get_config,
+        crate::api::ai_chat::update_config,
+        crate::api::ai_chat::list_sessions,
+        crate::api::ai_chat::get_session,
+        crate::api::ai_chat::delete_session,
+        crate::api::ai_chat::send_message,
     ),
     components(
         schemas(
@@ -781,6 +791,15 @@ impl Modify for BearerSecurityAddon {
             Gstr2bReconciliationDetail,
             IndiaEInvoiceRecord,
             GenerateIndiaComplianceDocRequest,
+            AiModelOption,
+            AiChatConfigView,
+            UpdateAiConfigRequest,
+            AiChatSession,
+            AiActionTrace,
+            AiChatMessage,
+            AiChatSessionDetail,
+            SendAiChatRequest,
+            SendAiChatResponse,
         )
     )
 )]
