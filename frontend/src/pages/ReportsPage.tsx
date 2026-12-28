@@ -914,7 +914,8 @@ export function ReportsPage() {
                     title={sec.title}
                     action={<Badge variant="neutral">{cashFlow.method} method</Badge>}
                   />
-                  <Table>
+                  <div className="overflow-x-auto">
+                    <Table>
                     <Tbody>
                       {sec.lines.map((line, idx) => (
                         <Tr
@@ -955,6 +956,7 @@ export function ReportsPage() {
                       </Tr>
                     </Tfoot>
                   </Table>
+                  </div>
                 </Card>
               ))}
             </>
@@ -1242,7 +1244,8 @@ export function ReportsPage() {
         {loadingDrillDown ? (
           <div className="p-6 text-sm text-[var(--text-muted)]">Loading ledger entries...</div>
         ) : (
-          <Table>
+          <div className="overflow-x-auto">
+            <Table>
             <Thead className="sticky top-0">
               <Tr>
                 <Th>Date</Th>
@@ -1288,6 +1291,7 @@ export function ReportsPage() {
               )}
             </Tbody>
           </Table>
+          </div>
         )}
       </Modal>
     </div>

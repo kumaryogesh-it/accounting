@@ -45,6 +45,7 @@ export function AuthPage() {
   };
 
   const handleDemoLogin = async () => {
+    if (demoLoading) return;
     setErrorMsg(null);
     setDemoLoading(true);
     try {
@@ -53,7 +54,7 @@ export function AuthPage() {
         password: "DemoPass123!",
       });
       onAuthSuccess(res);
-      navigate("/");
+      navigate("/", { replace: true });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : "Demo sign in failed");
     } finally {
@@ -206,6 +207,7 @@ export function AuthPage() {
                   type="button"
                   variant="outline"
                   loading={demoLoading}
+                  disabled={demoLoading || loginForm.formState.isSubmitting}
                   onClick={() => void handleDemoLogin()}
                   className="w-full"
                   size="md"

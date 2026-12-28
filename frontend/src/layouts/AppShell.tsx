@@ -284,7 +284,7 @@ export function AppShell() {
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+      <nav className="flex-1 px-3 py-4 pb-8 space-y-5 overflow-y-auto">
         {navSections.map((section) => (
           <div key={section.heading} className="space-y-1">
             <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -375,12 +375,12 @@ export function AppShell() {
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 sticky top-0 z-30 bg-white/95 dark:bg-[#0d111b]/95 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation"
-              className="lg:hidden p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="lg:hidden p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -395,7 +395,7 @@ export function AppShell() {
                     void switchTenant(nextId);
                   }
                 }}
-                className="hidden sm:inline-block min-w-0 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-slate-100/80 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium max-w-[165px] truncate focus:outline-none focus:border-brand-500"
+                className="hidden sm:inline-block shrink-0 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-slate-100/80 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium max-w-[200px] truncate focus:outline-none focus:border-brand-500"
               >
                 {me?.available_tenants.map((ws) => (
                   <option key={ws.id} value={ws.id}>
@@ -404,7 +404,7 @@ export function AppShell() {
                 ))}
               </select>
             ) : (
-              <span className="hidden sm:inline-flex px-2.5 py-1 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium truncate max-w-[140px]">
+              <span className="hidden sm:inline-flex shrink-0 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[var(--text-secondary)] text-xs font-medium whitespace-nowrap">
                 {me?.tenant.name}
               </span>
             )}
@@ -414,7 +414,7 @@ export function AppShell() {
                 aria-label="Active Organization"
                 value={activeOrgId ?? ""}
                 onChange={(e) => setActiveOrgId(e.target.value)}
-                className="min-w-0 px-2.5 sm:px-3 py-1.5 border border-[var(--border-subtle)] rounded-lg text-xs sm:text-sm font-medium text-[var(--text-primary)] bg-[var(--bg-surface)] max-w-[165px] sm:max-w-xs truncate focus:outline-none focus:border-brand-500"
+                className="min-w-0 flex-1 sm:flex-initial px-2.5 sm:px-3 py-1.5 border border-[var(--border-subtle)] rounded-lg text-xs sm:text-sm font-medium text-[var(--text-primary)] bg-[var(--bg-surface)] max-w-[200px] sm:max-w-[340px] lg:max-w-[400px] truncate focus:outline-none focus:border-brand-500"
               >
                 {organizations.map((org) => (
                   <option key={org.id} value={org.id}>
@@ -423,13 +423,13 @@ export function AppShell() {
                 ))}
               </select>
             ) : (
-              <span className="text-xs text-[var(--text-muted)]">No active company selected</span>
+              <span className="text-xs text-[var(--text-muted)] truncate">No active company selected</span>
             )}
 
             {hasPermission("organization:create") && (
               <NavLink
                 to="/organizations?create=1"
-                className={`hidden sm:inline-flex ${buttonClasses("outline", "sm", "border-brand-200 dark:border-brand-500/30 bg-brand-50/70 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 hover:bg-brand-100/80 dark:hover:bg-brand-500/25")}`}
+                className={`hidden sm:inline-flex shrink-0 whitespace-nowrap ${buttonClasses("outline", "sm", "border-brand-200 dark:border-brand-500/30 bg-brand-50/70 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 hover:bg-brand-100/80 dark:hover:bg-brand-500/25")}`}
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Company
@@ -441,7 +441,7 @@ export function AppShell() {
               if (!demoTenant) return null;
               if (me?.tenant.slug === "demo-sandbox") {
                 return (
-                  <Badge variant="brand" dot className="hidden md:inline-flex">
+                  <Badge variant="brand" dot className="hidden xl:inline-flex shrink-0 whitespace-nowrap">
                     Demo Explorer
                   </Badge>
                 );
@@ -450,7 +450,7 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => void switchTenant(demoTenant.id)}
-                  className={`hidden md:inline-flex ${buttonClasses("outline", "sm", "border-amber-300 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80")}`}
+                  className={`hidden lg:inline-flex shrink-0 whitespace-nowrap ${buttonClasses("outline", "sm", "border-amber-300 dark:border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80")}`}
                 >
                   Explore Demo
                 </button>
@@ -459,6 +459,14 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Quick jump"
+              className="md:hidden p-2 rounded-lg border border-[var(--border-subtle)] bg-slate-50/70 dark:bg-white/[0.04] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Search className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => setCommandOpen(true)}

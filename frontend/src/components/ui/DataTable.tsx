@@ -105,7 +105,7 @@ export function Th({
   const alignCls =
     align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
   return (
-    <th className={`px-4 py-3 font-semibold select-none ${alignCls} ${className}`} {...rest}>
+    <th className={`px-2.5 sm:px-3.5 py-2.5 font-semibold select-none ${alignCls} ${className}`} {...rest}>
       {children}
     </th>
   );
@@ -120,7 +120,7 @@ export function Td({
   const alignCls =
     align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
   return (
-    <td className={`px-4 py-3 ${alignCls} ${className}`} {...rest}>
+    <td className={`px-2.5 sm:px-3.5 py-2.5 ${alignCls} ${className}`} {...rest}>
       {children}
     </td>
   );
@@ -250,7 +250,7 @@ export function DataTable<T>({
                   return (
                     <th
                       key={col.key}
-                      className={`px-4 py-3 font-semibold select-none ${
+                      className={`px-2.5 sm:px-3.5 py-2.5 font-semibold select-none ${
                         col.align === "right" ? "text-right" : "text-left"
                       } ${sortable ? "cursor-pointer hover:text-[var(--text-primary)]" : ""}`}
                       onClick={() => sortable && toggleSort(col.key)}
@@ -291,7 +291,7 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-4 py-3 ${
+                      className={`px-2.5 sm:px-3.5 py-2.5 ${
                         col.align === "right" ? "text-right" : "text-left"
                       } ${col.className ?? ""}`}
                     >

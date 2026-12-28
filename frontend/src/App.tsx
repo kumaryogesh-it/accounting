@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { ActiveOrgProvider } from "./hooks/useActiveOrg";
@@ -33,7 +34,24 @@ import { AuditPage } from "./pages/AuditPage";
 import { ErrorLogsPage } from "./pages/ErrorLogsPage";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [pathname]);
+  return null;
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { me, isLoading } = useAuth();
@@ -58,6 +76,7 @@ export function App() {
           <AuthProvider>
             <ActiveOrgProvider>
               <BrowserRouter>
+                <ScrollToTop />
                 <Routes>
                   <Route path="/auth" element={<AuthPage />} />
                   <Route

@@ -640,8 +640,8 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <TableContainer className="lg:col-span-2 min-w-0">
+      <div className="grid grid-cols-1 2xl:grid-cols-3 gap-6 items-start">
+        <TableContainer className="2xl:col-span-2 min-w-0">
           {isLoading ? (
             <TableSkeleton rows={5} columns={7} />
           ) : !invoices || invoices.items.length === 0 ? (

@@ -393,13 +393,13 @@ export function IntegrationsPage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {filteredProviders.map((p) => (
-            <Card key={p.provider} className="p-4 flex flex-col justify-between gap-3 hover:shadow-card-hover transition-all">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-semibold text-[var(--text-primary)] text-sm">
+            <Card key={p.provider} className="p-4 flex flex-col justify-between gap-3 hover:shadow-card-hover transition-all min-w-0">
+              <div className="min-w-0">
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <h2 className="font-semibold text-[var(--text-primary)] text-sm min-w-0 break-words leading-snug">
                     {p.display_name}
                   </h2>
-                  <Badge variant="neutral">
+                  <Badge variant="neutral" className="shrink-0">
                     <span className="font-mono">{p.auth_type}</span>
                   </Badge>
                 </div>

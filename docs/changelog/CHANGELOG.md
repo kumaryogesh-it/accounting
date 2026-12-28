@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2] - Navigation Smoothness, Scroll Reset, Auth Redirect & Layout Alignment (2026-12-28)
+
+### Fixed
+- **Auth Redirect Race Condition** ([useAuth.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useAuth.tsx), [AuthPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AuthPage.tsx)): Held synchronous `fallbackMe` state on `onAuthSuccess` so `ProtectedRoute` never bounces back to `/auth` when signing in via **Explore Shared Demo Company**, logging in, registering, or switching workspaces, and guarded duplicate login clicks.
+- **Route Scroll Reset & Query Caching** ([App.tsx](file:///Users/tekhne/web/accounting/frontend/src/App.tsx)): Added `ScrollToTop` on `pathname` changes so desktop and mobile route switches always land cleanly at the top, and configured `QueryClient` defaults (`staleTime: 30_000`, `gcTime: 5 * 60_000`, `refetchOnWindowFocus: false`) to eliminate redundant refetches when navigating back and forth across modules and tabs.
+- **Top Header Truncation, Mobile Quick Jump & Table Overflow** ([AppShell.tsx](file:///Users/tekhne/web/accounting/frontend/src/layouts/AppShell.tsx), [DataTable.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ui/DataTable.tsx), [IntegrationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.tsx), [InvoicesPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/InvoicesPage.tsx), [BillsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/BillsPage.tsx), [ReportsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/ReportsPage.tsx)): Fixed `"Demo Sandbox"` header clipping and expanded Active Organization selector width, added mobile Quick Jump button (`aria-label="Quick jump"`) and bottom sidebar nav clearance (`pb-8`), wrapped DATEV `oauth2_pkce` connector card headers cleanly, tightened responsive table cell padding, moved invoice/bill 2/3 split to `2xl:grid-cols-3`, and wrapped remaining Cash Flow & ledger drill-down tables in `overflow-x-auto`.
+
 ## [0.22.1] - Migration Completeness Audit & Fresh Database Parity Verification (2026-12-28)
 
 ### Audited & Updated

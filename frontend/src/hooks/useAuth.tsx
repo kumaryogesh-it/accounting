@@ -22,6 +22,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [hasToken, setHasToken] = useState<boolean>(() => Boolean(getStoredAccessToken()));
+  const [fallbackMe, setFallbackMe] = useState<MeResponse | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["auth", "me"],
@@ -31,12 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   const onAuthSuccess = (res: AuthResponse) => {
-    void queryClient.cancelQueries();
-    queryClient.clear();
-    localStorage.removeItem("accounting_active_org_id");
-    setStoredTokens(res.access_token, res.refresh_token);
-    setHasToken(true);
-    queryClient.setQueryData(["auth", "me"], {
+    const nextMe: MeResponse = {
       user: res.user,
       tenant: res.tenant,
       permissions: res.permissions,
@@ -48,7 +44,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           role_slug: "org_admin",
         },
       ],
-    } satisfies MeResponse);
+    };
+    localStorage.removeItem("accounting_active_org_id");
+    setStoredTokens(res.access_token, res.refresh_token);
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
+    setFallbackMe(nextMe);
+    setHasToken(true);
+    queryClient.setQueryData(["auth", "me"], nextMe);
     void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   };
 
@@ -61,22 +63,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const refreshToken = localStorage.getItem("accounting_refresh_token");
     clearStoredTokens();
     localStorage.removeItem("accounting_active_org_id");
+    setFallbackMe(null);
     setHasToken(false);
     void queryClient.cancelQueries();
     queryClient.clear();
     await api.logout(refreshToken).catch(() => undefined);
   };
 
+  const effectiveMe = hasToken ? data ?? fallbackMe : null;
+
   const hasPermission = (perm: string) => {
-    if (!hasToken || !data) return false;
-    return data.user.is_super_admin || data.permissions.includes(perm);
+    if (!effectiveMe) return false;
+    return effectiveMe.user.is_super_admin || effectiveMe.permissions.includes(perm);
   };
 
   return (
     <AuthContext.Provider
       value={{
-        me: hasToken ? data ?? null : null,
-        isLoading: hasToken && isLoading,
+        me: effectiveMe,
+        isLoading: hasToken && !effectiveMe && isLoading,
         hasPermission,
         onAuthSuccess,
         switchTenant,
