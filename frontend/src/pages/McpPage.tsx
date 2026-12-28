@@ -160,7 +160,7 @@ export function McpPage() {
   const { data: orgList } = useQuery({
     queryKey: ["organizations-mcp-scope"],
     queryFn: () =>
-      api.listOrganizations({ per_page: 100 }).catch(() => ({
+      api.listAllOrganizations().catch(() => ({
         items: [],
         page: 1,
         per_page: 100,
@@ -321,7 +321,7 @@ export function McpPage() {
                 <div className="text-xs font-medium text-[var(--text-secondary)]">
                   Restrict to Organizations (optional — leave empty for all tenant organizations)
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
                   {orgList.items.map((org) => {
                     const active = selectedOrgIds.includes(org.id);
                     return (

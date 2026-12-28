@@ -39,7 +39,7 @@ export function DashboardPage() {
 
   const { data: orgs } = useQuery({
     queryKey: ["organizations", me?.tenant.id ?? null, { status: "active" }],
-    queryFn: () => api.listOrganizations({ status: "active" }),
+    queryFn: () => api.listAllOrganizations({ status: "active" }),
     enabled: Boolean(me) && hasPermission("organization:list"),
   });
 

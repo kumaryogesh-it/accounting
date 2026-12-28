@@ -30,7 +30,7 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: ["organizations", tenantId, { status: "active" }],
-    queryFn: () => api.listOrganizations({ status: "active", per_page: 100 }),
+    queryFn: () => api.listAllOrganizations({ status: "active" }),
     enabled: Boolean(me) && hasPermission("organization:list"),
   });
 
@@ -59,12 +59,15 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
       ["organizations", tenantId, { status: "active" }],
       (prev) => {
         const existing = prev?.items ?? [];
+        const existed = existing.some((item) => item.id === org.id);
         const deduped = [org, ...existing.filter((item) => item.id !== org.id)];
         return {
           items: deduped,
           page: prev?.page ?? 1,
-          per_page: prev?.per_page ?? 100,
-          total: deduped.length,
+          per_page: prev?.per_page ?? Math.max(deduped.length, 100),
+          total: existed
+            ? Math.max(prev?.total ?? deduped.length, deduped.length)
+            : (prev?.total ?? existing.length) + 1,
         };
       }
     );

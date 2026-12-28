@@ -195,7 +195,7 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "organization_create",
-            description: "Create a new organization (legal entity) with functional currency and accounting settings.",
+            description: "Create a new organization (legal entity) with functional currency, full accounting/reporting/AI/MCP/integration features, default Chart of Accounts, current fiscal year periods, and country tax codes. No cap on total companies.",
             input_schema: json!({
                 "type": "object",
                 "required": ["name", "code", "legal_name", "country_code", "functional_currency"],
@@ -211,8 +211,8 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                     "fiscal_year_start_month": { "type": "integer", "minimum": 1, "maximum": 12 },
                     "accounting_basis": { "type": "string", "enum": ["accrual", "cash"] },
                     "accounting_framework": { "type": "string", "enum": ["ifrs", "ifrs_sme", "us_gaap", "local"] },
-                    "coa_template": { "type": "string", "enum": ["ifrs_standard", "us_gaap_standard"], "description": "Optional Chart of Accounts template to initialize immediately" },
-                    "generate_fiscal_year": { "type": "integer", "minimum": 2000, "maximum": 2100, "description": "Optional fiscal year to generate 12 monthly accounting periods" }
+                    "coa_template": { "type": "string", "enum": ["ifrs_standard", "us_gaap_standard", "none"], "description": "Chart of Accounts template to initialize (defaults automatically based on accounting_framework; pass 'none' to skip)" },
+                    "generate_fiscal_year": { "type": "integer", "minimum": 2000, "maximum": 2100, "description": "Fiscal year to generate 12 monthly accounting periods (defaults to current calendar year)" }
                 },
                 "additionalProperties": false
             }),

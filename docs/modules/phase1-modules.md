@@ -8,9 +8,10 @@
 - **MCP Tools**: `tenant_get`, `tenant_update`.
 
 ## `organizations`
-- **Purpose**: Manages legal entities / companies within a tenant, their functional currencies, and accounting/localization settings.
-- **Tables**: `organizations`, `organization_settings`, `currencies`, `user_organization_roles`.
-- **Services**: `OrganizationService::list`, `get`, `create`, `update`, `archive`, `get_settings`, `update_settings`, `list_currencies`.
+- **Purpose**: Manages unlimited legal entities / companies within a tenant, their functional currencies, accounting/localization settings, and automatic full-feature provisioning across every company.
+- **Tables**: `organizations`, `organization_settings`, `organization_currencies`, `currencies`, `user_organization_roles`.
+- **Services**: `OrganizationService::list`, `get`, `create` (with unlimited entity creation, automatic starter Chart of Accounts default aligned to `accounting_framework` unless `coa_template = "none"`, automatic 12 monthly fiscal periods for the current year, reporting currency setup, and automatic country tax bootstrapping), `update`, `archive`, `get_settings`, `update_settings`, `list_currencies`.
+- **Frontend**: [useActiveOrg.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useActiveOrg.tsx) and `api.listAllOrganizations` ([api.ts](file:///Users/tekhne/web/accounting/frontend/src/services/api.ts)) paginate through all active companies (>100+) for the company switcher, `⌘K` Quick Jump palette ([AppShell.tsx](file:///Users/tekhne/web/accounting/frontend/src/layouts/AppShell.tsx)), MCP organization allowlists ([McpPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/McpPage.tsx)), and paginated `/organizations` directory ([OrganizationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationsPage.tsx)).
 - **Permissions**: `organization:list`, `organization:read`, `organization:create`, `organization:update`, `organization:archive`.
 - **MCP Tools**: `organization_list`, `organization_get`, `organization_create`, `organization_update`, `organization_archive`, `organization_settings_get`, `organization_settings_update`, `currency_list`.
 

@@ -695,19 +695,27 @@ impl ChartOfAccountsService {
         ];
 
         let mut code_to_id: HashMap<String, Uuid> = HashMap::new();
-        let mut created = Vec::new();
+        let mut accounts = Vec::new();
+        let mut newly_created: usize = 0;
 
         for row in rows {
-            let existing: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM chart_of_accounts WHERE organization_id = $1 AND code = $2",
+            let existing = sqlx::query_as::<_, Account>(
+                r#"
+                SELECT id, tenant_id, organization_id, parent_id, code, name, account_type,
+                       normal_balance, currency_code, tax_classification, reporting_classification,
+                       description, opening_balance, is_active, is_system, archived_at, created_at, updated_at
+                FROM chart_of_accounts
+                WHERE organization_id = $1 AND code = $2
+                "#,
             )
             .bind(org_id)
             .bind(row.code)
             .fetch_optional(&mut **tx)
             .await?;
 
-            if let Some(id) = existing {
-                code_to_id.insert(row.code.to_string(), id);
+            if let Some(acc) = existing {
+                code_to_id.insert(row.code.to_string(), acc.id);
+                accounts.push(acc);
                 continue;
             }
 
@@ -738,7 +746,8 @@ impl ChartOfAccountsService {
             .await?;
 
             code_to_id.insert(row.code.to_string(), acc.id);
-            created.push(acc);
+            newly_created += 1;
+            accounts.push(acc);
         }
 
         AuditService::record(
@@ -750,12 +759,12 @@ impl ChartOfAccountsService {
                 resource_type: "chart_of_account",
                 resource_id: Some(org_id),
                 previous_values: None,
-                new_values: Some(json!({ "template": template, "created_count": created.len() })),
+                new_values: Some(json!({ "template": template, "created_count": newly_created })),
             },
         )
         .await?;
 
-        Ok(created)
+        Ok(accounts)
     }
 
     async fn fetch_account(

@@ -249,9 +249,19 @@ export function AppShell() {
   const commandItems = navSections.flatMap((sec) =>
     sec.items.map((item) => ({ ...item, section: sec.heading }))
   );
+  const trimmedCommandQuery = commandQuery.trim().toLowerCase();
   const filteredCommands = commandItems.filter((c) =>
-    `${c.label} ${c.section} ${c.to}`.toLowerCase().includes(commandQuery.trim().toLowerCase())
+    `${c.label} ${c.section} ${c.to}`.toLowerCase().includes(trimmedCommandQuery)
   );
+  const matchingCompanies = organizations
+    .filter((org) =>
+      trimmedCommandQuery
+        ? `${org.code} ${org.name} ${org.legal_name} ${org.functional_currency} ${org.country_code}`
+            .toLowerCase()
+            .includes(trimmedCommandQuery)
+        : true
+    )
+    .slice(0, 8);
 
   const sidebarContent = (
     <div className="flex flex-col h-full">
@@ -486,6 +496,35 @@ export function AppShell() {
               </button>
             </div>
             <div className="max-h-72 overflow-y-auto p-2 space-y-0.5">
+              {matchingCompanies.length > 0 && (
+                <div className="pb-1.5 mb-1.5 border-b border-[var(--border-subtle)]">
+                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Switch Company ({organizations.length})
+                  </div>
+                  {matchingCompanies.map((org) => (
+                    <button
+                      key={`switch-${org.id}`}
+                      type="button"
+                      onClick={() => {
+                        setActiveOrgId(org.id);
+                        setCommandOpen(false);
+                        setCommandQuery("");
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-[var(--text-primary)] hover:bg-brand-50/70 dark:hover:bg-brand-500/15 transition-colors text-left"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Building2 className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
+                        <span className="font-medium truncate">
+                          {org.code} — {org.name}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+                        {org.id === activeOrgId ? "Active" : org.functional_currency}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {filteredCommands.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -507,9 +546,9 @@ export function AppShell() {
                   </button>
                 );
               })}
-              {filteredCommands.length === 0 && (
+              {filteredCommands.length === 0 && matchingCompanies.length === 0 && (
                 <div className="py-6 text-center text-xs text-[var(--text-muted)]">
-                  No matching navigation items.
+                  No matching navigation items or companies.
                 </div>
               )}
             </div>

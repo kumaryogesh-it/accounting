@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0] - Unlimited Multi-Company Scaling & Automatic Full Feature Provisioning (2026-12-28)
+
+### Added & Improved
+- **Zero Company Count Limits & Full Out-of-the-Box Provisioning** ([organizations/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/organizations/service.rs), [mcp/tools/mod.rs](file:///Users/tekhne/web/accounting/backend/src/mcp/tools/mod.rs)):
+  - Updated `OrganizationService::create` so every newly created company (via Web UI, REST API, or MCP `organization_create`) automatically provisions its framework-aligned starter Chart of Accounts (`us_gaap_standard` for `us_gaap`, `ifrs_standard` otherwise, unless explicitly opted out with `"none"`), 12 monthly fiscal periods for the current year, reporting currency setup, and country-specific GST/VAT/Sales Tax codes & rates (`TaxationService::bootstrap_country_taxes_tx` now runs unconditionally on every new company), with every platform feature enabled and completely isolated per company.
+  - Made [ChartOfAccountsService::apply_template_tx](file:///Users/tekhne/web/accounting/backend/src/modules/chart_of_accounts/service.rs) and [AccountingPeriodService::generate_fiscal_year_tx](file:///Users/tekhne/web/accounting/backend/src/modules/accounting_periods/service.rs) idempotently return existing + newly created rows when re-invoked.
+- **Unbounded Frontend Company Switching & Pagination**:
+  - Added `api.listAllOrganizations` ([api.ts](file:///Users/tekhne/web/accounting/frontend/src/services/api.ts)) and updated [useActiveOrg.tsx](file:///Users/tekhne/web/accounting/frontend/src/hooks/useActiveOrg.tsx), [DashboardPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/DashboardPage.tsx), and [McpPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/McpPage.tsx) to automatically iterate all organization pages beyond 100+ companies, and fixed `activateNewOrganization` cache totals.
+  - Added paginated server browsing controls and dynamic fiscal year defaults in [OrganizationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationsPage.tsx) plus fast company search/switching inside the `⌘K` Quick Jump palette ([AppShell.tsx](file:///Users/tekhne/web/accounting/frontend/src/layouts/AppShell.tsx)).
+- **Automated Tests & Documentation**:
+  - Added `test_unlimited_companies_and_all_features_provisioned_on_every_company` in [auth_tenant_org_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/auth_tenant_org_tests.rs), expanded [OrganizationsPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationsPage.test.tsx) for multi-page `>100` company scaling, and updated [phase1-modules.md](file:///Users/tekhne/web/accounting/docs/modules/phase1-modules.md) and [modules-reference.md](file:///Users/tekhne/web/accounting/docs/modules/modules-reference.md).
+
 ## [0.20.0] - 16 External Accounting & ERP Connectors + 1-Click Full Books Import (2026-12-28)
 
 ### Added

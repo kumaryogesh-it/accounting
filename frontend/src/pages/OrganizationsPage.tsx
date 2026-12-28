@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Building2, Plus } from "lucide-react";
+import { ArrowRight, Building2, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
@@ -60,6 +60,9 @@ export function OrganizationsPage() {
 
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
+  const perPage = 25;
+  const defaultFiscalYear = String(new Date().getFullYear());
   const [showCreate, setShowCreate] = useState(() => searchParams.get("create") === "1");
   const [formError, setFormError] = useState<string | null>(null);
   const [createdBanner, setCreatedBanner] = useState<{ id: string; name: string; code: string } | null>(
@@ -73,11 +76,13 @@ export function OrganizationsPage() {
   }, [searchParams]);
 
   const { data: orgs, isLoading } = useQuery({
-    queryKey: ["organizations", { status: statusFilter, search }],
+    queryKey: ["organizations", { status: statusFilter, search, page, per_page: perPage }],
     queryFn: () =>
       api.listOrganizations({
         status: statusFilter || undefined,
         search: search || undefined,
+        page,
+        per_page: perPage,
       }),
   });
 
@@ -95,7 +100,7 @@ export function OrganizationsPage() {
       accounting_framework: "ifrs",
       fiscal_year_start_month: 1,
       coa_template: "ifrs_standard",
-      generate_fiscal_year: "2026",
+      generate_fiscal_year: defaultFiscalYear,
     },
   });
 
@@ -114,7 +119,7 @@ export function OrganizationsPage() {
         accounting_basis: vals.accounting_basis,
         accounting_framework: vals.accounting_framework,
         fiscal_year_start_month: vals.fiscal_year_start_month,
-        coa_template: vals.coa_template || undefined,
+        coa_template: vals.coa_template === "" ? "none" : vals.coa_template,
         generate_fiscal_year:
           fiscalYearNum && !Number.isNaN(fiscalYearNum) ? fiscalYearNum : undefined,
       });
@@ -122,12 +127,14 @@ export function OrganizationsPage() {
     onSuccess: (created) => {
       activeOrgCtx?.activateNewOrganization(created);
       queryClient.invalidateQueries({ queryKey: ["organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["organizations-mcp-scope"] });
       queryClient.invalidateQueries({ queryKey: ["accounts"] });
       queryClient.invalidateQueries({ queryKey: ["periods"] });
       queryClient.invalidateQueries({ queryKey: ["journals"] });
       queryClient.invalidateQueries({ queryKey: ["accounting-summary"] });
       setFormError(null);
       setShowCreate(false);
+      setPage(1);
       if (searchParams.get("create")) {
         setSearchParams({});
       }
@@ -139,7 +146,7 @@ export function OrganizationsPage() {
         accounting_framework: "ifrs",
         fiscal_year_start_month: 1,
         coa_template: "ifrs_standard",
-        generate_fiscal_year: "2026",
+        generate_fiscal_year: defaultFiscalYear,
       });
     },
     onError: (err) => {
@@ -274,6 +281,11 @@ export function OrganizationsPage() {
                 />
               </Field>
 
+              <div className="md:col-span-3 text-xs text-[var(--text-muted)]">
+                Unlimited companies supported — every new company automatically receives full access
+                to Accounting, Invoicing, Bills, Banking, Inventory, Payroll, Taxation, Reporting,
+                OCR/AI, Integrations, and MCP tools, plus country tax codes.
+              </div>
               <div className="md:col-span-3 flex justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => setShowCreate(false)}>
                   Cancel
@@ -291,14 +303,20 @@ export function OrganizationsPage() {
         <SearchInput
           className="flex-1 min-w-[240px]"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
           placeholder={t.organizations.searchPlaceholder}
         />
         <Select
           aria-label="Filter organizations by status"
           className="w-auto min-w-[160px]"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
         >
           <option value="">{t.organizations.allStatuses}</option>
           <option value="active">{t.organizations.active}</option>
@@ -383,6 +401,33 @@ export function OrganizationsPage() {
               })}
             </Tbody>
           </Table>
+        )}
+        {orgs && orgs.total > perPage && (
+          <div className="px-4 py-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span className="font-mono tabular-nums">
+              Page {orgs.page} of {Math.max(1, Math.ceil(orgs.total / perPage))} ({orgs.total} companies)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={orgs.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-40 transition-colors"
+                aria-label="Previous organizations page"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={orgs.page >= Math.ceil(orgs.total / perPage)}
+                onClick={() => setPage((p) => p + 1)}
+                className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-40 transition-colors"
+                aria-label="Next organizations page"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         )}
       </TableContainer>
     </div>

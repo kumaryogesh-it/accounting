@@ -169,7 +169,8 @@ impl AccountingPeriodService {
             ));
         }
 
-        let mut created = Vec::new();
+        let mut periods = Vec::new();
+        let mut newly_created: usize = 0;
         let fy_start = NaiveDate::from_ymd_opt(fiscal_year, start_month as u32, 1)
             .ok_or_else(|| AppError::Validation("Invalid fiscal year start date".to_string()))?;
 
@@ -190,8 +191,13 @@ impl AccountingPeriodService {
                 p_start.month()
             );
 
-            let exists: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM accounting_periods WHERE organization_id = $1 AND start_date = $2 AND end_date = $3",
+            let existing = sqlx::query_as::<_, AccountingPeriod>(
+                r#"
+                SELECT id, tenant_id, organization_id, name, period_type, fiscal_year,
+                       start_date, end_date, status, closed_at, closed_by, created_at, updated_at
+                FROM accounting_periods
+                WHERE organization_id = $1 AND start_date = $2 AND end_date = $3
+                "#,
             )
             .bind(org_id)
             .bind(p_start)
@@ -199,7 +205,8 @@ impl AccountingPeriodService {
             .fetch_optional(&mut **tx)
             .await?;
 
-            if exists.is_some() {
+            if let Some(period) = existing {
+                periods.push(period);
                 continue;
             }
 
@@ -222,7 +229,8 @@ impl AccountingPeriodService {
             .fetch_one(&mut **tx)
             .await?;
 
-            created.push(period);
+            newly_created += 1;
+            periods.push(period);
         }
 
         AuditService::record(
@@ -234,12 +242,12 @@ impl AccountingPeriodService {
                 resource_type: "accounting_period",
                 resource_id: Some(org_id),
                 previous_values: None,
-                new_values: Some(json!({ "fiscal_year": fiscal_year, "created": created.len() })),
+                new_values: Some(json!({ "fiscal_year": fiscal_year, "created": newly_created })),
             },
         )
         .await?;
 
-        Ok(created)
+        Ok(periods)
     }
 
     pub async fn lock(

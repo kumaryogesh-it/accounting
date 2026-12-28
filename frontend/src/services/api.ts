@@ -308,6 +308,25 @@ export const api = {
     );
   },
 
+  listAllOrganizations: async (params?: { status?: string; search?: string }) => {
+    const first = await api.listOrganizations({ ...params, page: 1, per_page: 100 });
+    if (first.total <= first.items.length || first.items.length === 0) {
+      return first;
+    }
+    const totalPages = Math.ceil(first.total / Math.max(first.per_page || 100, 1));
+    const items = [...first.items];
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await api.listOrganizations({ ...params, page, per_page: 100 });
+      items.push(...next.items);
+      if (next.items.length === 0) break;
+    }
+    return {
+      ...first,
+      items,
+      per_page: items.length || first.per_page,
+    };
+  },
+
   createOrganization: (body: {
     name: string;
     code: string;

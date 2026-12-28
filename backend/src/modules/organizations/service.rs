@@ -1,3 +1,4 @@
+use chrono::{Datelike, Utc};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -120,24 +121,60 @@ impl OrganizationService {
         req.validate()?;
         RbacService::require_permission(pool, ctx, None, "organization:create").await?;
 
-        let coa_template = req
+        let coa_template = match req
             .coa_template
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(str::to_lowercase);
-        if let Some(ref tpl) = coa_template {
-            if !matches!(tpl.as_str(), "ifrs_standard" | "us_gaap_standard") {
-                return Err(AppError::Validation(
-                    "coa_template must be 'ifrs_standard' or 'us_gaap_standard'".to_string(),
-                ));
+        {
+            Some(raw) if raw.eq_ignore_ascii_case("none") => None,
+            Some(raw) => {
+                let tpl = raw.to_lowercase();
+                if !matches!(tpl.as_str(), "ifrs_standard" | "us_gaap_standard") {
+                    return Err(AppError::Validation(
+                        "coa_template must be 'ifrs_standard', 'us_gaap_standard', or 'none'"
+                            .to_string(),
+                    ));
+                }
+                RbacService::require_permission(pool, ctx, None, "account:create").await?;
+                Some(tpl)
             }
-            RbacService::require_permission(pool, ctx, None, "account:create").await?;
-        }
-        let generate_fiscal_year = req.generate_fiscal_year;
-        if generate_fiscal_year.is_some() {
-            RbacService::require_permission(pool, ctx, None, "period:manage").await?;
-        }
+            None => {
+                if RbacService::require_permission(pool, ctx, None, "account:create")
+                    .await
+                    .is_ok()
+                {
+                    let fw = req
+                        .accounting_framework
+                        .as_deref()
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .unwrap_or_else(|| "ifrs".to_string());
+                    if fw == "us_gaap" {
+                        Some("us_gaap_standard".to_string())
+                    } else {
+                        Some("ifrs_standard".to_string())
+                    }
+                } else {
+                    None
+                }
+            }
+        };
+        let generate_fiscal_year = match req.generate_fiscal_year {
+            Some(fy) => {
+                RbacService::require_permission(pool, ctx, None, "period:manage").await?;
+                Some(fy)
+            }
+            None => {
+                if RbacService::require_permission(pool, ctx, None, "period:manage")
+                    .await
+                    .is_ok()
+                {
+                    Some(Utc::now().year())
+                } else {
+                    None
+                }
+            }
+        };
 
         let currency_code = req.functional_currency.to_uppercase();
         let country_code = req.country_code.to_uppercase();
@@ -242,9 +279,8 @@ impl OrganizationService {
 
         if let Some(ref tpl) = coa_template {
             ChartOfAccountsService::apply_template_tx(&mut tx, ctx, organization.id, tpl).await?;
-            TaxationService::bootstrap_country_taxes_tx(&mut tx, ctx, organization.id, None)
-                .await?;
         }
+        TaxationService::bootstrap_country_taxes_tx(&mut tx, ctx, organization.id, None).await?;
 
         if let Some(fy) = generate_fiscal_year {
             AccountingPeriodService::generate_fiscal_year_tx(

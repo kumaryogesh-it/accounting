@@ -743,3 +743,216 @@ async fn test_user_can_create_multiple_companies_with_ready_coa_periods_and_work
     assert_eq!(st, StatusCode::OK);
     assert!(mcp_co["error"].is_null());
 }
+
+#[tokio::test]
+async fn test_unlimited_companies_and_all_features_provisioned_on_every_company() {
+    let (app, _pool) = setup_test_app().await;
+
+    let (token, _, _) = register_tenant_admin(&app, "unlim_co", "Global Ventures Holdings").await;
+
+    let (st, tok_res) = send_json(
+        &app,
+        "POST",
+        "/api/v1/mcp-tokens",
+        Some(&token),
+        Some(json!({ "name": "UnlimitedCo MCP", "scopes": ["*"] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let mcp_tok = tok_res["plaintext_token"].as_str().unwrap().to_string();
+
+    // Create 8 companies via both REST API and MCP without specifying coa_template/generate_fiscal_year
+    let specs = [
+        ("US", "USD", "us_gaap", "VENT-01"),
+        ("IN", "INR", "local", "VENT-02"),
+        ("GB", "GBP", "ifrs", "VENT-03"),
+        ("DE", "EUR", "ifrs", "VENT-04"),
+        ("US", "USD", "ifrs_sme", "VENT-05"),
+        ("IN", "INR", "ifrs", "VENT-06"),
+        ("GB", "GBP", "ifrs", "VENT-07"),
+        ("DE", "EUR", "us_gaap", "VENT-08"),
+    ];
+
+    let mut org_ids = Vec::new();
+    for (idx, (cc, curr, fw, code)) in specs.iter().enumerate() {
+        if idx % 2 == 0 {
+            let (st, created) = send_json(
+                &app,
+                "POST",
+                "/api/v1/organizations",
+                Some(&token),
+                Some(json!({
+                    "name": format!("Venture Company {}", idx + 1),
+                    "code": code,
+                    "legal_name": format!("Venture Company {} Legal", idx + 1),
+                    "country_code": cc,
+                    "functional_currency": curr,
+                    "accounting_framework": fw
+                })),
+            )
+            .await;
+            assert_eq!(st, StatusCode::CREATED, "failed REST create {}", idx);
+            org_ids.push(created["id"].as_str().unwrap().to_string());
+        } else {
+            let (st, mcp_res) = send_json(
+                &app,
+                "POST",
+                "/mcp",
+                Some(&mcp_tok),
+                Some(json!({
+                    "jsonrpc": "2.0",
+                    "id": 100 + idx,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "organization_create",
+                        "arguments": {
+                            "name": format!("Venture Company {}", idx + 1),
+                            "code": code,
+                            "legal_name": format!("Venture Company {} Legal", idx + 1),
+                            "country_code": cc,
+                            "functional_currency": curr,
+                            "accounting_framework": fw
+                        }
+                    }
+                })),
+            )
+            .await;
+            assert_eq!(st, StatusCode::OK);
+            assert!(
+                mcp_res["error"].is_null(),
+                "MCP create error: {:?}",
+                mcp_res
+            );
+            let txt = mcp_res["result"]["content"][0]["text"].as_str().unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(txt).unwrap();
+            org_ids.push(parsed["id"].as_str().unwrap().to_string());
+        }
+    }
+
+    // Pagination returns all 8 companies across pages without caps
+    let (st, page1) = send_json(
+        &app,
+        "GET",
+        "/api/v1/organizations?page=1&per_page=5",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(page1["total"], 8);
+    assert_eq!(page1["items"].as_array().unwrap().len(), 5);
+
+    let (st, page2) = send_json(
+        &app,
+        "GET",
+        "/api/v1/organizations?page=2&per_page=5",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(page2["total"], 8);
+    assert_eq!(page2["items"].as_array().unwrap().len(), 3);
+
+    // Every company automatically has all modules operational & isolated
+    for (idx, org_id) in org_ids.iter().enumerate() {
+        let (st, accs) = send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/organizations/{}/accounts", org_id),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(
+            accs["total"].as_i64().unwrap() > 10,
+            "org {} missing COA",
+            idx
+        );
+
+        let (st, periods) = send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/organizations/{}/periods", org_id),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(
+            periods.as_array().unwrap().len(),
+            12,
+            "org {} missing periods",
+            idx
+        );
+
+        let (st, taxes) = send_json(
+            &app,
+            "GET",
+            &format!("/api/v1/organizations/{}/tax/codes", org_id),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(
+            !taxes.as_array().unwrap().is_empty(),
+            "org {} missing taxes",
+            idx
+        );
+
+        // Verify customers, suppliers, banking, inventory, payroll, fixed assets, budgets,
+        // workflows, integrations, reporting, and audit logs all work per company
+        let (st, cust) = send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/organizations/{}/customers", org_id),
+            Some(&token),
+            Some(json!({
+                "name": format!("Customer For Co {}", idx + 1),
+                "code": format!("CUST-{}", idx + 1)
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED, "cust failed on {}: {}", idx, cust);
+
+        for path in [
+            format!("/api/v1/organizations/{}/ledger/summary", org_id),
+            format!("/api/v1/organizations/{}/reports/balance-sheet", org_id),
+            format!("/api/v1/organizations/{}/reports/profit-and-loss?from_date=2026-01-01&to_date=2026-12-31", org_id),
+            format!("/api/v1/organizations/{}/bank-accounts", org_id),
+            format!("/api/v1/organizations/{}/inventory/items", org_id),
+            format!("/api/v1/organizations/{}/payroll/employees", org_id),
+            format!("/api/v1/organizations/{}/fixed-assets", org_id),
+            format!("/api/v1/organizations/{}/budgets", org_id),
+            format!("/api/v1/organizations/{}/reporting-tags", org_id),
+            format!("/api/v1/organizations/{}/workflows", org_id),
+            format!("/api/v1/organizations/{}/integrations", org_id),
+            format!("/api/v1/audit-logs?organization_id={}", org_id),
+        ] {
+            let (st, body) = send_json(&app, "GET", &path, Some(&token), None).await;
+            assert_eq!(st, StatusCode::OK, "GET {} failed: {}", path, body);
+        }
+
+        // Verify MCP tool execution works on every single created company
+        let (st, mcp_acc) = send_json(
+            &app,
+            "POST",
+            "/mcp",
+            Some(&mcp_tok),
+            Some(json!({
+                "jsonrpc": "2.0",
+                "id": 200 + idx,
+                "method": "tools/call",
+                "params": {
+                    "name": "account_list",
+                    "arguments": { "organization_id": org_id }
+                }
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(mcp_acc["error"].is_null());
+    }
+}
