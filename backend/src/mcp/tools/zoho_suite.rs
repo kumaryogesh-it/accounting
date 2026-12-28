@@ -10,20 +10,22 @@ use crate::modules::{
     automation_compliance::{
         model::{
             CreatePortalTokenRequest, CreateScheduledReportRequest, CreateWorkflowRuleRequest,
-            DeductTdsRequest, GenerateIndiaComplianceDocRequest, ReconcileGstr2bRequest,
+            DeductTdsRequest, DepositTdsRequest, GenerateIndiaComplianceDocRequest,
+            ReconcileGstr2bRequest,
         },
         service::AutomationComplianceService,
     },
     controls::{
         model::{
             AssignJournalTagsRequest, BulkRecategorizeRequest, CreateReportingTagRequest,
-            CsvImportRequest, SetModuleLockRequest,
+            CreateTagValueInput, CsvImportRequest, SetModuleLockRequest,
         },
         service::ControlsService,
     },
     operations::{
         model::{
             CreateExpenseClaimRequest, CreateInventoryAdjustmentRequest, CreatePriceListRequest,
+            ReimburseExpenseRequest,
         },
         service::OperationsService,
     },
@@ -397,6 +399,316 @@ pub fn zoho_suite_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "reporting_tag_value_add",
+            description: "Add a new option value to an existing Reporting Tag / Cost Center dimension.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "tag_id", "payload"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "tag_id": { "type": "string", "format": "uuid" },
+                    "payload": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "journal_tag_get",
+            description: "Retrieve Reporting Tag / Cost Center assignments attached to a journal entry's lines.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "journal_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "journal_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "csv_import_preview",
+            description: "Validate and preview a CSV bulk import (customers, suppliers, inventory_items, accounts, opening_balances) before writing.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "payload"],
+                "properties": { "organization_id": org_prop(), "payload": { "type": "object" } },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "price_list_list",
+            description: "List custom price lists and their SKU rate overrides.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "price_list_item_resolve",
+            description: "Resolve the effective unit selling price for an inventory item under a given Price List.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "price_list_id", "item_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "price_list_id": { "type": "string", "format": "uuid" },
+                    "item_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "inventory_adjustment_list",
+            description: "List inventory quantity/cost adjustment batches and linked GL journals.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "expense_claim_list",
+            description: "List employee and direct expense claims with reimbursement and billable statuses.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "expense_claim_reimburse",
+            description: "Disburse cash reimbursement for an approved expense claim and post DR Expense Payable / CR Cash.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "claim_id", "payload"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "claim_id": { "type": "string", "format": "uuid" },
+                    "payload": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "project_list",
+            description: "List projects configured for time tracking, budgets, and profitability.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "time_entry_list",
+            description: "List staff timesheet entries logged under a project.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "project_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "project_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "project_profitability_get",
+            description: "Get project hours utilization, billed/unbilled revenue, and budget variance summary.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "project_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "project_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "sales_order_list",
+            description: "List Sales Orders and their confirmation/invoicing status.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "sales_order_confirm",
+            description: "Confirm a draft Sales Order for fulfillment.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "sales_order_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "sales_order_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "delivery_challan_list",
+            description: "List Delivery Challans and dispatch/conversion status.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "delivery_challan_dispatch",
+            description: "Dispatch a draft Delivery Challan, deduct perpetual inventory, and post Inventory/COGS movements.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "challan_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "challan_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "delivery_challan_convert",
+            description: "Convert a Delivery Challan into a draft AR Sales Invoice.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "challan_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "challan_id": { "type": "string", "format": "uuid" },
+                    "issue_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "retainer_list",
+            description: "List customer Retainer Invoices and advance deposit balances.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "workflow_rule_list",
+            description: "List configured automated workflow rules and execution counts.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "scheduled_report_list",
+            description: "List scheduled recurring financial report deliveries.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "scheduled_report_run_due",
+            description: "Execute all due scheduled financial reports up to a date and advance their next run date.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "as_of_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "portal_token_list",
+            description: "List active and revoked self-service Customer & Vendor Portal links.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "portal_token_revoke",
+            description: "Revoke a self-service Customer or Vendor Portal access link by token ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "token_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "token_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "india_tds_section_list",
+            description: "List India Income Tax TDS sections (194C, 194J, 194H, 194I, etc.) and default withholding rates.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "india_tds_list",
+            description: "List India TDS deduction registers and challan deposit statuses for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "india_tds_challan_deposit",
+            description: "Record ITNS-281 challan deposit for a deducted TDS entry and post DR TDS Payable / CR Cash.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "tds_id", "payload"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "tds_id": { "type": "string", "format": "uuid" },
+                    "payload": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "india_gstr2b_list",
+            description: "List GSTR-2B ITC reconciliation runs and match summaries.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "india_einvoice_list",
+            description: "List generated NIC IRP e-Invoice and e-Way Bill compliance records.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": { "organization_id": org_prop() },
+                "additionalProperties": false
+            }),
+        },
     ]
 }
 
@@ -463,6 +775,61 @@ struct WorkflowExecArg {
     organization_id: Uuid,
     rule_id: Uuid,
     as_of_date: Option<NaiveDate>,
+}
+#[derive(Deserialize)]
+struct TagValueAddArg {
+    organization_id: Uuid,
+    tag_id: Uuid,
+    payload: CreateTagValueInput,
+}
+#[derive(Deserialize)]
+struct JournalIdOnlyArg {
+    organization_id: Uuid,
+    journal_id: Uuid,
+}
+#[derive(Deserialize)]
+struct PriceResolveArg {
+    organization_id: Uuid,
+    price_list_id: Uuid,
+    item_id: Uuid,
+}
+#[derive(Deserialize)]
+struct ClaimReimburseArg {
+    organization_id: Uuid,
+    claim_id: Uuid,
+    payload: ReimburseExpenseRequest,
+}
+#[derive(Deserialize)]
+struct ProjIdOnlyArg {
+    organization_id: Uuid,
+    project_id: Uuid,
+}
+#[derive(Deserialize)]
+struct SoIdOnlyArg {
+    organization_id: Uuid,
+    sales_order_id: Uuid,
+}
+#[derive(Deserialize)]
+struct ChallanIdDateArg {
+    organization_id: Uuid,
+    challan_id: Uuid,
+    issue_date: Option<NaiveDate>,
+}
+#[derive(Deserialize)]
+struct OrgAsOfArg {
+    organization_id: Uuid,
+    as_of_date: Option<NaiveDate>,
+}
+#[derive(Deserialize)]
+struct PortalTokenRevokeArg {
+    organization_id: Uuid,
+    token_id: Uuid,
+}
+#[derive(Deserialize)]
+struct TdsDepositArg {
+    organization_id: Uuid,
+    tds_id: Uuid,
+    payload: DepositTdsRequest,
 }
 
 pub async fn call_zoho_suite_tool(
@@ -864,6 +1231,312 @@ pub async fn call_zoho_suite_tool(
                     ctx,
                     a.organization_id,
                     a.payload,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "reporting_tag_value_add" => Some(
+            async {
+                let a: TagValueAddArg = parse(arguments)?;
+                let r = ControlsService::add_tag_value(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.tag_id,
+                    a.payload,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "journal_tag_get" => Some(
+            async {
+                let a: JournalIdOnlyArg = parse(arguments)?;
+                let r =
+                    ControlsService::get_journal_tags(pool, ctx, a.organization_id, a.journal_id)
+                        .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "csv_import_preview" => Some(
+            async {
+                let a: OrgPayloadArg<CsvImportRequest> = parse(arguments)?;
+                let r =
+                    ControlsService::preview_csv_import(pool, ctx, a.organization_id, a.payload)
+                        .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "price_list_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = OperationsService::list_price_lists(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "price_list_item_resolve" => Some(
+            async {
+                let a: PriceResolveArg = parse(arguments)?;
+                let r = OperationsService::resolve_item_price(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.price_list_id,
+                    a.item_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "inventory_adjustment_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = OperationsService::list_adjustments(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "expense_claim_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r =
+                    OperationsService::list_expense_claims(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "expense_claim_reimburse" => Some(
+            async {
+                let a: ClaimReimburseArg = parse(arguments)?;
+                let r = OperationsService::reimburse_expense_claim(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.claim_id,
+                    a.payload,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "project_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = ProjectsOrdersService::list_projects(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "time_entry_list" => Some(
+            async {
+                let a: ProjIdOnlyArg = parse(arguments)?;
+                let r = ProjectsOrdersService::list_time_entries(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.project_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "project_profitability_get" => Some(
+            async {
+                let a: ProjIdOnlyArg = parse(arguments)?;
+                let r = ProjectsOrdersService::get_project_profitability(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.project_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "sales_order_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r =
+                    ProjectsOrdersService::list_sales_orders(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "sales_order_confirm" => Some(
+            async {
+                let a: SoIdOnlyArg = parse(arguments)?;
+                let r = ProjectsOrdersService::confirm_sales_order(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.sales_order_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "delivery_challan_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = ProjectsOrdersService::list_challans(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "delivery_challan_dispatch" => Some(
+            async {
+                let a: ChallanIdDateArg = parse(arguments)?;
+                let r = ProjectsOrdersService::dispatch_challan(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.challan_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "delivery_challan_convert" => Some(
+            async {
+                let a: ChallanIdDateArg = parse(arguments)?;
+                let r = ProjectsOrdersService::convert_challan_to_invoice(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.challan_id,
+                    a.issue_date,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "retainer_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = ProjectsOrdersService::list_retainers(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "workflow_rule_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r =
+                    AutomationComplianceService::list_workflow_rules(pool, ctx, a.organization_id)
+                        .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "scheduled_report_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = AutomationComplianceService::list_scheduled_reports(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "scheduled_report_run_due" => Some(
+            async {
+                let a: OrgAsOfArg = parse(arguments)?;
+                let r = AutomationComplianceService::run_due_scheduled_reports(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.as_of_date,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "portal_token_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r =
+                    AutomationComplianceService::list_portal_tokens(pool, ctx, a.organization_id)
+                        .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "portal_token_revoke" => Some(
+            async {
+                let a: PortalTokenRevokeArg = parse(arguments)?;
+                AutomationComplianceService::revoke_portal_token(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.token_id,
+                )
+                .await?;
+                Ok(json!({ "revoked": true, "token_id": a.token_id }))
+            }
+            .await,
+        ),
+        "india_tds_section_list" => Some(Ok(serde_json::to_value(
+            AutomationComplianceService::list_tds_sections(),
+        )
+        .unwrap_or(Value::Null))),
+        "india_tds_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r =
+                    AutomationComplianceService::list_tds_deductions(pool, ctx, a.organization_id)
+                        .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "india_tds_challan_deposit" => Some(
+            async {
+                let a: TdsDepositArg = parse(arguments)?;
+                let r = AutomationComplianceService::deposit_tds_challan(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.tds_id,
+                    a.payload,
+                )
+                .await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "india_gstr2b_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r =
+                    AutomationComplianceService::list_gstr2b(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "india_einvoice_list" => Some(
+            async {
+                let a: OrgArg = parse(arguments)?;
+                let r = AutomationComplianceService::list_einvoice_records(
+                    pool,
+                    ctx,
+                    a.organization_id,
                 )
                 .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))

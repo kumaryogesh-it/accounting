@@ -35,6 +35,19 @@ pub fn commercial_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "quote_get",
+            description: "Retrieve a sales quote header and line items by ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "quote_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "quote_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "quote_create",
             description: "Create a sales quote / estimate for a customer with tax code or manual tax rate lines.",
             input_schema: json!({
@@ -92,6 +105,19 @@ pub fn commercial_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "purchase_order_get",
+            description: "Retrieve a purchase order header and line items by ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "purchase_order_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "purchase_order_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "purchase_order_create",
             description: "Create a supplier purchase order.",
             input_schema: json!({
@@ -107,6 +133,19 @@ pub fn commercial_tool_definitions() -> Vec<McpToolDefinition> {
         McpToolDefinition {
             name: "purchase_order_approve",
             description: "Approve a draft or sent purchase order.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "purchase_order_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "purchase_order_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "purchase_order_cancel",
+            description: "Cancel a draft or approved purchase order before conversion.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id", "purchase_order_id"],
@@ -143,6 +182,19 @@ pub fn commercial_tool_definitions() -> Vec<McpToolDefinition> {
                     "status": { "type": "string" },
                     "page": { "type": "integer", "minimum": 1, "default": 1 },
                     "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "credit_note_get",
+            description: "Retrieve a credit note header, line items, and invoice/bill applications.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "credit_note_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "credit_note_id": { "type": "string", "format": "uuid" }
                 },
                 "additionalProperties": false
             }),
@@ -185,6 +237,19 @@ pub fn commercial_tool_definitions() -> Vec<McpToolDefinition> {
                     "target_id": { "type": "string", "format": "uuid" },
                     "amount": { "type": "string" },
                     "applied_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "credit_note_void",
+            description: "Void a draft credit note before posting.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "credit_note_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "credit_note_id": { "type": "string", "format": "uuid" }
                 },
                 "additionalProperties": false
             }),
@@ -295,6 +360,11 @@ struct QuoteListArgs {
 struct QuoteCreateArgs {
     organization_id: Uuid,
     payload: CreateQuoteRequest,
+}
+#[derive(Deserialize)]
+struct QuoteIdArgs {
+    organization_id: Uuid,
+    quote_id: Uuid,
 }
 #[derive(Deserialize)]
 struct QuoteTransitionArgs {
@@ -431,6 +501,16 @@ pub async fn call_commercial_tool(
             }
             .await,
         ),
+        "quote_get" => Some(
+            async {
+                let args: QuoteIdArgs = parse(arguments)?;
+                let res =
+                    CommercialService::get_quote(pool, ctx, args.organization_id, args.quote_id)
+                        .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
         "quote_transition" => Some(
             async {
                 let args: QuoteTransitionArgs = parse(arguments)?;
@@ -510,6 +590,34 @@ pub async fn call_commercial_tool(
             }
             .await,
         ),
+        "purchase_order_get" => Some(
+            async {
+                let args: PoIdArgs = parse(arguments)?;
+                let res = CommercialService::get_purchase_order(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.purchase_order_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "purchase_order_cancel" => Some(
+            async {
+                let args: PoIdArgs = parse(arguments)?;
+                let res = CommercialService::cancel_purchase_order(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.purchase_order_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
         "purchase_order_convert_to_bill" => Some(
             async {
                 let args: PoIdArgs = parse(arguments)?;
@@ -556,6 +664,34 @@ pub async fn call_commercial_tool(
                     ctx,
                     args.organization_id,
                     args.payload,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "credit_note_get" => Some(
+            async {
+                let args: CnIdArgs = parse(arguments)?;
+                let res = CommercialService::get_credit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.credit_note_id,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "credit_note_void" => Some(
+            async {
+                let args: CnIdArgs = parse(arguments)?;
+                let res = CommercialService::void_credit_note(
+                    pool,
+                    ctx,
+                    args.organization_id,
+                    args.credit_note_id,
                 )
                 .await?;
                 Ok(serde_json::to_value(res).unwrap_or(Value::Null))

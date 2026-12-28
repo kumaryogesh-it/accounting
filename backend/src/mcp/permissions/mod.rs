@@ -1,8 +1,14 @@
 /// Maps MCP tool names to their required RBAC permission codes.
 pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
     match tool_name {
-        "tenant_get" => Some("tenant:read"),
+        "auth_me" | "user_preferences_update" | "tenant_get" | "tenant_member_list" => {
+            Some("tenant:read")
+        }
         "tenant_update" => Some("tenant:update"),
+        "tenant_member_add" => Some("tenant:manage_users"),
+        "rbac_role_list" | "rbac_permission_list" => Some("role:read"),
+        "mcp_token_list" => Some("mcp_token:read"),
+        "mcp_token_create" | "mcp_token_revoke" => Some("mcp_token:manage"),
         "organization_list" => Some("organization:list"),
         "organization_get" | "organization_settings_get" => Some("organization:read"),
         "organization_create" => Some("organization:create"),
@@ -12,7 +18,8 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "audit_log_list"
         | "audit_health_check"
         | "audit_provenance_trace"
-        | "audit_workpaper_list" => Some("audit:read"),
+        | "audit_workpaper_list"
+        | "audit_pack_export" => Some("audit:read"),
         "audit_workpaper_upsert" => Some("audit:review"),
         "error_log_list" => Some("error_log:read"),
         "error_log_resolve" => Some("error_log:manage"),
@@ -42,9 +49,13 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         | "ledger_search"
         | "ledger_account_transactions"
         | "ledger_trial_balance"
-        | "ledger_account_balance" => Some("ledger:read"),
+        | "ledger_account_balance"
+        | "ledger_summary" => Some("ledger:read"),
         // Phase 5: Multi-Currency & FX
-        "currency_get_exchange_rate" | "currency_convert" => Some("currency:read"),
+        "currency_exchange_rate_list"
+        | "currency_get_exchange_rate"
+        | "currency_convert"
+        | "currency_revaluation_list" => Some("currency:read"),
         "currency_update_exchange_rate" | "currency_revaluation" => Some("currency:manage"),
         // Phase 4: Accounts Receivable & Accounts Payable
         "customer_list" | "customer_get" => Some("customer:read"),
@@ -141,52 +152,84 @@ pub fn required_permission_for_tool(tool_name: &str) -> Option<&'static str> {
         "payment_voucher_create" => Some("payment:create"),
         // Bank Rules & Recurring Templates
         "bank_rule_list" => Some("bank_rule:read"),
-        "bank_rule_create" | "bank_rule_apply" => Some("bank_rule:manage"),
+        "bank_rule_create" | "bank_rule_apply" | "bank_rule_delete" => Some("bank_rule:manage"),
         "recurring_template_list" => Some("recurring:read"),
-        "recurring_template_create" | "recurring_template_toggle" | "recurring_run_due" => {
-            Some("recurring:manage")
+        "recurring_template_create"
+        | "recurring_template_toggle"
+        | "recurring_template_delete"
+        | "recurring_run_due" => Some("recurring:manage"),
+        // Phase 7: External Integrations OAuth
+        "integration_oauth_authorize_url" | "integration_oauth_callback" => {
+            Some("integration:manage")
         }
-        // Fixed Assets, Budgets & Cash Flow Forecast
-        "fixed_asset_list" => Some("asset:read"),
+        // Inventory Adjustments, Fixed Assets & Budgets
+        "fixed_asset_list" | "fixed_asset_get" => Some("asset:read"),
         "fixed_asset_register" | "fixed_asset_run_depreciation" | "fixed_asset_dispose" => {
             Some("asset:manage")
         }
-        "budget_list" | "report_budget_vs_actual" => Some("budget:read"),
+        "budget_list" | "budget_get" | "report_budget_vs_actual" => Some("budget:read"),
         "budget_create" => Some("budget:manage"),
         "report_cash_flow_forecast" => Some("report:read"),
+        // Taxation detail lookups
+        "tax_code_get" | "tax_return_get" => Some("tax:read"),
         // Documents & OCR
-        "document_list" | "document_get" => Some("document:read"),
+        "document_list" | "document_get" | "document_download" => Some("document:read"),
         "document_upload" => Some("document:upload"),
         "document_ocr_process" | "document_extract_fields" => Some("document:process"),
         "document_create_bill" => Some("document:manage"),
+        // Commercial gets/cancels
+        "quote_get" => Some("quote:read"),
+        "purchase_order_get" => Some("purchase_order:read"),
+        "purchase_order_cancel" => Some("purchase_order:manage"),
+        "credit_note_get" => Some("credit_note:read"),
+        "credit_note_void" => Some("credit_note:manage"),
         // Zoho Suite Milestones A-D
-        "reporting_tag_list" => Some("tag:read"),
-        "reporting_tag_create" | "journal_tag_assign" => Some("tag:manage"),
+        "reporting_tag_list" | "journal_tag_get" => Some("tag:read"),
+        "reporting_tag_create" | "reporting_tag_value_add" | "journal_tag_assign" => {
+            Some("tag:manage")
+        }
         "report_tag_pnl" => Some("report:read"),
         "module_lock_list" => Some("period:read"),
         "module_lock_set" => Some("module_lock:manage"),
         "recurring_journal_list" => Some("recurring:read"),
         "recurring_journal_create" => Some("recurring:manage"),
-        "csv_import_execute" => Some("import:manage"),
+        "csv_import_preview" | "csv_import_execute" => Some("import:manage"),
         "account_bulk_recategorize" => Some("journal:post"),
+        "price_list_list" | "price_list_item_resolve" => Some("price_list:read"),
         "price_list_create" => Some("price_list:manage"),
+        "inventory_adjustment_list" => Some("inventory:read"),
         "inventory_adjustment_create" => Some("inventory:adjust"),
+        "expense_claim_list" => Some("expense:read"),
         "expense_claim_create" | "expense_claim_bill" => Some("expense:manage"),
-        "expense_claim_approve" => Some("expense:approve"),
+        "expense_claim_approve" | "expense_claim_reimburse" => Some("expense:approve"),
+        "project_list" | "time_entry_list" | "project_profitability_get" => Some("project:read"),
         "project_create" | "time_entry_log" | "project_bill_time" => Some("project:manage"),
+        "sales_order_list" | "delivery_challan_list" | "retainer_list" => Some("sales_order:read"),
         "sales_order_create"
+        | "sales_order_confirm"
         | "sales_order_convert"
         | "delivery_challan_create"
+        | "delivery_challan_dispatch"
+        | "delivery_challan_convert"
         | "retainer_create"
         | "retainer_collect"
         | "retainer_apply" => Some("sales_order:manage"),
-        "workflow_rule_create" | "workflow_rule_execute" | "scheduled_report_create" => {
-            Some("workflow:manage")
+        "workflow_rule_list" | "scheduled_report_list" => Some("workflow:read"),
+        "workflow_rule_create"
+        | "workflow_rule_execute"
+        | "scheduled_report_create"
+        | "scheduled_report_run_due" => Some("workflow:manage"),
+        "portal_token_list" | "portal_token_create" | "portal_token_revoke" => {
+            Some("portal:manage")
         }
-        "portal_token_create" => Some("portal:manage"),
-        "india_tds_deduct" | "india_gstr2b_reconcile" | "india_einvoice_generate" => {
-            Some("compliance_in:manage")
-        }
+        "india_tds_section_list"
+        | "india_tds_list"
+        | "india_gstr2b_list"
+        | "india_einvoice_list" => Some("tax:read"),
+        "india_tds_deduct"
+        | "india_tds_challan_deposit"
+        | "india_gstr2b_reconcile"
+        | "india_einvoice_generate" => Some("compliance_in:manage"),
         _ => None,
     }
 }

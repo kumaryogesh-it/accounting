@@ -17,8 +17,11 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::common::{context::AuthContext, error::AppError, pagination::PaginationParams};
-use crate::mcp::protocol::McpToolDefinition;
+use crate::auth::service::{AuthService, CreateMcpTokenRequest};
+use crate::common::{
+    context::AuthContext, error::AppError, export::encode_base64, pagination::PaginationParams,
+};
+use crate::mcp::{permissions::required_permission_for_tool, protocol::McpToolDefinition};
 use crate::modules::{
     audit::{
         model::{AuditLogFilter, UpsertWorkpaperRequest},
@@ -32,12 +35,38 @@ use crate::modules::{
         },
         service::OrganizationService,
     },
-    tenants::{model::UpdateTenantRequest, service::TenantService},
+    rbac::service::RbacService,
+    tenants::{
+        model::{AddTenantMemberRequest, UpdateTenantRequest},
+        service::TenantService,
+    },
+    users::{model::UpdateUserPreferencesRequest, service::UserService},
 };
 
 /// Returns the catalog of MCP tools with JSON Input Schemas.
 pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
     let mut defs = vec![
+        McpToolDefinition {
+            name: "auth_me",
+            description: "Retrieve the authenticated user profile, active tenant, effective RBAC permissions, and available tenants.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "user_preferences_update",
+            description: "Update the authenticated user's preferred interface/report language (en, ar, es, fr, hi, de, ja).",
+            input_schema: json!({
+                "type": "object",
+                "required": ["preferred_language"],
+                "properties": {
+                    "preferred_language": { "type": "string", "enum": ["en", "ar", "es", "fr", "hi", "de", "ja"] }
+                },
+                "additionalProperties": false
+            }),
+        },
         McpToolDefinition {
             name: "tenant_get",
             description: "Retrieve the authenticated tenant profile and settings.",
@@ -55,6 +84,85 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
                 "properties": {
                     "name": { "type": "string", "minLength": 2, "maxLength": 255 },
                     "settings": { "type": "object" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "tenant_member_list",
+            description: "List users belonging to the authenticated tenant along with their assigned RBAC role.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "tenant_member_add",
+            description: "Invite or add a user to the authenticated tenant with an assigned RBAC role.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["email", "role_slug"],
+                "properties": {
+                    "email": { "type": "string", "format": "email" },
+                    "full_name": { "type": "string" },
+                    "password": { "type": "string", "minLength": 8 },
+                    "role_slug": { "type": "string" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "rbac_role_list",
+            description: "List available RBAC roles and their granted permission codes.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "rbac_permission_list",
+            description: "List all system permission codes grouped by module.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "mcp_token_list",
+            description: "List issued MCP access tokens (prefix, scopes, allowed organization IDs, revocation, and last used timestamp).",
+            input_schema: json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "mcp_token_create",
+            description: "Issue a new scoped, optionally organization-restricted MCP token for an external application or AI agent.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["name", "scopes"],
+                "properties": {
+                    "name": { "type": "string", "minLength": 2, "maxLength": 255 },
+                    "scopes": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                    "allowed_organization_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+                    "is_service_account": { "type": "boolean", "default": true },
+                    "expires_in_days": { "type": "integer", "minimum": 1 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "mcp_token_revoke",
+            description: "Revoke an active MCP access token by ID so it can no longer authenticate.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["token_id"],
+                "properties": {
+                    "token_id": { "type": "string", "format": "uuid" }
                 },
                 "additionalProperties": false
             }),
@@ -251,6 +359,19 @@ pub fn list_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "audit_pack_export",
+            description: "Export the Audit Readiness & Control Pack (findings, workpapers, audit health score) as PDF, XLSX, CSV, or JSON.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "format": { "type": "string", "enum": ["pdf", "xlsx", "csv", "json"], "default": "json" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "error_log_list",
             description: "Query persistent system and application error logs for the current tenant.",
             input_schema: json!({
@@ -368,6 +489,17 @@ struct ErrorResolveArg {
     error_log_id: Uuid,
 }
 
+#[derive(Deserialize)]
+struct McpTokenRevokeArg {
+    token_id: Uuid,
+}
+
+#[derive(Deserialize)]
+struct AuditPackExportArg {
+    organization_id: Uuid,
+    format: Option<String>,
+}
+
 fn default_page() -> i64 {
     1
 }
@@ -380,14 +512,36 @@ fn parse_args<T: for<'de> Deserialize<'de>>(args: Value) -> Result<T, AppError> 
         .map_err(|e| AppError::Validation(format!("Invalid arguments: {}", e)))
 }
 
-/// Executes an MCP tool call through the shared application services.
+/// Executes an MCP tool call through the shared application services,
+/// enforcing centralized MCP permission mappings, token scopes, and org allowlists.
 pub async fn call_tool(
     pool: &PgPool,
     ctx: &AuthContext,
     name: &str,
     arguments: Value,
 ) -> Result<Value, AppError> {
+    let required_perm = required_permission_for_tool(name)
+        .ok_or_else(|| AppError::NotFound(format!("Unknown MCP tool '{}'", name)))?;
+
+    let org_id = arguments
+        .get("organization_id")
+        .and_then(|v| v.as_str())
+        .map(Uuid::parse_str)
+        .transpose()
+        .map_err(|e| AppError::Validation(format!("Invalid organization_id UUID: {}", e)))?;
+
+    RbacService::require_permission(pool, ctx, org_id, required_perm).await?;
+
     match name {
+        "auth_me" => {
+            let res = AuthService::me(pool, ctx).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "user_preferences_update" => {
+            let req: UpdateUserPreferencesRequest = parse_args(arguments)?;
+            let res = UserService::update_preferences(pool, ctx.user_id, req).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
         "tenant_get" => {
             let tenant = TenantService::get_current(pool, ctx).await?;
             Ok(serde_json::to_value(tenant).unwrap_or(Value::Null))
@@ -396,6 +550,37 @@ pub async fn call_tool(
             let req: UpdateTenantRequest = parse_args(arguments)?;
             let tenant = TenantService::update_current(pool, ctx, req).await?;
             Ok(serde_json::to_value(tenant).unwrap_or(Value::Null))
+        }
+        "tenant_member_list" => {
+            let res = TenantService::list_members(pool, ctx).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "tenant_member_add" => {
+            let req: AddTenantMemberRequest = parse_args(arguments)?;
+            let res = TenantService::add_member(pool, ctx, req).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "rbac_role_list" => {
+            let res = RbacService::list_roles(pool, ctx).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "rbac_permission_list" => {
+            let res = RbacService::list_permissions(pool, ctx).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "mcp_token_list" => {
+            let res = AuthService::list_mcp_tokens(pool, ctx).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "mcp_token_create" => {
+            let req: CreateMcpTokenRequest = parse_args(arguments)?;
+            let res = AuthService::create_mcp_token(pool, ctx, req).await?;
+            Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "mcp_token_revoke" => {
+            let args: McpTokenRevokeArg = parse_args(arguments)?;
+            AuthService::revoke_mcp_token(pool, ctx, args.token_id).await?;
+            Ok(json!({ "revoked": true, "token_id": args.token_id }))
         }
         "organization_list" => {
             let args: OrgListArgs = parse_args(arguments)?;
@@ -511,6 +696,28 @@ pub async fn call_tool(
             let res = AuditService::upsert_workpaper(pool, ctx, args.organization_id, args.payload)
                 .await?;
             Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+        }
+        "audit_pack_export" => {
+            let args: AuditPackExportArg = parse_args(arguments)?;
+            let fmt = args.format.as_deref().unwrap_or("json");
+            let (filename, content_type, bytes) =
+                AuditService::export_audit_pack(pool, ctx, args.organization_id, fmt).await?;
+            let is_text = content_type.starts_with("text/") || content_type.contains("json");
+            Ok(if is_text {
+                json!({
+                    "filename": filename,
+                    "content_type": content_type,
+                    "encoding": "utf-8",
+                    "content": String::from_utf8_lossy(&bytes)
+                })
+            } else {
+                json!({
+                    "filename": filename,
+                    "content_type": content_type,
+                    "encoding": "base64",
+                    "content": encode_base64(&bytes)
+                })
+            })
         }
         "error_log_list" => {
             let args: ErrorListArgs = parse_args(arguments)?;

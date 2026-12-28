@@ -51,6 +51,19 @@ pub fn recurring_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "recurring_template_delete",
+            description: "Delete a recurring invoice or supplier bill template by ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "template_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "template_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "recurring_run_due",
             description: "Run all due recurring invoice and bill templates up to an effective date and advance their next run date.",
             input_schema: json!({
@@ -85,6 +98,11 @@ struct ToggleArgs {
     organization_id: Uuid,
     template_id: Uuid,
     is_active: bool,
+}
+#[derive(Deserialize)]
+struct DeleteTemplateArgs {
+    organization_id: Uuid,
+    template_id: Uuid,
 }
 #[derive(Deserialize)]
 struct RunDueArgs {
@@ -137,12 +155,30 @@ pub async fn call_recurring_tool(
             }
             .await,
         ),
+        "recurring_template_delete" => Some(
+            async {
+                let a: DeleteTemplateArgs = parse(arguments)?;
+                RecurringService::delete_template(pool, ctx, a.organization_id, a.template_id)
+                    .await?;
+                Ok(json!({ "deleted": true, "template_id": a.template_id }))
+            }
+            .await,
+        ),
         "recurring_run_due" => Some(
             async {
                 let a: RunDueArgs = parse(arguments)?;
-                let r =
+                let mut r =
                     RecurringService::run_due_templates(pool, ctx, a.organization_id, a.as_of_date)
                         .await?;
+                let rj = RecurringService::run_due_recurring_journals(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.as_of_date,
+                )
+                .await?;
+                r.generated_count += rj.generated_count;
+                r.generated.extend(rj.generated);
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
             }
             .await,

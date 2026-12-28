@@ -250,6 +250,19 @@ pub fn banking_tool_definitions() -> Vec<McpToolDefinition> {
                 "additionalProperties": false
             }),
         },
+        McpToolDefinition {
+            name: "bank_rule_delete",
+            description: "Delete an automated bank categorization rule by ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "rule_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "rule_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
     ]
 }
 
@@ -263,6 +276,11 @@ struct CreateRuleArgs {
 struct ApplyRuleArgs {
     organization_id: Uuid,
     bank_account_id: Uuid,
+}
+#[derive(Deserialize)]
+struct DeleteRuleArgs {
+    organization_id: Uuid,
+    rule_id: Uuid,
 }
 
 fn default_page() -> i64 {
@@ -542,6 +560,14 @@ pub async fn call_banking_tool(
                 )
                 .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "bank_rule_delete" => Some(
+            async {
+                let a: DeleteRuleArgs = parse(arguments)?;
+                BankingService::delete_bank_rule(pool, ctx, a.organization_id, a.rule_id).await?;
+                Ok(json!({ "deleted": true, "rule_id": a.rule_id }))
             }
             .await,
         ),

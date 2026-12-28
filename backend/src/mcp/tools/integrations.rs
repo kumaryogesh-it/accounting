@@ -7,9 +7,9 @@ use crate::common::{context::AuthContext, error::AppError};
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::integrations::{
     model::{
-        ConnectIntegrationRequest, RemoteReadRequest, RemoteWriteRequest, RunSyncRequest,
-        UpdateAiPermissionsRequest, UpsertMappingRequest, WriteAccountPayload, WriteBillPayload,
-        WriteInvoicePayload, WriteJournalPayload,
+        AuthorizeUrlRequest, ConnectIntegrationRequest, OAuthCallbackRequest, RemoteReadRequest,
+        RemoteWriteRequest, RunSyncRequest, UpdateAiPermissionsRequest, UpsertMappingRequest,
+        WriteAccountPayload, WriteBillPayload, WriteInvoicePayload, WriteJournalPayload,
     },
     service::IntegrationService,
 };
@@ -82,6 +82,40 @@ pub fn integration_tool_definitions() -> Vec<McpToolDefinition> {
                     "integration_id": id_prop(),
                     "ai_read_enabled": { "type": "boolean" },
                     "ai_write_enabled": { "type": "boolean" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "integration_oauth_authorize_url",
+            description: "Generate a PKCE-enabled OAuth2 authorization URL and state token for connecting an external accounting provider.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "integration_id", "redirect_uri"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "integration_id": id_prop(),
+                    "redirect_uri": { "type": "string" },
+                    "scopes": { "type": "array", "items": { "type": "string" } },
+                    "use_pkce": { "type": "boolean", "default": true }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "integration_oauth_callback",
+            description: "Exchange an OAuth2 authorization code for provider tokens and mark the integration connected.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "integration_id", "code", "redirect_uri"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "integration_id": id_prop(),
+                    "code": { "type": "string" },
+                    "state": { "type": "string" },
+                    "redirect_uri": { "type": "string" },
+                    "external_realm_id": { "type": "string" },
+                    "token_url_override": { "type": "string" }
                 },
                 "additionalProperties": false
             }),
@@ -284,6 +318,22 @@ struct MappingArgs {
     req: UpsertMappingRequest,
 }
 
+#[derive(Deserialize)]
+struct OAuthAuthorizeArgs {
+    organization_id: Uuid,
+    integration_id: Uuid,
+    #[serde(flatten)]
+    req: AuthorizeUrlRequest,
+}
+
+#[derive(Deserialize)]
+struct OAuthCallbackArgs {
+    organization_id: Uuid,
+    integration_id: Uuid,
+    #[serde(flatten)]
+    req: OAuthCallbackRequest,
+}
+
 pub async fn call_integration_tool(
     pool: &PgPool,
     ctx: &AuthContext,
@@ -333,6 +383,36 @@ pub async fn call_integration_tool(
                         ai_read_enabled: a.ai_read_enabled,
                         ai_write_enabled: a.ai_write_enabled,
                     },
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "integration_oauth_authorize_url" => Some(
+            async {
+                let a: OAuthAuthorizeArgs = parse(arguments)?;
+                let res = IntegrationService::build_authorize_url(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.integration_id,
+                    a.req,
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "integration_oauth_callback" => Some(
+            async {
+                let a: OAuthCallbackArgs = parse(arguments)?;
+                let res = IntegrationService::handle_oauth_callback(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    a.integration_id,
+                    a.req,
                 )
                 .await?;
                 Ok(serde_json::to_value(res).unwrap_or(Value::Null))

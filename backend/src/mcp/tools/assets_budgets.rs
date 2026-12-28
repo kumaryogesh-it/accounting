@@ -28,6 +28,19 @@ pub fn assets_budgets_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "fixed_asset_get",
+            description: "Get a fixed asset record with its depreciation schedule and history.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "asset_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "asset_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "fixed_asset_register",
             description: "Register a depreciable fixed asset (straight_line or declining_balance) and optionally capitalize it.",
             input_schema: json!({
@@ -80,6 +93,19 @@ pub fn assets_budgets_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "budget_get",
+            description: "Retrieve a fiscal budget and its monthly account line allocations by ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "budget_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "budget_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "budget_create",
             description: "Create a fiscal year budget with monthly account allocations.",
             input_schema: json!({
@@ -116,6 +142,16 @@ fn parse<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, AppError> {
 #[derive(Deserialize)]
 struct OrgArg {
     organization_id: Uuid,
+}
+#[derive(Deserialize)]
+struct AssetIdArg {
+    organization_id: Uuid,
+    asset_id: Uuid,
+}
+#[derive(Deserialize)]
+struct BudgetIdArg {
+    organization_id: Uuid,
+    budget_id: Uuid,
 }
 #[derive(Deserialize)]
 struct RegisterArg {
@@ -158,6 +194,15 @@ pub async fn call_assets_budgets_tool(
             async {
                 let a: OrgArg = parse(arguments)?;
                 let r = FixedAssetsService::list_assets(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "fixed_asset_get" => Some(
+            async {
+                let a: AssetIdArg = parse(arguments)?;
+                let r =
+                    FixedAssetsService::get_asset(pool, ctx, a.organization_id, a.asset_id).await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
             }
             .await,
@@ -210,6 +255,15 @@ pub async fn call_assets_budgets_tool(
             async {
                 let a: OrgArg = parse(arguments)?;
                 let r = BudgetsService::list_budgets(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "budget_get" => Some(
+            async {
+                let a: BudgetIdArg = parse(arguments)?;
+                let r =
+                    BudgetsService::get_budget(pool, ctx, a.organization_id, a.budget_id).await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
             }
             .await,

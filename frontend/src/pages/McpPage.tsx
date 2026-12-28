@@ -22,6 +22,10 @@ const AVAILABLE_SCOPES = [
   "*",
   "tenant:read",
   "tenant:update",
+  "tenant:manage_users",
+  "role:read",
+  "mcp_token:read",
+  "mcp_token:manage",
   "organization:list",
   "organization:read",
   "organization:create",
@@ -29,17 +33,67 @@ const AVAILABLE_SCOPES = [
   "organization:archive",
   "account:read",
   "account:create",
+  "account:update",
+  "account:archive",
+  "period:read",
+  "period:manage",
+  "period:close",
+  "period:reopen",
   "journal:read",
   "journal:create",
+  "journal:update",
+  "journal:submit",
+  "journal:approve",
   "journal:post",
+  "journal:reverse",
+  "journal:delete_draft",
   "ledger:read",
+  "currency:read",
+  "currency:manage",
   "report:read",
   "report:export",
+  "customer:read",
+  "customer:manage",
   "invoice:read",
   "invoice:create",
+  "invoice:approve",
+  "invoice:send",
+  "invoice:pay",
+  "invoice:cancel",
+  "supplier:read",
+  "supplier:manage",
   "bill:read",
   "bill:create",
+  "bill:approve",
+  "bill:pay",
+  "bill:cancel",
+  "quote:read",
+  "quote:manage",
+  "purchase_order:read",
+  "purchase_order:manage",
+  "purchase_order:approve",
+  "credit_note:read",
+  "credit_note:manage",
+  "credit_note:approve",
+  "debit_note:read",
+  "debit_note:manage",
+  "debit_note:approve",
+  "payment:read",
+  "payment:create",
   "banking:read",
+  "banking:manage",
+  "bank_rule:read",
+  "bank_rule:manage",
+  "recurring:read",
+  "recurring:manage",
+  "asset:read",
+  "asset:manage",
+  "budget:read",
+  "budget:manage",
+  "document:read",
+  "document:upload",
+  "document:process",
+  "document:manage",
   "inventory:read",
   "inventory:manage",
   "inventory:adjust",
@@ -54,8 +108,27 @@ const AVAILABLE_SCOPES = [
   "integration:write",
   "integration:sync",
   "integration:manage",
+  "tag:read",
+  "tag:manage",
+  "module_lock:manage",
+  "import:manage",
+  "price_list:read",
+  "price_list:manage",
+  "expense:read",
+  "expense:manage",
+  "expense:approve",
+  "project:read",
+  "project:manage",
+  "sales_order:read",
+  "sales_order:manage",
+  "workflow:read",
+  "workflow:manage",
+  "portal:manage",
+  "compliance_in:manage",
   "audit:read",
   "audit:review",
+  "error_log:read",
+  "error_log:manage",
 ];
 
 export function McpPage() {
@@ -67,6 +140,8 @@ export function McpPage() {
     "organization:list",
     "organization:read",
   ]);
+  const [selectedOrgIds, setSelectedOrgIds] = useState<string[]>([]);
+  const [expiresInDays, setExpiresInDays] = useState<string>("");
   const [isServiceAccount, setIsServiceAccount] = useState(true);
   const [createdPlaintext, setCreatedPlaintext] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -76,6 +151,26 @@ export function McpPage() {
     queryKey: ["mcp-tokens"],
     queryFn: api.listMcpTokens,
   });
+
+  const { data: systemPermissions } = useQuery({
+    queryKey: ["rbac-permissions"],
+    queryFn: () => api.listPermissions().catch(() => []),
+  });
+
+  const { data: orgList } = useQuery({
+    queryKey: ["organizations-mcp-scope"],
+    queryFn: () =>
+      api.listOrganizations({ per_page: 100 }).catch(() => ({
+        items: [],
+        page: 1,
+        per_page: 100,
+        total: 0,
+      })),
+  });
+
+  const scopeChoices = Array.from(
+    new Set(["*", ...(systemPermissions?.map((p) => p.code) ?? []), ...AVAILABLE_SCOPES])
+  );
 
   const createMutation = useMutation({
     mutationFn: api.createMcpToken,
@@ -101,6 +196,12 @@ export function McpPage() {
   const toggleScope = (scope: string) => {
     setSelectedScopes((prev) =>
       prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope]
+    );
+  };
+
+  const toggleOrg = (orgId: string) => {
+    setSelectedOrgIds((prev) =>
+      prev.includes(orgId) ? prev.filter((id) => id !== orgId) : [...prev, orgId]
     );
   };
 
@@ -130,6 +231,14 @@ export function McpPage() {
             with{" "}
             <code className="px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 font-mono text-xs">
               Authorization: Bearer mcp_...
+            </code>{" "}
+            or{" "}
+            <code className="px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 font-mono text-xs">
+              X-MCP-Token
+            </code>{" "}
+            /{" "}
+            <code className="px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 font-mono text-xs">
+              X-API-Key
             </code>
           </div>
           <div className="text-slate-300 text-xs sm:text-sm">
@@ -175,13 +284,24 @@ export function McpPage() {
           <CardBody className="space-y-4">
             {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
               <Field label="Client / Agent Name">
                 <Input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Claude Desktop CFO Assistant"
+                />
+              </Field>
+
+              <Field label="Expires In (Days, optional)">
+                <Input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={expiresInDays}
+                  onChange={(e) => setExpiresInDays(e.target.value)}
+                  placeholder="No expiry"
                 />
               </Field>
 
@@ -196,10 +316,39 @@ export function McpPage() {
               </div>
             </div>
 
+            {orgList && orgList.items.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-[var(--text-secondary)]">
+                  Restrict to Organizations (optional — leave empty for all tenant organizations)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {orgList.items.map((org) => {
+                    const active = selectedOrgIds.includes(org.id);
+                    return (
+                      <button
+                        key={org.id}
+                        type="button"
+                        onClick={() => toggleOrg(org.id)}
+                        className={`px-2.5 py-1 rounded-lg text-xs border transition-colors ${
+                          active
+                            ? "bg-brand-600 text-white border-brand-600 shadow-xs"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {org.code} — {org.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2">
-              <div className="text-xs font-medium text-[var(--text-secondary)]">Allowed Scopes</div>
-              <div className="flex flex-wrap gap-1.5">
-                {AVAILABLE_SCOPES.map((scope) => {
+              <div className="text-xs font-medium text-[var(--text-secondary)]">
+                Allowed Scopes ({scopeChoices.length} permissions available)
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+                {scopeChoices.map((scope) => {
                   const active = selectedScopes.includes(scope);
                   return (
                     <button
@@ -222,14 +371,19 @@ export function McpPage() {
             <div className="flex justify-end">
               <Button
                 loading={createMutation.isPending}
-                disabled={!name.trim()}
-                onClick={() =>
+                disabled={!name.trim() || selectedScopes.length === 0}
+                onClick={() => {
+                  const parsedDays = Number.parseInt(expiresInDays, 10);
                   createMutation.mutate({
                     name,
                     scopes: selectedScopes,
+                    allowed_organization_ids:
+                      selectedOrgIds.length > 0 ? selectedOrgIds : undefined,
                     is_service_account: isServiceAccount,
-                  })
-                }
+                    expires_in_days:
+                      Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : undefined,
+                  });
+                }}
               >
                 Generate MCP Token
               </Button>

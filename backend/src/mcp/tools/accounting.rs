@@ -16,7 +16,10 @@ use crate::modules::{
         service::ChartOfAccountsService,
     },
     currencies::{
-        model::{ConvertCurrencyRequest, RevalueCurrencyRequest, SetExchangeRateRequest},
+        model::{
+            ConvertCurrencyRequest, ExchangeRateFilter, RevalueCurrencyRequest,
+            SetExchangeRateRequest,
+        },
         service::CurrencyService,
     },
     general_ledger::{model::LedgerFilter, service::GeneralLedgerService},
@@ -478,6 +481,32 @@ pub fn accounting_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "ledger_summary",
+            description: "Retrieve organization-level general ledger summary counters (accounts, journals, debits, credits).",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "currency_exchange_rate_list",
+            description: "List historical exchange rate records configured for an organization.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "from_currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+                    "to_currency": { "type": "string", "minLength": 3, "maxLength": 3 }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "currency_get_exchange_rate",
             description: "Lookup the effective exchange rate between two ISO 4217 currencies as of a date.",
             input_schema: json!({
@@ -522,6 +551,18 @@ pub fn accounting_tool_definitions() -> Vec<McpToolDefinition> {
                     "from_currency": { "type": "string" },
                     "to_currency": { "type": "string" },
                     "as_of_date": { "type": "string", "format": "date" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "currency_revaluation_list",
+            description: "List foreign currency revaluation runs and generated unrealized FX journals.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" }
                 },
                 "additionalProperties": false
             }),
@@ -994,6 +1035,37 @@ pub async fn call_accounting_tool(
             }
             .await,
         ),
+        "ledger_summary" => Some(
+            async {
+                let a: OrgOnlyArg = parse(arguments)?;
+                let res = GeneralLedgerService::summary(pool, ctx, a.organization_id).await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "currency_exchange_rate_list" => Some(
+            async {
+                #[derive(Deserialize)]
+                struct Args {
+                    organization_id: Uuid,
+                    from_currency: Option<String>,
+                    to_currency: Option<String>,
+                }
+                let a: Args = parse(arguments)?;
+                let res = CurrencyService::list_exchange_rates(
+                    pool,
+                    ctx,
+                    a.organization_id,
+                    ExchangeRateFilter {
+                        from_currency: a.from_currency,
+                        to_currency: a.to_currency,
+                    },
+                )
+                .await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
         "currency_get_exchange_rate" => Some(
             async {
                 #[derive(Deserialize)]
@@ -1043,6 +1115,14 @@ pub async fn call_accounting_tool(
                 }
                 let a: Args = parse(arguments)?;
                 let res = CurrencyService::convert(pool, ctx, a.organization_id, a.payload).await?;
+                Ok(serde_json::to_value(res).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "currency_revaluation_list" => Some(
+            async {
+                let a: OrgOnlyArg = parse(arguments)?;
+                let res = CurrencyService::list_revaluations(pool, ctx, a.organization_id).await?;
                 Ok(serde_json::to_value(res).unwrap_or(Value::Null))
             }
             .await,

@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::common::{context::AuthContext, error::AppError};
+use crate::common::{context::AuthContext, error::AppError, export::encode_base64};
 use crate::config::AppConfig;
 use crate::mcp::protocol::McpToolDefinition;
 use crate::modules::documents::{
@@ -33,6 +33,19 @@ pub fn document_tool_definitions() -> Vec<McpToolDefinition> {
         McpToolDefinition {
             name: "document_get",
             description: "Retrieve an uploaded document's metadata, raw OCR text, and extracted accounting fields.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "document_id"],
+                "properties": {
+                    "organization_id": { "type": "string", "format": "uuid" },
+                    "document_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
+            name: "document_download",
+            description: "Download an uploaded document's original file bytes as Base64 along with file name and MIME type.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id", "document_id"],
@@ -183,6 +196,27 @@ pub async fn call_document_tool(
                 let r = DocumentsService::get_document(pool, ctx, a.organization_id, a.document_id)
                     .await?;
                 Ok(serde_json::to_value(r).unwrap_or(Value::Null))
+            }
+            .await,
+        ),
+        "document_download" => Some(
+            async {
+                let a: DocIdArg = parse(arguments)?;
+                let cfg = load_config()?;
+                let (file_name, mime_type, bytes) = DocumentsService::download_document(
+                    pool,
+                    &cfg,
+                    ctx,
+                    a.organization_id,
+                    a.document_id,
+                )
+                .await?;
+                Ok(json!({
+                    "file_name": file_name,
+                    "mime_type": mime_type,
+                    "encoding": "base64",
+                    "content_base64": encode_base64(&bytes)
+                }))
             }
             .await,
         ),

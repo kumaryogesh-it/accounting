@@ -53,6 +53,19 @@ pub fn taxation_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "tax_code_get",
+            description: "Retrieve a tax code with its full rate version history by tax ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "tax_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "tax_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "tax_code_create",
             description: "Create a custom GST/VAT/Sales Tax code with an effective-dated rate and optional component split (e.g. CGST/SGST).",
             input_schema: json!({
@@ -132,6 +145,19 @@ pub fn taxation_tool_definitions() -> Vec<McpToolDefinition> {
             }),
         },
         McpToolDefinition {
+            name: "tax_return_get",
+            description: "Retrieve a periodic GST / VAT / Sales Tax return and its box lines by return ID.",
+            input_schema: json!({
+                "type": "object",
+                "required": ["organization_id", "return_id"],
+                "properties": {
+                    "organization_id": org_prop(),
+                    "return_id": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+            }),
+        },
+        McpToolDefinition {
             name: "tax_return_generate",
             description: "Generate a periodic GST/VAT return with output tax, input tax credit (ITC), net tax payable, and country return boxes.",
             input_schema: json!({
@@ -195,6 +221,12 @@ struct CreateCodeArgs {
     organization_id: Uuid,
     #[serde(flatten)]
     payload: CreateTaxCodeRequest,
+}
+
+#[derive(Deserialize)]
+struct TaxIdArgs {
+    organization_id: Uuid,
+    tax_id: Uuid,
 }
 
 #[derive(Deserialize)]
@@ -275,6 +307,17 @@ pub async fn call_taxation_tool(
             }
             .await,
         ),
+        "tax_code_get" => Some(
+            async {
+                let args: TaxIdArgs = serde_json::from_value(arguments)
+                    .map_err(|e| AppError::Validation(e.to_string()))?;
+                let detail =
+                    TaxationService::get_tax_code(pool, ctx, args.organization_id, args.tax_id)
+                        .await?;
+                Ok(json!(detail))
+            }
+            .await,
+        ),
         "tax_code_create" => Some(
             async {
                 let args: CreateCodeArgs = serde_json::from_value(arguments)
@@ -335,6 +378,17 @@ pub async fn call_taxation_tool(
                 let returns =
                     TaxationService::list_returns(pool, ctx, args.organization_id).await?;
                 Ok(json!({ "returns": returns }))
+            }
+            .await,
+        ),
+        "tax_return_get" => Some(
+            async {
+                let args: ReturnIdArgs = serde_json::from_value(arguments)
+                    .map_err(|e| AppError::Validation(e.to_string()))?;
+                let ret =
+                    TaxationService::get_return(pool, ctx, args.organization_id, args.return_id)
+                        .await?;
+                Ok(json!(ret))
             }
             .await,
         ),

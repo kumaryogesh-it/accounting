@@ -16,12 +16,16 @@ use crate::common::{
 };
 use crate::config::AppConfig;
 use crate::mcp::{
+    permissions::required_permission_for_tool,
     prompts,
     protocol::{JsonRpcRequest, JsonRpcResponse, MCP_PROTOCOL_VERSION},
     resources, tools,
 };
 use crate::middleware::auth::AppState;
-use crate::modules::error_logs::{model::NewErrorLog, service::ErrorLogService};
+use crate::modules::{
+    error_logs::{model::NewErrorLog, service::ErrorLogService},
+    rbac::service::RbacService,
+};
 
 /// Handles Streamable HTTP MCP requests at `POST /mcp`.
 pub async fn handle_http_mcp(
@@ -29,7 +33,8 @@ pub async fn handle_http_mcp(
     headers: HeaderMap,
     Json(req): Json<JsonRpcRequest>,
 ) -> impl IntoResponse {
-    // Allow unauthenticated `initialize` and `ping` for discovery handshake; require Bearer for all operations.
+    // Allow unauthenticated discovery (`initialize`, `ping`, `tools/list`, `resources/list`, `prompts/*`);
+    // require valid Bearer / X-MCP-Token / X-API-Key credentials for `tools/call` and `resources/read`.
     let auth_ctx = match extract_bearer(&headers) {
         Some(token) => {
             let client_name = headers
@@ -211,7 +216,24 @@ async fn dispatch_rpc_inner(
         ),
         "notifications/initialized" | "ping" => JsonRpcResponse::success(req.id, json!({})),
         "tools/list" => {
-            let tool_list = tools::list_tool_definitions();
+            let mut tool_list = tools::list_tool_definitions();
+            if let Some(auth) = ctx {
+                match RbacService::get_effective_permissions(pool, auth, None).await {
+                    Ok(perms) => {
+                        tool_list.retain(|t| {
+                            required_permission_for_tool(t.name)
+                                .map(|p| {
+                                    auth.token_allows_scope(p)
+                                        && (auth.is_super_admin || perms.iter().any(|ep| ep == p))
+                                })
+                                .unwrap_or(false)
+                        });
+                    }
+                    Err(e) => {
+                        return JsonRpcResponse::error(req.id, e.mcp_error_code(), e.to_string());
+                    }
+                }
+            }
             JsonRpcResponse::success(req.id, json!({ "tools": tool_list }))
         }
         "tools/call" => {
@@ -305,12 +327,32 @@ async fn dispatch_rpc_inner(
 }
 
 fn extract_bearer(headers: &HeaderMap) -> Option<String> {
-    let raw = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
-    raw.strip_prefix("Bearer ")
-        .or_else(|| raw.strip_prefix("bearer "))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
+    if let Some(raw) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(tok) = raw
+            .strip_prefix("Bearer ")
+            .or_else(|| raw.strip_prefix("bearer "))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(tok.to_string());
+        }
+    }
+
+    for header_name in ["x-mcp-token", "x-api-key"] {
+        if let Some(tok) = headers
+            .get(header_name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(tok.to_string());
+        }
+    }
+
+    None
 }
 
 #[allow(dead_code)]

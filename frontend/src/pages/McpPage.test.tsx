@@ -34,6 +34,42 @@ describe("McpPage", () => {
       available_tenants: [],
     });
     vi.spyOn(api, "listMcpTokens").mockResolvedValue([]);
+    vi.spyOn(api, "listPermissions").mockResolvedValue([
+      {
+        id: "p1",
+        code: "invoice:read",
+        module: "receivables",
+        description: "Read invoices",
+      },
+      {
+        id: "p2",
+        code: "sales_order:manage",
+        module: "projects_orders",
+        description: "Manage sales orders",
+      },
+    ]);
+    vi.spyOn(api, "listOrganizations").mockResolvedValue({
+      items: [
+        {
+          id: "org-1",
+          tenant_id: "t1",
+          name: "Acme HQ",
+          code: "ACME",
+          legal_name: "Acme HQ Inc",
+          tax_id: null,
+          country_code: "US",
+          functional_currency: "USD",
+          status: "active",
+          archived_at: null,
+          created_by: "u1",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+      page: 1,
+      per_page: 100,
+    });
     const createSpy = vi.spyOn(api, "createMcpToken").mockResolvedValue({
       token: {
         id: "tok1",
@@ -65,10 +101,22 @@ describe("McpPage", () => {
 
     const input = await screen.findByPlaceholderText("Claude Desktop CFO Assistant");
     fireEvent.change(input, { target: { value: "Agent Token" } });
+
+    const orgChip = await screen.findByRole("button", { name: "ACME — Acme HQ" });
+    fireEvent.click(orgChip);
+
+    const salesOrderScope = await screen.findByRole("button", { name: "sales_order:manage" });
+    fireEvent.click(salesOrderScope);
+
     fireEvent.click(screen.getByRole("button", { name: "Generate MCP Token" }));
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalled();
+      expect(createSpy.mock.calls[0][0]).toMatchObject({
+        name: "Agent Token",
+        allowed_organization_ids: ["org-1"],
+        scopes: expect.arrayContaining(["sales_order:manage"]),
+      });
       expect(screen.getByText("mcp_abc12345_secretvalue")).toBeInTheDocument();
     });
   });
