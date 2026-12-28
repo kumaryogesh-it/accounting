@@ -1,7 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { ThemeProvider, useTheme } from "../../hooks/useTheme";
-import { Badge, Button, DataTable, Modal, StatCard } from "./index";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  DataTable,
+  Modal,
+  NoActiveOrgCard,
+  SearchInput,
+  StatCard,
+  Table,
+  TableContainer,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+  buttonClasses,
+  statusBadgeVariant,
+} from "./index";
 
 function ThemeHarness() {
   const { theme, toggleTheme } = useTheme();
@@ -85,5 +105,50 @@ describe("Centralized UI Design System", () => {
     expect(screen.getByText("Journal Body")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Close dialog"));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("renders ConfirmDialog, Table primitives, SearchInput, Checkbox, and NoActiveOrgCard cleanly", () => {
+    const onConfirm = vi.fn();
+    render(
+      <MemoryRouter>
+        <div>
+          <SearchInput placeholder="Search ledger..." />
+          <Checkbox id="chk1" label="Require approval" />
+          <NoActiveOrgCard />
+          <TableContainer>
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Account</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                <Tr>
+                  <Td>1000 Cash</Td>
+                </Tr>
+              </Tbody>
+            </Table>
+          </TableContainer>
+          <ConfirmDialog
+            open
+            title="Archive Entity"
+            message="Confirm archiving?"
+            confirmLabel="Archive"
+            onClose={vi.fn()}
+            onConfirm={onConfirm}
+          />
+        </div>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByPlaceholderText("Search ledger...")).toBeInTheDocument();
+    expect(screen.getByLabelText("Require approval")).toBeInTheDocument();
+    expect(screen.getByText("No Active Company Selected")).toBeInTheDocument();
+    expect(screen.getByText("1000 Cash")).toBeInTheDocument();
+    expect(statusBadgeVariant("posted")).toBe("success");
+    expect(statusBadgeVariant("locked")).toBe("neutral");
+    expect(buttonClasses("primary", "sm")).toContain("bg-brand-600");
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(onConfirm).toHaveBeenCalled();
   });
 });

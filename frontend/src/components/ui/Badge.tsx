@@ -11,7 +11,7 @@ export interface BadgeProps {
 
 const BADGE_CLASSES: Record<BadgeVariant, string> = {
   neutral:
-    "bg-slate-100 text-slate-700 border-slate-200 dark:bg-white/5 dark:text-slate-300 dark:border-white/10",
+    "bg-slate-100 text-slate-700 border-slate-200 dark:bg-white/[0.06] dark:text-slate-300 dark:border-white/10",
   brand:
     "bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:border-brand-500/30",
   success:
@@ -41,7 +41,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${BADGE_CLASSES[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${BADGE_CLASSES[variant]} ${className}`}
     >
       {dot && <span className={`w-1.5 h-1.5 rounded-full ${DOT_CLASSES[variant]}`} />}
       {children}
@@ -52,19 +52,63 @@ export function Badge({
 export function statusBadgeVariant(status: string): BadgeVariant {
   const s = status.toLowerCase();
   if (
-    ["posted", "paid", "completed", "active", "connected", "approved", "resolved"].includes(s)
+    [
+      "posted",
+      "paid",
+      "completed",
+      "active",
+      "connected",
+      "approved",
+      "resolved",
+      "matched",
+      "reconciled",
+      "filed",
+      "deposited",
+      "generated",
+      "applied",
+      "fulfilled",
+      "delivered",
+      "converted",
+      "true",
+    ].includes(s)
   ) {
     return "success";
   }
   if (
-    ["pending_approval", "in_progress", "sent", "partial", "running", "draft"].includes(s)
+    [
+      "pending_approval",
+      "pending",
+      "in_progress",
+      "sent",
+      "partial",
+      "running",
+      "draft",
+      "open",
+      "warn",
+      "warning",
+      "unmatched",
+      "deducted",
+    ].includes(s)
   ) {
     return "warning";
   }
-  if (["overdue", "error", "failed", "cancelled", "reversed", "expired"].includes(s)) {
+  if (
+    [
+      "overdue",
+      "error",
+      "critical",
+      "failed",
+      "cancelled",
+      "reversed",
+      "expired",
+      "revoked",
+      "rejected",
+      "false",
+    ].includes(s)
+  ) {
     return "danger";
   }
-  if (["archived", "closed", "locked", "disconnected"].includes(s)) {
+  if (["archived", "closed", "locked", "disconnected", "inactive", "void"].includes(s)) {
     return "neutral";
   }
   return "brand";

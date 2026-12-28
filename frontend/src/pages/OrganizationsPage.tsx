@@ -4,11 +4,35 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, Building2, CheckCircle2, Plus, Search } from "lucide-react";
+import { ArrowRight, Building2, Plus } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useI18n } from "../hooks/useI18n";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  Field,
+  Input,
+  PageHeader,
+  SearchInput,
+  Select,
+  Table,
+  TableContainer,
+  TableSkeleton,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+  buttonClasses,
+  statusBadgeVariant,
+} from "../components/ui";
 
 const createOrgSchema = z.object({
   name: z.string().min(2),
@@ -129,314 +153,238 @@ export function OrganizationsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">{t.organizations.title}</h1>
-          <p className="text-sm text-slate-500 mt-1">{t.organizations.subtitle}</p>
-        </div>
-
-        {hasPermission("organization:create") && (
-          <button
-            type="button"
-            onClick={() => {
-              setFormError(null);
-              setShowCreate((v) => !v);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            {t.organizations.createBtn}
-          </button>
-        )}
-      </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title={t.organizations.title}
+        subtitle={t.organizations.subtitle}
+        badge={
+          <Badge variant="neutral" dot>
+            {orgs?.total ?? 0} entities
+          </Badge>
+        }
+        actions={
+          hasPermission("organization:create") && (
+            <Button
+              onClick={() => {
+                setFormError(null);
+                setShowCreate((v) => !v);
+              }}
+              icon={<Plus className="w-4 h-4" />}
+            >
+              {t.organizations.createBtn}
+            </Button>
+          )
+        }
+      />
 
       {createdBanner && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm text-emerald-900">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              Company <strong>{createdBanner.name}</strong> ({createdBanner.code}) created and set as
-              your active working company.
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/"
-              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium"
-            >
-              Open Dashboard
-            </Link>
-            <Link
-              to="/accounting/accounts"
-              className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-xs font-medium"
-            >
-              Chart of Accounts
-            </Link>
-            <Link
-              to="/accounting/journals"
-              className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-xs font-medium"
-            >
-              Record Journal
-            </Link>
-          </div>
-        </div>
+        <Alert
+          tone="success"
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Link to="/" className={buttonClasses("primary", "sm")}>
+                Open Dashboard
+              </Link>
+              <Link to="/accounting/accounts" className={buttonClasses("outline", "sm")}>
+                Chart of Accounts
+              </Link>
+              <Link to="/accounting/journals" className={buttonClasses("outline", "sm")}>
+                Record Journal
+              </Link>
+            </div>
+          }
+        >
+          Company <strong>{createdBanner.name}</strong> ({createdBanner.code}) created and set as
+          your active working company.
+        </Alert>
       )}
 
       {showCreate && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-4">Create New Organization</h2>
-          {formError && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-              {formError}
-            </div>
-          )}
-          <form
-            onSubmit={form.handleSubmit((vals) => createMutation.mutate(vals))}
-            className="grid grid-cols-1 md:grid-cols-3 gap-4"
-          >
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Display Name</label>
-              <input
-                {...form.register("name")}
-                placeholder="Acme US"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Code</label>
-              <input
-                {...form.register("code")}
-                placeholder="ACME-US"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm uppercase"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Legal Name</label>
-              <input
-                {...form.register("legal_name")}
-                placeholder="Acme United States Inc."
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Country Code (ISO-2)
-              </label>
-              <input
-                {...form.register("country_code")}
-                maxLength={2}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm uppercase"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Functional Currency
-              </label>
-              <select
-                {...form.register("functional_currency")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                {currencies?.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} — {c.name} ({c.symbol})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tax ID</label>
-              <input
-                {...form.register("tax_id")}
-                placeholder="Optional"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Accounting Basis
-              </label>
-              <select
-                {...form.register("accounting_basis")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                <option value="accrual">Accrual</option>
-                <option value="cash">Cash</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Accounting Framework
-              </label>
-              <select
-                {...form.register("accounting_framework")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                <option value="ifrs">IFRS</option>
-                <option value="ifrs_sme">IFRS for SMEs</option>
-                <option value="us_gaap">US GAAP</option>
-                <option value="local">Local GAAP</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Fiscal Year Start Month
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={12}
-                {...form.register("fiscal_year_start_month")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
+        <Card>
+          <CardHeader
+            title="Create New Organization"
+            subtitle="Provision a legal entity with starter Chart of Accounts and 12 fiscal periods"
+            icon={<Building2 className="w-4 h-4" />}
+          />
+          <CardBody className="space-y-4">
+            {formError && <Alert tone="error">{formError}</Alert>}
+            <form
+              onSubmit={form.handleSubmit((vals) => createMutation.mutate(vals))}
+              className="grid grid-cols-1 md:grid-cols-3 gap-4"
+            >
+              <Field label="Display Name" error={form.formState.errors.name?.message}>
+                <Input {...form.register("name")} placeholder="Acme US" />
+              </Field>
+              <Field label="Code" error={form.formState.errors.code?.message}>
+                <Input {...form.register("code")} placeholder="ACME-US" className="uppercase font-mono" />
+              </Field>
+              <Field label="Legal Name" error={form.formState.errors.legal_name?.message}>
+                <Input {...form.register("legal_name")} placeholder="Acme United States Inc." />
+              </Field>
+              <Field label="Country Code (ISO-2)" error={form.formState.errors.country_code?.message}>
+                <Input
+                  {...form.register("country_code")}
+                  maxLength={2}
+                  className="uppercase font-mono"
+                />
+              </Field>
+              <Field label="Functional Currency">
+                <Select {...form.register("functional_currency")}>
+                  {currencies?.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} — {c.name} ({c.symbol})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Tax ID">
+                <Input {...form.register("tax_id")} placeholder="Optional" />
+              </Field>
+              <Field label="Accounting Basis">
+                <Select {...form.register("accounting_basis")}>
+                  <option value="accrual">Accrual</option>
+                  <option value="cash">Cash</option>
+                </Select>
+              </Field>
+              <Field label="Accounting Framework">
+                <Select {...form.register("accounting_framework")}>
+                  <option value="ifrs">IFRS</option>
+                  <option value="ifrs_sme">IFRS for SMEs</option>
+                  <option value="us_gaap">US GAAP</option>
+                  <option value="local">Local GAAP</option>
+                </Select>
+              </Field>
+              <Field label="Fiscal Year Start Month">
+                <Input type="number" min={1} max={12} {...form.register("fiscal_year_start_month")} />
+              </Field>
+              <Field label="Starter Chart of Accounts">
+                <Select {...form.register("coa_template")}>
+                  <option value="ifrs_standard">IFRS Standard Accounts</option>
+                  <option value="us_gaap_standard">US GAAP Standard Accounts</option>
+                  <option value="">Empty (Configure Later)</option>
+                </Select>
+              </Field>
+              <Field label="Generate 12 Monthly Periods (Year)">
+                <Input
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  placeholder="2026 (optional)"
+                  {...form.register("generate_fiscal_year")}
+                />
+              </Field>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Starter Chart of Accounts
-              </label>
-              <select
-                {...form.register("coa_template")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                <option value="ifrs_standard">IFRS Standard Accounts</option>
-                <option value="us_gaap_standard">US GAAP Standard Accounts</option>
-                <option value="">Empty (Configure Later)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Generate 12 Monthly Periods (Year)
-              </label>
-              <input
-                type="number"
-                min={2000}
-                max={2100}
-                placeholder="2026 (optional)"
-                {...form.register("generate_fiscal_year")}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-
-            <div className="md:col-span-3 flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={createMutation.isPending}
-                className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-              >
-                {createMutation.isPending ? "Creating..." : "Create Organization"}
-              </button>
-            </div>
-          </form>
-        </div>
+              <div className="md:col-span-3 flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setShowCreate(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" loading={createMutation.isPending}>
+                  {createMutation.isPending ? "Creating..." : "Create Organization"}
+                </Button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
       )}
 
       <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t.organizations.searchPlaceholder}
-            className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
-          />
-        </div>
-        <select
+        <SearchInput
+          className="flex-1 min-w-[240px]"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t.organizations.searchPlaceholder}
+        />
+        <Select
+          aria-label="Filter organizations by status"
+          className="w-auto min-w-[160px]"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
         >
           <option value="">{t.organizations.allStatuses}</option>
           <option value="active">{t.organizations.active}</option>
           <option value="archived">{t.organizations.archived}</option>
-        </select>
+        </Select>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-            <tr>
-              <th className="px-6 py-3 font-medium">Organization</th>
-              <th className="px-6 py-3 font-medium">Code</th>
-              <th className="px-6 py-3 font-medium">Country</th>
-              <th className="px-6 py-3 font-medium">Currency</th>
-              <th className="px-6 py-3 font-medium">Status</th>
-              <th className="px-6 py-3 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {orgs?.items.map((org) => {
-              const isActiveOrg = activeOrgCtx?.activeOrgId === org.id;
-              return (
-                <tr key={org.id} className="hover:bg-slate-50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <Building2 className="w-4 h-4 text-slate-400" />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-slate-900">{org.name}</span>
-                          {isActiveOrg && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 border border-brand-200">
-                              Active
-                            </span>
-                          )}
+      <TableContainer>
+        {isLoading ? (
+          <TableSkeleton rows={4} columns={6} />
+        ) : !orgs || orgs.items.length === 0 ? (
+          <EmptyState
+            icon={<Building2 className="w-5 h-5" />}
+            title="No organizations found"
+            description="Create your first legal entity to begin accounting operations."
+          />
+        ) : (
+          <Table>
+            <Thead>
+              <Tr>
+                <Th>Organization</Th>
+                <Th>Code</Th>
+                <Th>Country</Th>
+                <Th>Currency</Th>
+                <Th>Status</Th>
+                <Th align="right">Actions</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
+              {orgs.items.map((org) => {
+                const isActiveOrg = activeOrgCtx?.activeOrgId === org.id;
+                return (
+                  <Tr key={org.id} className="hover:bg-[var(--bg-hover)] transition-colors">
+                    <Td>
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0">
+                          <Building2 className="w-4 h-4" />
                         </div>
-                        <div className="text-xs text-slate-500">{org.legal_name}</div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-[var(--text-primary)]">{org.name}</span>
+                            {isActiveOrg && (
+                              <Badge variant="brand" dot>
+                                Active
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-[var(--text-muted)]">{org.legal_name}</div>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 font-mono text-xs text-slate-700">{org.code}</td>
-                  <td className="px-6 py-4">{org.country_code}</td>
-                  <td className="px-6 py-4 font-medium">{org.functional_currency}</td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                        org.status === "active"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {org.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right space-x-3">
-                    {org.status === "active" && !isActiveOrg && activeOrgCtx && (
-                      <button
-                        type="button"
-                        onClick={() => handleWorkOnCompany(org.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-medium"
-                      >
-                        Work on Company
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    )}
-                    <Link
-                      to={`/organizations/${org.id}`}
-                      className="text-brand-600 hover:underline font-medium"
-                    >
-                      Manage
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {!isLoading && orgs?.items.length === 0 && (
-          <div className="p-10 text-center text-sm text-slate-500">
-            No organizations found. Create your first legal entity to begin.
-          </div>
+                    </Td>
+                    <Td className="font-mono text-xs text-[var(--text-secondary)]">{org.code}</Td>
+                    <Td>{org.country_code}</Td>
+                    <Td className="font-mono font-medium">{org.functional_currency}</Td>
+                    <Td>
+                      <Badge variant={statusBadgeVariant(org.status)} dot>
+                        {org.status}
+                      </Badge>
+                    </Td>
+                    <Td align="right">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {org.status === "active" && !isActiveOrg && activeOrgCtx && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleWorkOnCompany(org.id)}
+                          >
+                            Work on Company
+                            <ArrowRight className="w-3 h-3" />
+                          </Button>
+                        )}
+                        <Link
+                          to={`/organizations/${org.id}`}
+                          className={buttonClasses("ghost", "sm", "text-brand-600 dark:text-brand-400")}
+                        >
+                          Manage
+                        </Link>
+                      </div>
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </Tbody>
+          </Table>
         )}
-      </div>
+      </TableContainer>
     </div>
   );
 }

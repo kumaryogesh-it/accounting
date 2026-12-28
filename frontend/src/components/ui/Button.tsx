@@ -17,11 +17,11 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   secondary:
     "bg-slate-900 text-white border border-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100 dark:hover:bg-white shadow-sm",
   outline:
-    "bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-slate-50 dark:hover:bg-white/5 shadow-xs",
+    "bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] shadow-xs",
   ghost:
     "bg-transparent text-[var(--text-secondary)] border border-transparent hover:bg-slate-100 dark:hover:bg-white/5 hover:text-[var(--text-primary)]",
   danger:
-    "bg-rose-600 text-white border border-rose-600 hover:bg-rose-700 shadow-sm",
+    "bg-rose-600 text-white border border-rose-600 hover:bg-rose-700 hover:border-rose-700 shadow-sm",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -29,6 +29,14 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   md: "h-9 px-3.5 text-sm rounded-lg gap-2",
   lg: "h-10 px-4 text-sm rounded-xl gap-2",
 };
+
+export function buttonClasses(
+  variant: ButtonVariant = "primary",
+  size: ButtonSize = "md",
+  className = ""
+): string {
+  return `inline-flex items-center justify-center font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50 disabled:pointer-events-none select-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`;
+}
 
 export function Button({
   variant = "primary",
@@ -45,7 +53,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50 disabled:pointer-events-none select-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={buttonClasses(variant, size, className)}
       {...rest}
     >
       {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : icon}

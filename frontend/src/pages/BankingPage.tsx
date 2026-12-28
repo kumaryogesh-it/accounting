@@ -15,6 +15,30 @@ import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import type { ReconciliationDetail } from "../types/api";
 import { BankRulesPanel } from "../components/RecurringAndRulesPanels";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  Field,
+  Input,
+  NoActiveOrgCard,
+  PageHeader,
+  Select,
+  StatCard,
+  Table,
+  TableContainer,
+  Tbody,
+  Td,
+  Textarea,
+  Th,
+  Thead,
+  Tr,
+  statusBadgeVariant,
+} from "../components/ui";
 
 export function BankingPage() {
   const activeOrgCtx = useOptionalActiveOrg();
@@ -255,464 +279,407 @@ export function BankingPage() {
 
   if (!activeOrgId) {
     return (
-      <div className="p-8 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-        Select or create an active company to manage bank accounts and reconciliations.
-      </div>
+      <NoActiveOrgCard description="Select or create an active company to manage bank accounts and reconciliations." />
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Banking & Bank Reconciliation</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} ({activeOrg?.functional_currency}) — Import bank statements, match
-            posted GL lines, record bank fee/interest journals, and reconcile balances
-          </p>
-        </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="Banking & Bank Reconciliation"
+        subtitle={`${activeOrg?.name ?? ""} (${activeOrg?.functional_currency ?? ""}) — Import bank statements, match posted GL lines, record bank fee/interest journals, and reconcile balances`}
+        badge={
+          <Badge variant="neutral" dot>
+            {bankAccounts?.length ?? 0} bank accounts
+          </Badge>
+        }
+        actions={
+          hasPermission("banking:manage") && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                icon={<Plus className="w-4 h-4" />}
+                onClick={() => {
+                  setBankCurrency(activeOrg?.functional_currency ?? "USD");
+                  setShowNewBank((v) => !v);
+                }}
+              >
+                New Bank Account
+              </Button>
+              {selectedBankId && (
+                <>
+                  <Button
+                    variant="outline"
+                    icon={<Upload className="w-4 h-4" />}
+                    onClick={() => setShowImport((v) => !v)}
+                  >
+                    Import CSV Statement
+                  </Button>
+                  <Button
+                    icon={<Landmark className="w-4 h-4" />}
+                    onClick={() => setShowStartRecon((v) => !v)}
+                  >
+                    Start Reconciliation
+                  </Button>
+                </>
+              )}
+            </div>
+          )
+        }
+      />
 
-        {hasPermission("banking:manage") && (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setBankCurrency(activeOrg?.functional_currency ?? "USD");
-                setShowNewBank((v) => !v);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700"
-            >
-              <Plus className="w-4 h-4" />
-              New Bank Account
-            </button>
-            {selectedBankId && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowImport((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700"
-                >
-                  <Upload className="w-4 h-4" />
-                  Import CSV Statement
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowStartRecon((v) => !v)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-                >
-                  <Landmark className="w-4 h-4" />
-                  Start Reconciliation
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {notice && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
-          {notice}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-          {errorMsg}
-        </div>
-      )}
+      {notice && <Alert tone="success">{notice}</Alert>}
+      {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
 
       {showNewBank && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900">Add Bank Account</h2>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input
-              placeholder="Code (e.g. BANK-CHK)"
-              value={bankCode}
-              onChange={(e) => setBankCode(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm uppercase"
-            />
-            <input
-              placeholder="Account Name (Operating Checking)"
-              value={bankAccountName}
-              onChange={(e) => setBankAccountName(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              placeholder="Bank Name (Mercury / Chase)"
-              value={bankInstitution}
-              onChange={(e) => setBankInstitution(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              placeholder="Last 4 digits (e.g. 4821)"
-              value={bankLast4}
-              onChange={(e) => setBankLast4(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-            />
-            <select
-              value={bankCurrency || activeOrg?.functional_currency || "USD"}
-              onChange={(e) => setBankCurrency(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              {currencies?.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code} — {c.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={bankGlAccountId}
-              onChange={(e) => setBankGlAccountId(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              <option value="">Default Cash GL (1010)</option>
-              {assetAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.code} — {a.name}
-                </option>
-              ))}
-            </select>
-            <input
-              placeholder="Opening Balance (0.00)"
-              value={bankOpeningBal}
-              onChange={(e) => setBankOpeningBal(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowNewBank(false)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={createBankMutation.isPending}
-              onClick={() => createBankMutation.mutate()}
-              className="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-medium"
-            >
-              Create Bank Account
-            </button>
-          </div>
-        </div>
+        <Card>
+          <CardHeader title="Add Bank Account" icon={<Landmark className="w-4 h-4" />} />
+          <CardBody className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Input
+                placeholder="Code (e.g. BANK-CHK)"
+                value={bankCode}
+                onChange={(e) => setBankCode(e.target.value)}
+                className="uppercase font-mono"
+              />
+              <Input
+                placeholder="Account Name (Operating Checking)"
+                value={bankAccountName}
+                onChange={(e) => setBankAccountName(e.target.value)}
+              />
+              <Input
+                placeholder="Bank Name (Mercury / Chase)"
+                value={bankInstitution}
+                onChange={(e) => setBankInstitution(e.target.value)}
+              />
+              <Input
+                placeholder="Last 4 digits (e.g. 4821)"
+                value={bankLast4}
+                onChange={(e) => setBankLast4(e.target.value)}
+                className="font-mono"
+              />
+              <Select
+                value={bankCurrency || activeOrg?.functional_currency || "USD"}
+                onChange={(e) => setBankCurrency(e.target.value)}
+              >
+                {currencies?.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} — {c.name}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                value={bankGlAccountId}
+                onChange={(e) => setBankGlAccountId(e.target.value)}
+              >
+                <option value="">Default Cash GL (1010)</option>
+                {assetAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.code} — {a.name}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                placeholder="Opening Balance (0.00)"
+                value={bankOpeningBal}
+                onChange={(e) => setBankOpeningBal(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowNewBank(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={createBankMutation.isPending}
+                onClick={() => createBankMutation.mutate()}
+              >
+                Create Bank Account
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {showImport && selectedBankId && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">
-            Import Bank Statement CSV (Automatic Duplicate Detection)
-          </h2>
-          <p className="text-xs text-slate-500">
-            Format: <code>date,description,amount,reference</code> (positive = deposit, negative =
-            withdrawal) or <code>date,description,debit,credit,reference</code>.
-          </p>
-          <textarea
-            rows={5}
-            value={csvContent}
-            onChange={(e) => setCsvContent(e.target.value)}
-            className="w-full p-3 border border-slate-300 rounded-lg font-mono text-xs"
+        <Card>
+          <CardHeader
+            title="Import Bank Statement CSV (Automatic Duplicate Detection)"
+            subtitle="Format: date,description,amount,reference or date,description,debit,credit,reference"
+            icon={<Upload className="w-4 h-4" />}
           />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowImport(false)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={importMutation.isPending}
-              onClick={() => importMutation.mutate()}
-              className="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-medium"
-            >
-              Import Transactions
-            </button>
-          </div>
-        </div>
+          <CardBody className="space-y-3">
+            <Textarea
+              rows={5}
+              value={csvContent}
+              onChange={(e) => setCsvContent(e.target.value)}
+              className="font-mono text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowImport(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={importMutation.isPending}
+                onClick={() => importMutation.mutate()}
+              >
+                Import Transactions
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {showStartRecon && selectedBankId && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Start Bank Reconciliation</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Statement Start Date
-              </label>
-              <input
-                type="date"
-                value={reconStartDate}
-                onChange={(e) => setReconStartDate(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
+        <Card>
+          <CardHeader title="Start Bank Reconciliation" icon={<Landmark className="w-4 h-4" />} />
+          <CardBody className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <Field label="Statement Start Date">
+                <Input
+                  type="date"
+                  value={reconStartDate}
+                  onChange={(e) => setReconStartDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Statement End Date">
+                <Input
+                  type="date"
+                  value={reconEndDate}
+                  onChange={(e) => setReconEndDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Statement Ending Balance">
+                <Input
+                  placeholder="e.g. 255000.00"
+                  value={reconEndingBalance}
+                  onChange={(e) => setReconEndingBalance(e.target.value)}
+                  className="font-mono"
+                />
+              </Field>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Statement End Date
-              </label>
-              <input
-                type="date"
-                value={reconEndDate}
-                onChange={(e) => setReconEndDate(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowStartRecon(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={startReconMutation.isPending}
+                onClick={() => startReconMutation.mutate()}
+              >
+                Begin Session
+              </Button>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Statement Ending Balance
-              </label>
-              <input
-                placeholder="e.g. 255000.00"
-                value={reconEndingBalance}
-                onChange={(e) => setReconEndingBalance(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowStartRecon(false)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={startReconMutation.isPending}
-              onClick={() => startReconMutation.mutate()}
-              className="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-medium"
-            >
-              Begin Session
-            </button>
-          </div>
-        </div>
+          </CardBody>
+        </Card>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <label className="block text-xs font-medium text-slate-500 mb-1">Bank Account</label>
-            <select
-              aria-label="Bank Account"
-              value={selectedBankId}
-              onChange={(e) => {
-                setSelectedBankId(e.target.value);
-                setSelectedReconId("");
-              }}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
-            >
-              <option value="">Select bank account...</option>
-              {bankAccounts?.map((ba) => (
-                <option key={ba.id} value={ba.id}>
-                  {ba.account_code} — {ba.account_name} ({ba.bank_name} · {ba.currency_code} · GL{" "}
-                  {ba.gl_account_code})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        <Card>
+          <CardBody className="p-4">
+            <Field label="Bank Account">
+              <Select
+                aria-label="Bank Account"
+                value={selectedBankId}
+                onChange={(e) => {
+                  setSelectedBankId(e.target.value);
+                  setSelectedReconId("");
+                }}
+                className="font-medium"
+              >
+                <option value="">Select bank account...</option>
+                {bankAccounts?.map((ba) => (
+                  <option key={ba.id} value={ba.id}>
+                    {ba.account_code} — {ba.account_name} ({ba.bank_name} · {ba.currency_code} · GL{" "}
+                    {ba.gl_account_code})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </CardBody>
+        </Card>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <label className="block text-xs font-medium text-slate-500 mb-1">
-              Reconciliation Session / History
-            </label>
-            <select
-              aria-label="Reconciliation Session"
-              value={selectedReconId}
-              onChange={(e) => setSelectedReconId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
-            >
-              <option value="">Select reconciliation...</option>
-              {reconciliations?.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.statement_start_date} → {r.statement_end_date} · Ending {r.statement_ending_balance}{" "}
-                  ({r.status})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        <Card>
+          <CardBody className="p-4">
+            <Field label="Reconciliation Session / History">
+              <Select
+                aria-label="Reconciliation Session"
+                value={selectedReconId}
+                onChange={(e) => setSelectedReconId(e.target.value)}
+                className="font-medium"
+              >
+                <option value="">Select reconciliation...</option>
+                {reconciliations?.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.statement_start_date} → {r.statement_end_date} · Ending{" "}
+                    {r.statement_ending_balance} ({r.status})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </CardBody>
+        </Card>
       </div>
 
       {reconDetail && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="text-xs text-slate-500">Opening Balance</div>
-              <div className="mt-1 text-lg font-bold font-mono">
-                {reconDetail.opening_balance} {reconDetail.bank_account.currency_code}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="text-xs text-slate-500">Statement Ending Balance</div>
-              <div className="mt-1 text-lg font-bold font-mono">
-                {reconDetail.statement_ending_balance} {reconDetail.bank_account.currency_code}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="text-xs text-slate-500">Cleared Balance</div>
-              <div className="mt-1 text-lg font-bold font-mono text-brand-700">
-                {reconDetail.cleared_balance} {reconDetail.bank_account.currency_code}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="text-xs text-slate-500">Difference ({reconDetail.status})</div>
-              <div
-                className={`mt-1 text-lg font-bold font-mono ${
-                  Number(reconDetail.difference) === 0 ? "text-emerald-700" : "text-amber-700"
-                }`}
-              >
-                {reconDetail.difference} {reconDetail.bank_account.currency_code}
-              </div>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              label="Opening Balance"
+              value={`${reconDetail.opening_balance} ${reconDetail.bank_account.currency_code}`}
+            />
+            <StatCard
+              label="Statement Ending Balance"
+              value={`${reconDetail.statement_ending_balance} ${reconDetail.bank_account.currency_code}`}
+            />
+            <StatCard
+              label="Cleared Balance"
+              value={`${reconDetail.cleared_balance} ${reconDetail.bank_account.currency_code}`}
+              tone="brand"
+            />
+            <StatCard
+              label={`Difference (${reconDetail.status})`}
+              value={`${reconDetail.difference} ${reconDetail.bank_account.currency_code}`}
+              tone={Number(reconDetail.difference) === 0 ? "success" : "warning"}
+            />
           </div>
 
           {reconDetail.status === "in_progress" && hasPermission("banking:manage") && (
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl border border-slate-200 p-4">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => autoMatchMutation.mutate()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Auto-Match Exact Items
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedBankTxId || !selectedGlLineId}
-                  onClick={() => matchPairMutation.mutate()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-brand-600 text-white text-xs font-medium disabled:opacity-50"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  Match Selected Pair
-                </button>
-                <input
-                  placeholder="Optional partial amt"
-                  value={partialMatchAmt}
-                  onChange={(e) => setPartialMatchAmt(e.target.value)}
-                  className="w-36 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!adjOffsetId && adjustmentAccounts[0]) {
-                      const bankCharge = adjustmentAccounts.find((a) => a.code === "6900");
-                      setAdjOffsetId((bankCharge ?? adjustmentAccounts[0]).id);
-                    }
-                    setShowAdjustment((v) => !v);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Post Fee / Interest Adjustment
-                </button>
-              </div>
+            <Card>
+              <CardBody className="p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Sparkles className="w-3.5 h-3.5" />}
+                    onClick={() => autoMatchMutation.mutate()}
+                  >
+                    Auto-Match Exact Items
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={<Link2 className="w-3.5 h-3.5" />}
+                    disabled={!selectedBankTxId || !selectedGlLineId}
+                    onClick={() => matchPairMutation.mutate()}
+                  >
+                    Match Selected Pair
+                  </Button>
+                  <Input
+                    placeholder="Optional partial amt"
+                    value={partialMatchAmt}
+                    onChange={(e) => setPartialMatchAmt(e.target.value)}
+                    className="w-36 py-1.5 text-xs font-mono"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={<RefreshCw className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      if (!adjOffsetId && adjustmentAccounts[0]) {
+                        const bankCharge = adjustmentAccounts.find((a) => a.code === "6900");
+                        setAdjOffsetId((bankCharge ?? adjustmentAccounts[0]).id);
+                      }
+                      setShowAdjustment((v) => !v);
+                    }}
+                  >
+                    Post Fee / Interest Adjustment
+                  </Button>
+                </div>
 
-              <button
-                type="button"
-                disabled={Number(reconDetail.difference) !== 0 || completeMutation.isPending}
-                onClick={() => completeMutation.mutate()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                Complete Reconciliation
-              </button>
-            </div>
+                <Button
+                  size="sm"
+                  disabled={Number(reconDetail.difference) !== 0 || completeMutation.isPending}
+                  onClick={() => completeMutation.mutate()}
+                  icon={<CheckCircle2 className="w-4 h-4" />}
+                >
+                  Complete Reconciliation
+                </Button>
+              </CardBody>
+            </Card>
           )}
 
           {showAdjustment && reconDetail.status === "in_progress" && (
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Post Double-Entry Reconciliation Adjustment (Audit-Safe)
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <input
-                  type="date"
-                  value={adjDate}
-                  onChange={(e) => setAdjDate(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-                <input
-                  placeholder="Signed Amount (-25.00 or +15.00)"
-                  value={adjAmount}
-                  onChange={(e) => setAdjAmount(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-                />
-                <select
-                  value={adjOffsetId}
-                  onChange={(e) => setAdjOffsetId(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-                >
-                  <option value="">Select offset GL account...</option>
-                  {adjustmentAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} — {a.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  placeholder="Description"
-                  value={adjDescription}
-                  onChange={(e) => setAdjDescription(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <input
-                  placeholder="Optional reference"
-                  value={adjReference}
-                  onChange={(e) => setAdjReference(e.target.value)}
-                  className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowAdjustment(false)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => adjustmentMutation.mutate()}
-                    className="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium"
-                  >
-                    Post Adjustment Journal
-                  </button>
+            <Card>
+              <CardHeader title="Post Double-Entry Reconciliation Adjustment (Audit-Safe)" />
+              <CardBody className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <Input
+                    type="date"
+                    value={adjDate}
+                    onChange={(e) => setAdjDate(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Signed Amount (-25.00 or +15.00)"
+                    value={adjAmount}
+                    onChange={(e) => setAdjAmount(e.target.value)}
+                    className="font-mono"
+                  />
+                  <Select value={adjOffsetId} onChange={(e) => setAdjOffsetId(e.target.value)}>
+                    <option value="">Select offset GL account...</option>
+                    {adjustmentAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.code} — {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Input
+                    placeholder="Description"
+                    value={adjDescription}
+                    onChange={(e) => setAdjDescription(e.target.value)}
+                  />
                 </div>
-              </div>
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Input
+                    placeholder="Optional reference"
+                    value={adjReference}
+                    onChange={(e) => setAdjReference(e.target.value)}
+                    className="max-w-xs text-xs py-1.5"
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setShowAdjustment(false)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" onClick={() => adjustmentMutation.mutate()}>
+                      Post Adjustment Journal
+                    </Button>
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-semibold text-sm text-slate-800">
-                Unmatched Bank Statement Lines ({reconDetail.unmatched_bank_transactions.length})
-              </div>
-              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+            <Card className="overflow-hidden">
+              <CardHeader
+                title={`Unmatched Bank Statement Lines (${reconDetail.unmatched_bank_transactions.length})`}
+              />
+              <div className="divide-y divide-[var(--border-subtle)] max-h-80 overflow-y-auto">
                 {reconDetail.unmatched_bank_transactions.map((bt) => (
                   <button
                     key={bt.id}
                     type="button"
                     onClick={() => setSelectedBankTxId(bt.id === selectedBankTxId ? "" : bt.id)}
-                    className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 ${
-                      selectedBankTxId === bt.id ? "bg-brand-50" : ""
+                    className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                      selectedBankTxId === bt.id
+                        ? "bg-brand-50/70 dark:bg-brand-500/15"
+                        : "hover:bg-[var(--bg-hover)]"
                     }`}
                   >
                     <div>
-                      <div className="text-sm font-medium text-slate-900">{bt.description}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-sm font-medium text-[var(--text-primary)]">
+                        {bt.description}
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)] font-mono">
                         {bt.transaction_date} {bt.reference ? `· ${bt.reference}` : ""}
                       </div>
                     </div>
                     <div
-                      className={`font-mono text-sm font-semibold ${
-                        Number(bt.amount) >= 0 ? "text-emerald-700" : "text-red-700"
+                      className={`font-mono text-sm font-semibold tabular-nums ${
+                        Number(bt.amount) >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
                       {bt.amount}
@@ -720,18 +687,18 @@ export function BankingPage() {
                   </button>
                 ))}
                 {reconDetail.unmatched_bank_transactions.length === 0 && (
-                  <div className="p-6 text-center text-xs text-slate-500">
+                  <div className="p-6 text-center text-xs text-[var(--text-muted)]">
                     All bank statement lines up to {reconDetail.statement_end_date} are matched.
                   </div>
                 )}
               </div>
-            </div>
+            </Card>
 
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-semibold text-sm text-slate-800">
-                Unreconciled Posted GL Entries ({reconDetail.unreconciled_gl_lines.length})
-              </div>
-              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+            <Card className="overflow-hidden">
+              <CardHeader
+                title={`Unreconciled Posted GL Entries (${reconDetail.unreconciled_gl_lines.length})`}
+              />
+              <div className="divide-y divide-[var(--border-subtle)] max-h-80 overflow-y-auto">
                 {reconDetail.unreconciled_gl_lines.map((gl) => (
                   <button
                     key={gl.journal_line_id}
@@ -741,19 +708,25 @@ export function BankingPage() {
                         gl.journal_line_id === selectedGlLineId ? "" : gl.journal_line_id
                       )
                     }
-                    className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 ${
-                      selectedGlLineId === gl.journal_line_id ? "bg-brand-50" : ""
+                    className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                      selectedGlLineId === gl.journal_line_id
+                        ? "bg-brand-50/70 dark:bg-brand-500/15"
+                        : "hover:bg-[var(--bg-hover)]"
                     }`}
                   >
                     <div>
-                      <div className="text-sm font-medium text-slate-900">{gl.description}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-sm font-medium text-[var(--text-primary)]">
+                        {gl.description}
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)] font-mono">
                         {gl.journal_number} · {gl.posting_date}
                       </div>
                     </div>
                     <div
-                      className={`font-mono text-sm font-semibold ${
-                        Number(gl.signed_amount) >= 0 ? "text-emerald-700" : "text-red-700"
+                      className={`font-mono text-sm font-semibold tabular-nums ${
+                        Number(gl.signed_amount) >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
                       {gl.signed_amount}
@@ -761,125 +734,129 @@ export function BankingPage() {
                   </button>
                 ))}
                 {reconDetail.unreconciled_gl_lines.length === 0 && (
-                  <div className="p-6 text-center text-xs text-slate-500">
+                  <div className="p-6 text-center text-xs text-[var(--text-muted)]">
                     No unreconciled posted GL lines remain for this bank account.
                   </div>
                 )}
               </div>
-            </div>
+            </Card>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-semibold text-sm text-slate-800">
-              Matched & Reconciled Items ({reconDetail.matches.length})
+          <TableContainer>
+            <div className="px-4 py-3 bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] font-semibold text-sm text-[var(--text-primary)]">
+              Matched &amp; Reconciled Items ({reconDetail.matches.length})
             </div>
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Bank Date & Description</th>
-                  <th className="px-4 py-2.5 font-medium">GL Journal</th>
-                  <th className="px-4 py-2.5 font-medium">Match Type</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Amount</th>
-                  <th className="px-4 py-2.5 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {reconDetail.matches.map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium text-slate-900">{m.bank_description}</div>
-                      <div className="text-xs text-slate-500">{m.bank_transaction_date}</div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="font-mono text-xs">{m.journal_number}</div>
-                      <div className="text-xs text-slate-500">{m.journal_description}</div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 text-xs">{m.match_type}</span>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right">{m.matched_amount}</td>
-                    <td className="px-4 py-2.5 text-right">
-                      {reconDetail.status === "in_progress" && hasPermission("banking:manage") && (
-                        <button
-                          type="button"
-                          onClick={() => unmatchMutation.mutate(m.id)}
-                          className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
-                        >
-                          <Link2Off className="w-3.5 h-3.5" />
-                          Unmatch
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {reconDetail.matches.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-xs text-slate-500">
-                      No matched items yet. Run Auto-Match or select a Bank + GL pair above.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+            {reconDetail.matches.length === 0 ? (
+              <EmptyState
+                title="No matched items yet"
+                description="Run Auto-Match or select a Bank + GL pair above."
+              />
+            ) : (
+              <Table>
+                <Thead>
+                  <Tr>
+                    <Th>Bank Date &amp; Description</Th>
+                    <Th>GL Journal</Th>
+                    <Th>Match Type</Th>
+                    <Th align="right">Amount</Th>
+                    <Th align="right">Action</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
+                  {reconDetail.matches.map((m) => (
+                    <Tr key={m.id}>
+                      <Td>
+                        <div className="font-medium text-[var(--text-primary)]">
+                          {m.bank_description}
+                        </div>
+                        <div className="text-xs font-mono text-[var(--text-muted)]">
+                          {m.bank_transaction_date}
+                        </div>
+                      </Td>
+                      <Td>
+                        <div className="font-mono text-xs">{m.journal_number}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {m.journal_description}
+                        </div>
+                      </Td>
+                      <Td>
+                        <Badge variant="neutral">{m.match_type}</Badge>
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
+                        {m.matched_amount}
+                      </Td>
+                      <Td align="right">
+                        {reconDetail.status === "in_progress" && hasPermission("banking:manage") && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-rose-600 dark:text-rose-400"
+                            icon={<Link2Off className="w-3.5 h-3.5" />}
+                            onClick={() => unmatchMutation.mutate(m.id)}
+                          >
+                            Unmatch
+                          </Button>
+                        )}
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tbody>
+              </Table>
+            )}
+          </TableContainer>
         </div>
       )}
 
       {selectedBankId && transactions && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-semibold text-sm text-slate-800">
+        <TableContainer>
+          <div className="px-4 py-3 bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] font-semibold text-sm text-[var(--text-primary)]">
             Bank Statement Ledger Feed ({transactions.total})
           </div>
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Date</th>
-                <th className="px-4 py-2.5 font-medium">Description</th>
-                <th className="px-4 py-2.5 font-medium">Reference</th>
-                <th className="px-4 py-2.5 font-medium text-right">Amount</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {transactions.items.map((tx) => (
-                <tr key={tx.id}>
-                  <td className="px-4 py-2.5 font-mono text-xs">{tx.transaction_date}</td>
-                  <td className="px-4 py-2.5">{tx.description}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500">
-                    {tx.reference ?? "—"}
-                  </td>
-                  <td
-                    className={`px-4 py-2.5 font-mono text-right font-medium ${
-                      Number(tx.amount) >= 0 ? "text-emerald-700" : "text-red-700"
-                    }`}
-                  >
-                    {tx.amount} {tx.currency_code}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                        tx.status === "reconciled"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : tx.status === "matched"
-                          ? "bg-blue-50 text-blue-700"
-                          : "bg-slate-100 text-slate-700"
+          {transactions.items.length === 0 ? (
+            <EmptyState
+              title="No statement transactions imported yet"
+              description="Import a CSV bank statement feed above to start matching."
+            />
+          ) : (
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Date</Th>
+                  <Th>Description</Th>
+                  <Th>Reference</Th>
+                  <Th align="right">Amount</Th>
+                  <Th>Status</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {transactions.items.map((tx) => (
+                  <Tr key={tx.id} className="hover:bg-[var(--bg-hover)] transition-colors">
+                    <Td className="font-mono text-xs">{tx.transaction_date}</Td>
+                    <Td>{tx.description}</Td>
+                    <Td className="font-mono text-xs text-[var(--text-muted)]">
+                      {tx.reference ?? "—"}
+                    </Td>
+                    <Td
+                      align="right"
+                      className={`font-mono font-medium tabular-nums ${
+                        Number(tx.amount) >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
-                      {tx.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-              {transactions.items.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-xs text-slate-500">
-                    No statement transactions imported yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                      {tx.amount} {tx.currency_code}
+                    </Td>
+                    <Td>
+                      <Badge variant={statusBadgeVariant(tx.status)} dot>
+                        {tx.status}
+                      </Badge>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          )}
+        </TableContainer>
       )}
 
       <BankRulesPanel orgId={activeOrgId} selectedBankId={selectedBankId} />

@@ -1,8 +1,22 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Copy, KeyRound, ShieldOff } from "lucide-react";
+import { Bot, Check, Copy, KeyRound, ShieldOff } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Checkbox,
+  DataTable,
+  Field,
+  Input,
+  PageHeader,
+} from "../components/ui";
+import type { McpTokenRecord } from "../types/api";
 
 const AVAILABLE_SCOPES = [
   "*",
@@ -55,9 +69,10 @@ export function McpPage() {
   ]);
   const [isServiceAccount, setIsServiceAccount] = useState(true);
   const [createdPlaintext, setCreatedPlaintext] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const { data: tokens } = useQuery({
+  const { data: tokens, isLoading } = useQuery({
     queryKey: ["mcp-tokens"],
     queryFn: api.listMcpTokens,
   });
@@ -68,6 +83,7 @@ export function McpPage() {
       setErrorMsg(null);
       setName("");
       setCreatedPlaintext(res.plaintext_token);
+      setCopied(false);
       queryClient.invalidateQueries({ queryKey: ["mcp-tokens"] });
     },
     onError: (err) => {
@@ -89,187 +105,216 @@ export function McpPage() {
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">MCP Server & AI Agent Credentials</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Connect external AI agents via Streamable HTTP (<code>POST /mcp</code>) or STDIO using
-          scoped, revocable tokens.
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="MCP Server & AI Agent Credentials"
+        subtitle="Connect external AI agents via Streamable HTTP (POST /mcp) or STDIO using scoped, revocable tokens."
+        badge={
+          <Badge variant="brand" dot>
+            {tokens?.filter((t) => !t.revoked_at).length ?? 0} active tokens
+          </Badge>
+        }
+      />
 
-      <div className="bg-slate-900 text-slate-100 rounded-xl p-6 space-y-2 text-sm">
-        <div className="flex items-center gap-2 font-semibold text-white">
-          <Bot className="w-4 h-4 text-brand-400" />
-          MCP Transport Endpoints
-        </div>
-        <div className="text-slate-300">
-          Streamable HTTP JSON-RPC 2.0: <code className="text-emerald-300">POST /mcp</code> with{" "}
-          <code className="text-emerald-300">Authorization: Bearer mcp_...</code>
-        </div>
-        <div className="text-slate-300">
-          Local STDIO: <code className="text-emerald-300">accounting-backend --stdio --token mcp_...</code>
-        </div>
-      </div>
+      <Card className="bg-slate-950 dark:bg-[#070a12] border-slate-800 text-slate-100">
+        <CardBody className="space-y-2.5 text-sm">
+          <div className="flex items-center gap-2 font-semibold text-white">
+            <Bot className="w-4 h-4 text-brand-400" />
+            MCP Transport Endpoints
+          </div>
+          <div className="text-slate-300 text-xs sm:text-sm">
+            Streamable HTTP JSON-RPC 2.0:{" "}
+            <code className="px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 font-mono text-xs">
+              POST /mcp
+            </code>{" "}
+            with{" "}
+            <code className="px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 font-mono text-xs">
+              Authorization: Bearer mcp_...
+            </code>
+          </div>
+          <div className="text-slate-300 text-xs sm:text-sm">
+            Local STDIO:{" "}
+            <code className="px-1.5 py-0.5 rounded bg-white/10 text-emerald-300 font-mono text-xs">
+              accounting-backend --stdio --token mcp_...
+            </code>
+          </div>
+        </CardBody>
+      </Card>
 
       {createdPlaintext && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 space-y-2">
-          <div className="font-semibold text-emerald-900 text-sm">
-            Copy your new MCP token now — it will not be shown again:
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 px-3 py-2 bg-white border border-emerald-200 rounded font-mono text-xs text-slate-900">
-              {createdPlaintext}
-            </code>
-            <button
-              type="button"
-              onClick={() => navigator.clipboard.writeText(createdPlaintext)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-emerald-700 text-white text-xs font-medium"
+        <Alert
+          tone="success"
+          title="Copy your new MCP token now — it will not be shown again:"
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              onClick={() => {
+                navigator.clipboard.writeText(createdPlaintext);
+                setCopied(true);
+              }}
             >
-              <Copy className="w-3.5 h-3.5" />
-              Copy
-            </button>
-          </div>
-        </div>
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          }
+        >
+          <code className="block mt-1.5 px-3 py-2 bg-[var(--bg-surface)] border border-emerald-300 dark:border-emerald-500/30 rounded-lg font-mono text-xs text-[var(--text-primary)] break-all">
+            {createdPlaintext}
+          </code>
+        </Alert>
       )}
 
       {hasPermission("mcp_token:manage") && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-brand-600" />
-            Issue Scoped MCP Token
-          </h2>
+        <Card>
+          <CardHeader
+            title="Issue Scoped MCP Token"
+            subtitle="Grant least-privilege scopes per AI assistant or service automation"
+            icon={<KeyRound className="w-4 h-4" />}
+          />
+          <CardBody className="space-y-4">
+            {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
 
-          {errorMsg && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-              {errorMsg}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+              <Field label="Client / Agent Name">
+                <Input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Claude Desktop CFO Assistant"
+                />
+              </Field>
+
+              <div className="pt-4">
+                <Checkbox
+                  id="svcAccount"
+                  checked={isServiceAccount}
+                  onChange={(e) => setIsServiceAccount(e.target.checked)}
+                  label="Service Account Token"
+                  hint="Recommended for headless CI agents and automated workflows"
+                />
+              </div>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Client / Agent Name
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Claude Desktop CFO Assistant"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[var(--text-secondary)]">Allowed Scopes</div>
+              <div className="flex flex-wrap gap-1.5">
+                {AVAILABLE_SCOPES.map((scope) => {
+                  const active = selectedScopes.includes(scope);
+                  return (
+                    <button
+                      key={scope}
+                      type="button"
+                      onClick={() => toggleScope(scope)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-mono border transition-colors ${
+                        active
+                          ? "bg-brand-600 text-white border-brand-600 shadow-xs"
+                          : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {scope}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-5">
-              <input
-                id="svcAccount"
-                type="checkbox"
-                checked={isServiceAccount}
-                onChange={(e) => setIsServiceAccount(e.target.checked)}
-              />
-              <label htmlFor="svcAccount" className="text-sm text-slate-700">
-                Service Account Token
-              </label>
+            <div className="flex justify-end">
+              <Button
+                loading={createMutation.isPending}
+                disabled={!name.trim()}
+                onClick={() =>
+                  createMutation.mutate({
+                    name,
+                    scopes: selectedScopes,
+                    is_service_account: isServiceAccount,
+                  })
+                }
+              >
+                Generate MCP Token
+              </Button>
             </div>
-          </div>
-
-          <div>
-            <div className="text-xs font-medium text-slate-700 mb-2">Allowed Scopes</div>
-            <div className="flex flex-wrap gap-2">
-              {AVAILABLE_SCOPES.map((scope) => {
-                const active = selectedScopes.includes(scope);
-                return (
-                  <button
-                    key={scope}
-                    type="button"
-                    onClick={() => toggleScope(scope)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-mono border ${
-                      active
-                        ? "bg-brand-600 text-white border-brand-600"
-                        : "bg-slate-50 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {scope}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={createMutation.isPending || !name.trim()}
-              onClick={() =>
-                createMutation.mutate({
-                  name,
-                  scopes: selectedScopes,
-                  is_service_account: isServiceAccount,
-                })
-              }
-              className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium disabled:opacity-50"
-            >
-              Generate MCP Token
-            </button>
-          </div>
-        </div>
+          </CardBody>
+        </Card>
       )}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">
-          Issued MCP Tokens
-        </div>
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-            <tr>
-              <th className="px-6 py-3 font-medium">Name</th>
-              <th className="px-6 py-3 font-medium">Prefix</th>
-              <th className="px-6 py-3 font-medium">Scopes</th>
-              <th className="px-6 py-3 font-medium">Status</th>
-              <th className="px-6 py-3 font-medium text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {tokens?.map((tok) => (
-              <tr key={tok.id}>
-                <td className="px-6 py-3.5 font-medium text-slate-900">{tok.name}</td>
-                <td className="px-6 py-3.5 font-mono text-xs">{tok.token_prefix}...</td>
-                <td className="px-6 py-3.5">
-                  <div className="flex flex-wrap gap-1">
-                    {tok.scopes.map((s) => (
-                      <span
-                        key={s}
-                        className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[11px]"
-                      >
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                </td>
-                <td className="px-6 py-3.5">
-                  {tok.revoked_at ? (
-                    <span className="text-red-600 text-xs font-medium">Revoked</span>
-                  ) : (
-                    <span className="text-emerald-700 text-xs font-medium">Active</span>
-                  )}
-                </td>
-                <td className="px-6 py-3.5 text-right">
-                  {!tok.revoked_at && hasPermission("mcp_token:manage") && (
-                    <button
-                      type="button"
-                      onClick={() => revokeMutation.mutate(tok.id)}
-                      className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
-                    >
-                      <ShieldOff className="w-3.5 h-3.5" />
-                      Revoke
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable<McpTokenRecord>
+        data={tokens ?? []}
+        rowKey={(t) => t.id}
+        loading={isLoading}
+        searchPlaceholder="Search issued MCP tokens..."
+        searchFilter={(t, q) =>
+          `${t.name} ${t.token_prefix} ${t.scopes.join(" ")}`.toLowerCase().includes(q)
+        }
+        emptyIcon={<KeyRound className="w-5 h-5" />}
+        emptyTitle="No MCP tokens issued yet"
+        emptyDescription="Generate a scoped bearer token above to authorize AI agents."
+        columns={[
+          {
+            key: "name",
+            header: "Name",
+            sortValue: (t) => t.name,
+            render: (t) => <span className="font-medium text-[var(--text-primary)]">{t.name}</span>,
+          },
+          {
+            key: "prefix",
+            header: "Prefix",
+            render: (t) => (
+              <span className="font-mono text-xs text-[var(--text-secondary)]">
+                {t.token_prefix}...
+              </span>
+            ),
+          },
+          {
+            key: "scopes",
+            header: "Scopes",
+            render: (t) => (
+              <div className="flex flex-wrap gap-1 max-w-md">
+                {t.scopes.map((s) => (
+                  <span
+                    key={s}
+                    className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-secondary)]"
+                  >
+                    {s}
+                  </span>
+                ))}
+              </div>
+            ),
+          },
+          {
+            key: "status",
+            header: "Status",
+            render: (t) =>
+              t.revoked_at ? (
+                <Badge variant="danger" dot>
+                  Revoked
+                </Badge>
+              ) : (
+                <Badge variant="success" dot>
+                  Active
+                </Badge>
+              ),
+          },
+          {
+            key: "action",
+            header: "Action",
+            align: "right",
+            render: (t) =>
+              !t.revoked_at &&
+              hasPermission("mcp_token:manage") && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-rose-600 dark:text-rose-400"
+                  icon={<ShieldOff className="w-3.5 h-3.5" />}
+                  onClick={() => revokeMutation.mutate(t.id)}
+                >
+                  Revoke
+                </Button>
+              ),
+          },
+        ]}
+      />
     </div>
   );
 }

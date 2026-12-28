@@ -1,5 +1,7 @@
 import React from "react";
+import { AlertTriangle, RotateCw } from "lucide-react";
 import { reportClientError } from "../services/api";
+import { Alert, Button, Card, CardBody } from "./ui";
 
 interface State {
   hasError: boolean;
@@ -33,18 +35,33 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-          <div className="max-w-md w-full bg-white rounded-xl border border-red-200 p-6 space-y-3">
-            <h2 className="text-lg font-semibold text-red-700">Something went wrong</h2>
-            <p className="text-sm text-slate-600">{this.state.errorMessage}</p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium"
-            >
-              Reload Application
-            </button>
-          </div>
+        <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)] p-6">
+          <Card className="max-w-md w-full border-rose-200 dark:border-rose-500/30">
+            <CardBody className="space-y-4">
+              <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+                <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                    Something went wrong
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Error logged for diagnostic review
+                  </p>
+                </div>
+              </div>
+              <Alert tone="error">{this.state.errorMessage || "Unexpected UI render error"}</Alert>
+              <div className="flex justify-end">
+                <Button
+                  icon={<RotateCw className="w-3.5 h-3.5" />}
+                  onClick={() => window.location.reload()}
+                >
+                  Reload Application
+                </Button>
+              </div>
+            </CardBody>
+          </Card>
         </div>
       );
     }

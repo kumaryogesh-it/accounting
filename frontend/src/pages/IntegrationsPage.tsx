@@ -26,7 +26,13 @@ import {
   Input,
   PageHeader,
   Select,
+  Table,
   Tabs,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
   statusBadgeVariant,
 } from "../components/ui";
 
@@ -507,46 +513,46 @@ export function IntegrationsPage() {
           subtitle="Select a connection to inspect, read, write, sync, or toggle LLM permissions"
         />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-              <tr>
-                <th className="px-4 py-2.5 font-semibold">Connection</th>
-                <th className="px-4 py-2.5 font-semibold">Provider</th>
-                <th className="px-4 py-2.5 font-semibold">Realm / Tenant ID</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5 font-semibold">LLM Read</th>
-                <th className="px-4 py-2.5 font-semibold">LLM Write</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
+          <Table>
+            <Thead>
+              <Tr>
+                <Th>Connection</Th>
+                <Th>Provider</Th>
+                <Th>Realm / Tenant ID</Th>
+                <Th>Status</Th>
+                <Th>LLM Read</Th>
+                <Th>LLM Write</Th>
+                <Th align="right">Actions</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
               {integrations?.map((rec) => {
                 const selected = rec.id === activeSelectionId;
                 return (
-                  <tr
+                  <Tr
                     key={rec.id}
                     onClick={() => setSelectedId(rec.id)}
                     className={`cursor-pointer transition-colors ${
                       selected
                         ? "bg-brand-50/60 dark:bg-brand-500/15"
-                        : "hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                        : "hover:bg-[var(--bg-hover)]"
                     }`}
                   >
-                    <td className="px-4 py-3 font-medium text-[var(--text-primary)]">
+                    <Td className="font-medium text-[var(--text-primary)]">
                       {rec.display_name}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[var(--text-secondary)]">
+                    </Td>
+                    <Td className="font-mono text-xs text-[var(--text-secondary)]">
                       {rec.provider}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[var(--text-muted)]">
+                    </Td>
+                    <Td className="font-mono text-xs text-[var(--text-muted)]">
                       {rec.external_realm_id ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">
+                    </Td>
+                    <Td>
                       <Badge variant={statusBadgeVariant(rec.status)} dot>
                         {rec.status}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    </Td>
+                    <Td onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={!canManage}
@@ -560,14 +566,14 @@ export function IntegrationsPage() {
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                           rec.ai_read_enabled
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
-                            : "bg-slate-50 text-[var(--text-muted)] border-[var(--border-subtle)] dark:bg-white/5"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-subtle)]"
                         }`}
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
                         {rec.ai_read_enabled ? "Allowed" : "Blocked"}
                       </button>
-                    </td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    </Td>
+                    <Td onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={!canManage}
@@ -581,15 +587,16 @@ export function IntegrationsPage() {
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                           rec.ai_write_enabled
                             ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
-                            : "bg-slate-50 text-[var(--text-muted)] border-[var(--border-subtle)] dark:bg-white/5"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-subtle)]"
                         }`}
                       >
                         <Bot className="w-3.5 h-3.5" />
                         {rec.ai_write_enabled ? "Allowed" : "Blocked"}
                       </button>
-                    </td>
-                    <td
-                      className="px-4 py-3 text-right space-x-2"
+                    </Td>
+                    <Td
+                      align="right"
+                      className="space-x-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
@@ -608,24 +615,25 @@ export function IntegrationsPage() {
                           Disconnect
                         </button>
                       )}
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 );
               })}
               {integrations?.length === 0 && (
-                <tr>
-                  <td
+                <Tr>
+                  <Td
                     colSpan={7}
-                    className="px-4 py-8 text-center text-xs text-[var(--text-muted)]"
+                    align="center"
+                    className="py-8 text-xs text-[var(--text-muted)]"
                   >
                     No external accounting systems connected yet. Click &ldquo;Connect Accounting
                     App&rdquo; above to add Xero, QuickBooks Online, DATEV, Zoho Books, Sage, or
                     Exact Online.
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               )}
-            </tbody>
-          </table>
+            </Tbody>
+          </Table>
         </div>
       </Card>
 
@@ -885,38 +893,39 @@ export function IntegrationsPage() {
 
             {explorerTab === "mappings" && (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[var(--text-muted)] uppercase">
-                    <tr>
-                      <th className="px-3 py-2 font-semibold">Type</th>
-                      <th className="px-3 py-2 font-semibold">Local UUID</th>
-                      <th className="px-3 py-2 font-semibold">External ID</th>
-                      <th className="px-3 py-2 font-semibold">External Code / Name</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                <Table className="text-xs">
+                  <Thead>
+                    <Tr>
+                      <Th>Type</Th>
+                      <Th>Local UUID</Th>
+                      <Th>External ID</Th>
+                      <Th>External Code / Name</Th>
+                    </Tr>
+                  </Thead>
+                  <Tbody>
                     {mappings?.map((m) => (
-                      <tr key={m.id}>
-                        <td className="px-3 py-2 uppercase font-semibold">{m.entity_type}</td>
-                        <td className="px-3 py-2 font-mono">{m.local_entity_id}</td>
-                        <td className="px-3 py-2 font-mono">{m.external_entity_id}</td>
-                        <td className="px-3 py-2">
+                      <Tr key={m.id}>
+                        <Td className="uppercase font-semibold">{m.entity_type}</Td>
+                        <Td className="font-mono">{m.local_entity_id}</Td>
+                        <Td className="font-mono">{m.external_entity_id}</Td>
+                        <Td>
                           {m.external_code} — {m.external_name}
-                        </td>
-                      </tr>
+                        </Td>
+                      </Tr>
                     ))}
                     {mappings?.length === 0 && (
-                      <tr>
-                        <td
+                      <Tr>
+                        <Td
                           colSpan={4}
-                          className="px-3 py-6 text-center text-[var(--text-muted)]"
+                          align="center"
+                          className="py-6 text-[var(--text-muted)]"
                         >
                           No entity mappings recorded yet. Run an import, export, or remote write.
-                        </td>
-                      </tr>
+                        </Td>
+                      </Tr>
                     )}
-                  </tbody>
-                </table>
+                  </Tbody>
+                </Table>
               </div>
             )}
           </CardBody>

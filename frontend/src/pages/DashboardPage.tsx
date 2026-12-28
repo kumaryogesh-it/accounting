@@ -29,6 +29,7 @@ import {
   FinancialBarChart,
   PageHeader,
   StatCard,
+  buttonClasses,
 } from "../components/ui";
 
 export function DashboardPage() {
@@ -144,17 +145,11 @@ export function DashboardPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/reports"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
-            >
+            <Link to="/reports" className={buttonClasses("outline", "sm")}>
               <BarChart3 className="w-3.5 h-3.5 text-brand-500" />
               Financial Reports
             </Link>
-            <Link
-              to="/accounting/journals"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium transition-colors"
-            >
+            <Link to="/accounting/journals" className={buttonClasses("primary", "sm")}>
               <Plus className="w-3.5 h-3.5" />
               New Journal Entry
             </Link>
@@ -174,10 +169,7 @@ export function DashboardPage() {
                 and fiscal periods, and switch between them anytime.
               </p>
             </div>
-            <Link
-              to="/organizations?create=1"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-            >
+            <Link to="/organizations?create=1" className={buttonClasses("primary", "md")}>
               <Plus className="w-4 h-4" />
               Add Company
             </Link>
@@ -391,7 +383,7 @@ export function DashboardPage() {
           {auditLogs?.items.slice(0, 6).map((log) => (
             <div
               key={log.id}
-              className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-sm hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
+              className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-sm hover:bg-[var(--bg-hover)] transition-colors"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-[var(--text-primary)]">{log.action}</span>

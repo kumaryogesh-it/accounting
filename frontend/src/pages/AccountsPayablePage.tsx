@@ -9,7 +9,7 @@ import { AgingReportView, PartyDirectoryAndStatement } from "../components/Suble
 import { CreditNotesPanel, DebitNotesPanel, PurchaseOrdersPanel } from "../components/CommercialPanels";
 import { VoucherPaymentsPanel } from "../components/VoucherPaymentsPanel";
 import { RecurringTemplatesPanel } from "../components/RecurringAndRulesPanels";
-import { Card, CardBody, PageHeader, StatCard, Tabs } from "../components/ui";
+import { NoActiveOrgCard, PageHeader, StatCard, Tabs } from "../components/ui";
 
 export function AccountsPayablePage() {
   const activeOrgCtx = useOptionalActiveOrg();
@@ -48,11 +48,7 @@ export function AccountsPayablePage() {
 
   if (!activeOrgId) {
     return (
-      <Card>
-        <CardBody className="text-sm text-[var(--text-muted)]">
-          Select or create an active company to open Accounts Payable.
-        </CardBody>
-      </Card>
+      <NoActiveOrgCard description="Select or create an active company to open Accounts Payable." />
     );
   }
 
@@ -110,11 +106,11 @@ export function AccountsPayablePage() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <StatCard
             label="Total Payable"
-            value={`${aging.summary.total} ${aging.functional_currency}`}
+            value={`${Number(aging.summary.total).toFixed(2)} ${aging.functional_currency}`}
           />
-          <StatCard label="Current" value={aging.summary.current} tone="success" />
-          <StatCard label="1–30 Days" value={aging.summary.days_1_30} tone="warning" />
-          <StatCard label="31–60 Days" value={aging.summary.days_31_60} tone="warning" />
+          <StatCard label="Current" value={Number(aging.summary.current).toFixed(2)} tone="success" />
+          <StatCard label="1–30 Days" value={Number(aging.summary.days_1_30).toFixed(2)} tone="warning" />
+          <StatCard label="31–60 Days" value={Number(aging.summary.days_31_60).toFixed(2)} tone="warning" />
           <StatCard
             label="61+ Days Overdue"
             tone="danger"

@@ -42,7 +42,7 @@ import { useI18n } from "../hooks/useI18n";
 import { useTheme } from "../hooks/useTheme";
 import { api } from "../services/api";
 import { SUPPORTED_LOCALES, type LocaleKey } from "../localization/translations";
-import { Badge } from "../components/ui";
+import { Badge, buttonClasses } from "../components/ui";
 
 export function AppShell() {
   const { me, logout, hasPermission } = useAuth();
@@ -290,9 +290,9 @@ export function AppShell() {
                   end={item.to === "/"}
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150 ${
+                    `relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150 ${
                       isActive
-                        ? "bg-brand-600/90 text-white shadow-sm"
+                        ? "bg-brand-600/95 text-white shadow-sm"
                         : "text-slate-300/90 hover:bg-white/[0.06] hover:text-white"
                     }`
                   }
@@ -365,7 +365,7 @@ export function AppShell() {
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 sticky top-0 z-30 bg-[var(--bg-surface)]/85 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <header className="h-16 sticky top-0 z-30 bg-white/95 dark:bg-[#0d111b]/95 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -385,7 +385,7 @@ export function AppShell() {
                 aria-label="Active Organization"
                 value={activeOrgId ?? ""}
                 onChange={(e) => setActiveOrgId(e.target.value)}
-                className="px-3 py-1.5 border border-[var(--border-subtle)] rounded-lg text-xs sm:text-sm font-medium text-[var(--text-primary)] bg-[var(--bg-surface)] max-w-[220px] sm:max-w-xs truncate focus:outline-none focus:border-brand-500"
+                className="min-w-0 px-2.5 sm:px-3 py-1.5 border border-[var(--border-subtle)] rounded-lg text-xs sm:text-sm font-medium text-[var(--text-primary)] bg-[var(--bg-surface)] max-w-[165px] sm:max-w-xs truncate focus:outline-none focus:border-brand-500"
               >
                 {organizations.map((org) => (
                   <option key={org.id} value={org.id}>
@@ -400,7 +400,7 @@ export function AppShell() {
             {hasPermission("organization:create") && (
               <NavLink
                 to="/organizations?create=1"
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-brand-200 dark:border-brand-500/30 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 dark:hover:bg-brand-500/25 text-brand-700 dark:text-brand-300 text-xs font-medium transition-colors"
+                className={`hidden sm:inline-flex ${buttonClasses("outline", "sm", "border-brand-200 dark:border-brand-500/30 bg-brand-50/70 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 hover:bg-brand-100/80 dark:hover:bg-brand-500/25")}`}
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Company
@@ -450,7 +450,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto bg-workspace-glow">
           <Outlet key={activeOrgId ?? "no-org"} />
         </main>
       </div>

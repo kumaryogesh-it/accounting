@@ -35,7 +35,13 @@ import {
   PageHeader,
   Select,
   StatCard,
+  Table,
   Tabs,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
   statusBadgeVariant,
   type ColumnDef,
 } from "../components/ui";
@@ -922,28 +928,28 @@ export function TaxationPage() {
         {codeDetail && (
           <div className="space-y-5">
             <div className="overflow-x-auto border border-[var(--border-subtle)] rounded-xl">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-                  <tr>
-                    <th className="text-left px-3 py-2">Effective From</th>
-                    <th className="text-left px-3 py-2">Effective To</th>
-                    <th className="text-right px-3 py-2">Rate (%)</th>
-                    <th className="text-left px-3 py-2">Notes</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
+              <Table>
+                <Thead>
+                  <Tr>
+                    <Th>Effective From</Th>
+                    <Th>Effective To</Th>
+                    <Th align="right">Rate (%)</Th>
+                    <Th>Notes</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
                   {codeDetail.rates.map((r) => (
-                    <tr key={r.id}>
-                      <td className="px-3 py-2 font-mono text-xs">{r.effective_from}</td>
-                      <td className="px-3 py-2 font-mono text-xs">
+                    <Tr key={r.id}>
+                      <Td className="font-mono text-xs">{r.effective_from}</Td>
+                      <Td className="font-mono text-xs">
                         {r.effective_to ?? "Current"}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{r.rate}%</td>
-                      <td className="px-3 py-2 text-xs text-[var(--text-muted)]">{r.notes}</td>
-                    </tr>
+                      </Td>
+                      <Td align="right" className="font-mono font-semibold tabular-nums">{r.rate}%</Td>
+                      <Td className="text-xs text-[var(--text-muted)]">{r.notes}</Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </Tbody>
+              </Table>
             </div>
 
             {canManage && (
@@ -1079,26 +1085,26 @@ export function TaxationPage() {
       >
         {selectedReturn && (
           <div className="overflow-x-auto border border-[var(--border-subtle)] rounded-xl">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-                <tr>
-                  <th className="text-left px-3 py-2">Box</th>
-                  <th className="text-left px-3 py-2">Statutory Line Description</th>
-                  <th className="text-right px-3 py-2">Amount ({selectedReturn.currency_code})</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Box</Th>
+                  <Th>Statutory Line Description</Th>
+                  <Th align="right">Amount ({selectedReturn.currency_code})</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
                 {selectedReturn.return_boxes.map((bx) => (
-                  <tr key={bx.box_code}>
-                    <td className="px-3 py-2 font-mono text-xs font-semibold">{bx.box_code}</td>
-                    <td className="px-3 py-2 text-[var(--text-primary)]">{bx.label}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">
+                  <Tr key={bx.box_code}>
+                    <Td className="font-mono text-xs font-semibold">{bx.box_code}</Td>
+                    <Td className="text-[var(--text-primary)]">{bx.label}</Td>
+                    <Td align="right" className="font-mono tabular-nums font-semibold">
                       {fmtMoney(bx.amount, selectedReturn.currency_code)}
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
-              </tbody>
-            </table>
+              </Tbody>
+            </Table>
           </div>
         )}
       </Modal>

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.17.0] - Unified Design System & Platform-Wide UI/UX Alignment (2026-12-28)
+
+### Changed
+- **Centralized Design System Primitives** (`frontend/src/index.css`, `frontend/src/components/ui/`):
+  - Expanded token variables (`--bg-hover`, `--brand-glow`, custom scrollbars, `.bg-workspace-glow`), refined `Button` / `buttonClasses`, extended `FormField` (`FIELD_BASE_NO_WIDTH` width-override resolution, `SearchInput`, `Checkbox`), added `TableContainer`/`Table`/`Thead`/`Tbody`/`Tfoot`/`Tr`/`Th`/`Td` primitives, added `ConfirmDialog`, `NoActiveOrgCard` (`useInRouterContext` safe), `PageSkeleton`, and expanded `statusBadgeVariant`.
+  - Updated sticky frosted top bar in [AppShell.tsx](file:///Users/tekhne/web/accounting/frontend/src/layouts/AppShell.tsx) to prevent scrolled content bleed in Dark Mode and refined mobile company selector truncation.
+- **Full Platform Page Migration & Responsive Fixes**:
+  - Migrated legacy pages ([JournalsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/JournalsPage.tsx), [InvoicesPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/InvoicesPage.tsx), [BillsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/BillsPage.tsx), [BankingPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/BankingPage.tsx), [OrganizationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationsPage.tsx), [OrganizationDetailPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/OrganizationDetailPage.tsx), [CurrenciesPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/CurrenciesPage.tsx), [PeriodsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/PeriodsPage.tsx), [TeamPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/TeamPage.tsx), [ErrorLogsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/ErrorLogsPage.tsx), [McpPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/McpPage.tsx), [ErrorBoundary.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ErrorBoundary.tsx)) to unified design system components and semantic theme tokens.
+  - Aligned remaining table markup in [ReportsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/ReportsPage.tsx), [AuditPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AuditPage.tsx), [TaxationPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/TaxationPage.tsx), [PayrollPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/PayrollPage.tsx), [IntegrationsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.tsx), and [SubledgerViews.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/SubledgerViews.tsx).
+  - Resolved mobile (`390px`) horizontal overflow on Accounts Receivable/Payable pill tabs and data-table grids (`min-w-0`), standardized AGING KPI decimal formatting, and expanded [ui.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/ui/ui.test.tsx).
+
 ## [0.16.0] - Full Zoho Books Left-Sidebar Feature Parity Expansion (2026-12-28)
 
 ### Added

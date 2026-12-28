@@ -5,7 +5,25 @@ import { api, ApiError } from "../services/api";
 import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { useI18n } from "../hooks/useI18n";
-import type { ConvertCurrencyResponse } from "../types/api";
+import type {
+  ConvertCurrencyResponse,
+  CurrencyRevaluation,
+  ExchangeRate,
+} from "../types/api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  DataTable,
+  Field,
+  Input,
+  NoActiveOrgCard,
+  PageHeader,
+  Select,
+} from "../components/ui";
 
 export function CurrenciesPage() {
   const { activeOrg, activeOrgId } = useActiveOrg();
@@ -43,7 +61,7 @@ export function CurrenciesPage() {
     queryFn: api.listCurrencies,
   });
 
-  const { data: rates } = useQuery({
+  const { data: rates, isLoading: ratesLoading } = useQuery({
     queryKey: ["exchange-rates", activeOrgId],
     queryFn: () => api.listExchangeRates(activeOrgId!),
     enabled: Boolean(activeOrgId),
@@ -108,264 +126,285 @@ export function CurrenciesPage() {
 
   if (!activeOrgId) {
     return (
-      <div className="p-8 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-        Select an active organization to manage multi-currency rates and FX revaluations.
-      </div>
+      <NoActiveOrgCard description="Select an active organization to manage multi-currency rates and FX revaluations." />
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{t.currencies.title}</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          {activeOrg?.name} · Functional Currency:{" "}
-          <span className="font-semibold text-slate-800">{activeOrg?.functional_currency}</span> —{" "}
-          {t.currencies.subtitle}
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title={t.currencies.title}
+        subtitle={`${activeOrg?.name ?? ""} — ${t.currencies.subtitle}`}
+        badge={
+          <Badge variant="brand" dot>
+            Base: {activeOrg?.functional_currency}
+          </Badge>
+        }
+      />
 
-      {notice && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
-          {notice}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-          {errorMsg}
-        </div>
-      )}
+      {notice && <Alert tone="success">{notice}</Alert>}
+      {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-            <ArrowRightLeft className="w-4 h-4 text-brand-600" />
-            {t.currencies.converter}
-          </h2>
-          <div className="grid grid-cols-3 gap-3">
-            <input
-              type="text"
-              value={convAmount}
-              onChange={(e) => setConvAmount(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-            />
-            <select
-              value={convFrom}
-              onChange={(e) => setConvFrom(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              {currencies?.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-            </select>
-            <select
-              value={convTo}
-              onChange={(e) => setConvTo(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              {currencies?.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              disabled={convertMutation.isPending}
-              onClick={() => convertMutation.mutate()}
-              className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-            >
-              Convert
-            </button>
-            {convResult && (
-              <div className="text-right">
-                <div className="text-lg font-bold font-mono text-slate-900">
-                  {convResult.converted_amount} {convResult.to_currency}
-                </div>
-                <div className="text-xs text-slate-500">
-                  Rate {convResult.rate_used} ({convResult.effective_date} · {convResult.source})
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {hasPermission("currency:manage") && (
-          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-              <RefreshCw className="w-4 h-4 text-emerald-600" />
-              {t.currencies.revaluation}
-            </h2>
+        <Card>
+          <CardHeader
+            title={t.currencies.converter}
+            subtitle="Deterministic conversion using effective organization FX rates"
+            icon={<ArrowRightLeft className="w-4 h-4" />}
+          />
+          <CardBody className="space-y-4">
             <div className="grid grid-cols-3 gap-3">
-              <select
-                value={revalCurrency}
-                onChange={(e) => setRevalCurrency(e.target.value)}
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                {currencies
-                  ?.filter((c) => c.code !== activeOrg?.functional_currency)
-                  .map((c) => (
+              <Field label="Amount">
+                <Input
+                  type="text"
+                  value={convAmount}
+                  onChange={(e) => setConvAmount(e.target.value)}
+                  className="font-mono"
+                />
+              </Field>
+              <Field label="From">
+                <Select value={convFrom} onChange={(e) => setConvFrom(e.target.value)}>
+                  {currencies?.map((c) => (
                     <option key={c.code} value={c.code}>
                       {c.code}
                     </option>
                   ))}
-              </select>
-              <input
-                type="date"
-                value={revalDate}
-                onChange={(e) => setRevalDate(e.target.value)}
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-              <input
-                type="text"
-                value={closingRate}
-                onChange={(e) => setClosingRate(e.target.value)}
-                placeholder="Closing rate (auto)"
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-              />
+                </Select>
+              </Field>
+              <Field label="To">
+                <Select value={convTo} onChange={(e) => setConvTo(e.target.value)}>
+                  {currencies?.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </div>
-            <button
-              type="button"
-              disabled={revalMutation.isPending}
-              onClick={() => revalMutation.mutate()}
-              className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium"
-            >
-              {t.currencies.runRevaluation}
-            </button>
-          </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <Button loading={convertMutation.isPending} onClick={() => convertMutation.mutate()}>
+                Convert
+              </Button>
+              {convResult && (
+                <div className="text-right">
+                  <div className="text-lg font-bold font-mono text-[var(--text-primary)] tabular-nums">
+                    {convResult.converted_amount} {convResult.to_currency}
+                  </div>
+                  <div className="text-xs text-[var(--text-muted)] font-mono">
+                    Rate {convResult.rate_used} ({convResult.effective_date} · {convResult.source})
+                  </div>
+                </div>
+              )}
+            </div>
+          </CardBody>
+        </Card>
+
+        {hasPermission("currency:manage") && (
+          <Card>
+            <CardHeader
+              title={t.currencies.revaluation}
+              subtitle="Recognize unrealized FX gains/losses at closing rate into GL"
+              icon={<RefreshCw className="w-4 h-4" />}
+            />
+            <CardBody className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field label="Foreign Currency">
+                  <Select value={revalCurrency} onChange={(e) => setRevalCurrency(e.target.value)}>
+                    {currencies
+                      ?.filter((c) => c.code !== activeOrg?.functional_currency)
+                      .map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+                <Field label="Revaluation Date">
+                  <Input
+                    type="date"
+                    value={revalDate}
+                    onChange={(e) => setRevalDate(e.target.value)}
+                  />
+                </Field>
+                <Field label="Closing Rate">
+                  <Input
+                    type="text"
+                    value={closingRate}
+                    onChange={(e) => setClosingRate(e.target.value)}
+                    placeholder="Closing rate (auto)"
+                    className="font-mono"
+                  />
+                </Field>
+              </div>
+              <Button
+                variant="secondary"
+                loading={revalMutation.isPending}
+                onClick={() => revalMutation.mutate()}
+                icon={<RefreshCw className="w-3.5 h-3.5" />}
+              >
+                {t.currencies.runRevaluation}
+              </Button>
+            </CardBody>
+          </Card>
         )}
       </div>
 
       {hasPermission("currency:manage") && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-            <Plus className="w-4 h-4 text-brand-600" />
-            {t.currencies.addRate}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
-            <select
-              value={fromCurrency}
-              onChange={(e) => setFromCurrency(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              {currencies?.map((c) => (
-                <option key={c.code} value={c.code}>
-                  From: {c.code}
-                </option>
-              ))}
-            </select>
-            <select
-              value={toCurrency}
-              onChange={(e) => setToCurrency(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              {currencies?.map((c) => (
-                <option key={c.code} value={c.code}>
-                  To: {c.code}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={rateValue}
-              onChange={(e) => setRateValue(e.target.value)}
-              placeholder="1.0850"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-            />
-            <input
-              type="date"
-              value={effectiveDate}
-              onChange={(e) => setEffectiveDate(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <select
-              value={rateType}
-              onChange={(e) => setRateType(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            >
-              <option value="spot">Spot</option>
-              <option value="daily">Daily</option>
-              <option value="monthly">Monthly</option>
-              <option value="closing">Closing</option>
-            </select>
-            <button
-              type="button"
-              disabled={rateMutation.isPending}
-              onClick={() => rateMutation.mutate()}
-              className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-            >
-              Save Rate
-            </button>
-          </div>
-        </div>
+        <Card>
+          <CardHeader
+            title={t.currencies.addRate}
+            subtitle="Record spot, daily, monthly, or closing exchange rates"
+            icon={<Plus className="w-4 h-4" />}
+          />
+          <CardBody>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+              <Field label="From">
+                <Select value={fromCurrency} onChange={(e) => setFromCurrency(e.target.value)}>
+                  {currencies?.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      From: {c.code}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="To">
+                <Select value={toCurrency} onChange={(e) => setToCurrency(e.target.value)}>
+                  {currencies?.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      To: {c.code}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Rate">
+                <Input
+                  type="text"
+                  value={rateValue}
+                  onChange={(e) => setRateValue(e.target.value)}
+                  placeholder="1.0850"
+                  className="font-mono"
+                />
+              </Field>
+              <Field label="Effective Date">
+                <Input
+                  type="date"
+                  value={effectiveDate}
+                  onChange={(e) => setEffectiveDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Rate Type">
+                <Select value={rateType} onChange={(e) => setRateType(e.target.value)}>
+                  <option value="spot">Spot</option>
+                  <option value="daily">Daily</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="closing">Closing</option>
+                </Select>
+              </Field>
+              <Button loading={rateMutation.isPending} onClick={() => rateMutation.mutate()}>
+                Save Rate
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900 flex items-center gap-2">
-          <Coins className="w-4 h-4 text-slate-500" />
-          Historical & Active Exchange Rates
-        </div>
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-            <tr>
-              <th className="px-5 py-3 font-medium">Pair</th>
-              <th className="px-5 py-3 font-medium text-right">Rate</th>
-              <th className="px-5 py-3 font-medium">Effective Date</th>
-              <th className="px-5 py-3 font-medium">Type</th>
-              <th className="px-5 py-3 font-medium">Source</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rates?.map((r) => (
-              <tr key={r.id}>
-                <td className="px-5 py-3 font-mono font-semibold text-slate-900">
-                  {r.from_currency} → {r.to_currency}
-                </td>
-                <td className="px-5 py-3 font-mono text-right">{r.rate}</td>
-                <td className="px-5 py-3 text-xs text-slate-600">{r.effective_date}</td>
-                <td className="px-5 py-3 text-xs capitalize">{r.rate_type}</td>
-                <td className="px-5 py-3 text-xs text-slate-500">{r.source}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable<ExchangeRate>
+        data={rates ?? []}
+        rowKey={(r) => r.id}
+        loading={ratesLoading}
+        searchPlaceholder="Filter exchange rate history..."
+        searchFilter={(r, q) =>
+          `${r.from_currency} ${r.to_currency} ${r.rate_type} ${r.source}`.toLowerCase().includes(q)
+        }
+        emptyIcon={<Coins className="w-5 h-5" />}
+        emptyTitle="No exchange rates recorded yet"
+        columns={[
+          {
+            key: "pair",
+            header: "Pair",
+            sortValue: (r) => `${r.from_currency}-${r.to_currency}`,
+            render: (r) => (
+              <span className="font-mono font-semibold text-[var(--text-primary)]">
+                {r.from_currency} → {r.to_currency}
+              </span>
+            ),
+          },
+          {
+            key: "rate",
+            header: "Rate",
+            align: "right",
+            sortValue: (r) => Number(r.rate),
+            render: (r) => <span className="font-mono tabular-nums">{r.rate}</span>,
+          },
+          {
+            key: "date",
+            header: "Effective Date",
+            sortValue: (r) => r.effective_date,
+            render: (r) => (
+              <span className="font-mono text-xs text-[var(--text-secondary)]">
+                {r.effective_date}
+              </span>
+            ),
+          },
+          {
+            key: "type",
+            header: "Type",
+            render: (r) => <Badge variant="neutral">{r.rate_type}</Badge>,
+          },
+          {
+            key: "source",
+            header: "Source",
+            render: (r) => (
+              <span className="text-xs font-mono text-[var(--text-muted)]">{r.source}</span>
+            ),
+          },
+        ]}
+      />
 
       {revaluations && revaluations.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">
-            FX Revaluation History
-          </div>
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="px-5 py-3 font-medium">Date</th>
-                <th className="px-5 py-3 font-medium">Pair</th>
-                <th className="px-5 py-3 font-medium text-right">Closing Rate</th>
-                <th className="px-5 py-3 font-medium text-right">Unrealized FX Gain / Loss</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {revaluations.map((rv) => (
-                <tr key={rv.id}>
-                  <td className="px-5 py-3 text-xs text-slate-600">{rv.revaluation_date}</td>
-                  <td className="px-5 py-3 font-mono font-medium">
-                    {rv.foreign_currency} → {rv.functional_currency}
-                  </td>
-                  <td className="px-5 py-3 font-mono text-right">{rv.closing_rate}</td>
-                  <td className="px-5 py-3 font-mono text-right font-semibold">
-                    {rv.unrealized_gain_loss} {rv.functional_currency}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable<CurrencyRevaluation>
+          data={revaluations}
+          rowKey={(rv) => rv.id}
+          hideToolbar
+          columns={[
+            {
+              key: "date",
+              header: "Revaluation Date",
+              sortValue: (rv) => rv.revaluation_date,
+              render: (rv) => (
+                <span className="font-mono text-xs text-[var(--text-secondary)]">
+                  {rv.revaluation_date}
+                </span>
+              ),
+            },
+            {
+              key: "pair",
+              header: "Currency Pair",
+              render: (rv) => (
+                <span className="font-mono font-medium">
+                  {rv.foreign_currency} → {rv.functional_currency}
+                </span>
+              ),
+            },
+            {
+              key: "closing_rate",
+              header: "Closing Rate",
+              align: "right",
+              render: (rv) => <span className="font-mono tabular-nums">{rv.closing_rate}</span>,
+            },
+            {
+              key: "fx",
+              header: "Unrealized FX Gain / Loss",
+              align: "right",
+              render: (rv) => (
+                <span className="font-mono font-semibold tabular-nums">
+                  {rv.unrealized_gain_loss} {rv.functional_currency}
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

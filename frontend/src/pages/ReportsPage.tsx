@@ -36,7 +36,14 @@ import {
   PageHeader,
   Select,
   StatCard,
+  Table,
   Tabs,
+  Tbody,
+  Td,
+  Tfoot,
+  Th,
+  Thead,
+  Tr,
 } from "../components/ui";
 
 type ReportTab =
@@ -83,89 +90,86 @@ function StatementSection({
         action={<Badge variant="neutral">{currencyCode}</Badge>}
       />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-            <tr>
-              <th className="px-4 py-2.5 font-semibold">Code</th>
-              <th className="px-4 py-2.5 font-semibold">Account</th>
-              <th className="px-4 py-2.5 font-semibold text-right">Amount</th>
+        <Table>
+          <Thead>
+            <Tr>
+              <Th>Code</Th>
+              <Th>Account</Th>
+              <Th align="right">Amount</Th>
               {showComparative && (
                 <>
-                  <th className="px-4 py-2.5 font-semibold text-right">Comparative</th>
-                  <th className="px-4 py-2.5 font-semibold text-right">Variance</th>
+                  <Th align="right">Comparative</Th>
+                  <Th align="right">Variance</Th>
                 </>
               )}
-              {showRevenuePercent && (
-                <th className="px-4 py-2.5 font-semibold text-right">% of Revenue</th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border-subtle)]">
+              {showRevenuePercent && <Th align="right">% of Revenue</Th>}
+            </Tr>
+          </Thead>
+          <Tbody>
             {lines.map((line) => (
-              <tr
+              <Tr
                 key={`${line.code}-${line.name}`}
                 onClick={() => line.account_id && onDrillDown(line)}
                 className={
                   line.account_id
                     ? "hover:bg-brand-50/50 dark:hover:bg-brand-500/10 cursor-pointer transition-colors"
-                    : "hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"
+                    : "hover:bg-[var(--bg-hover)]"
                 }
               >
-                <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                <Td className="font-mono text-xs text-[var(--text-muted)]">
                   {line.code}
-                </td>
-                <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                </Td>
+                <Td className="font-medium text-[var(--text-primary)]">
                   {line.name}
                   {line.account_id && (
                     <span className="ml-2 text-[11px] font-normal text-brand-600 dark:text-brand-400">
                       Drill down
                     </span>
                   )}
-                </td>
-                <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-primary)]">
+                </Td>
+                <Td align="right" className="font-mono tabular-nums text-[var(--text-primary)]">
                   {line.amount}
-                </td>
+                </Td>
                 {showComparative && (
                   <>
-                    <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-muted)]">
+                    <Td align="right" className="font-mono tabular-nums text-[var(--text-muted)]">
                       {line.comparative_amount ?? "—"}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-secondary)]">
+                    </Td>
+                    <Td align="right" className="font-mono tabular-nums text-[var(--text-secondary)]">
                       {line.variance ?? "—"}
-                    </td>
+                    </Td>
                   </>
                 )}
                 {showRevenuePercent && (
-                  <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-muted)]">
+                  <Td align="right" className="font-mono tabular-nums text-[var(--text-muted)]">
                     {line.percentage_of_revenue ? `${line.percentage_of_revenue}%` : "—"}
-                  </td>
+                  </Td>
                 )}
-              </tr>
+              </Tr>
             ))}
             {lines.length === 0 && (
-              <tr>
-                <td
+              <Tr>
+                <Td
                   colSpan={3 + (showComparative ? 2 : 0) + (showRevenuePercent ? 1 : 0)}
-                  className="px-4 py-5 text-center text-xs text-[var(--text-muted)]"
+                  align="center"
+                  className="py-5 text-xs text-[var(--text-muted)]"
                 >
                   No posted activity in this section for the selected period.
-                </td>
-              </tr>
+                </Td>
+              </Tr>
             )}
-          </tbody>
-          <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
-            <tr>
-              <td colSpan={2} className="px-4 py-2.5">
-                {subtotalLabel}
-              </td>
-              <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+          </Tbody>
+          <Tfoot>
+            <Tr>
+              <Td colSpan={2}>{subtotalLabel}</Td>
+              <Td align="right" className="font-mono tabular-nums">
                 {subtotalAmount} {currencyCode}
-              </td>
-              {showComparative && <td colSpan={2} />}
-              {showRevenuePercent && <td />}
-            </tr>
-          </tfoot>
-        </table>
+              </Td>
+              {showComparative && <Td colSpan={2} />}
+              {showRevenuePercent && <Td />}
+            </Tr>
+          </Tfoot>
+        </Table>
       </div>
     </Card>
   );
@@ -910,46 +914,47 @@ export function ReportsPage() {
                     title={sec.title}
                     action={<Badge variant="neutral">{cashFlow.method} method</Badge>}
                   />
-                  <table className="w-full text-sm text-left">
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                  <Table>
+                    <Tbody>
                       {sec.lines.map((line, idx) => (
-                        <tr
+                        <Tr
                           key={`${line.label}-${idx}`}
-                          className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"
+                          className="hover:bg-[var(--bg-hover)] transition-colors"
                         >
-                          <td className="px-4 py-2.5 text-[var(--text-primary)]">
+                          <Td className="text-[var(--text-primary)]">
                             {line.account_code && (
                               <span className="font-mono text-xs text-[var(--text-muted)] mr-2">
                                 {line.account_code}
                               </span>
                             )}
                             {line.label}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-primary)]">
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums text-[var(--text-primary)]">
                             {line.amount}
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       ))}
                       {sec.lines.length === 0 && (
-                        <tr>
-                          <td
+                        <Tr>
+                          <Td
                             colSpan={2}
-                            className="px-4 py-4 text-center text-xs text-[var(--text-muted)]"
+                            align="center"
+                            className="py-4 text-xs text-[var(--text-muted)]"
                           >
                             No cash movements in this section.
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       )}
-                    </tbody>
-                    <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
-                      <tr>
-                        <td className="px-4 py-2.5">{sec.totalLabel}</td>
-                        <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                    </Tbody>
+                    <Tfoot>
+                      <Tr>
+                        <Td>{sec.totalLabel}</Td>
+                        <Td align="right" className="font-mono tabular-nums">
                           {sec.total} {cashFlow.currency_code}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                        </Td>
+                      </Tr>
+                    </Tfoot>
+                  </Table>
                 </Card>
               ))}
             </>
@@ -975,21 +980,21 @@ export function ReportsPage() {
             <div className="p-6 text-sm text-[var(--text-muted)]">Loading Trial Balance...</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  <tr>
-                    <th className="px-4 py-2.5 font-semibold">Code</th>
-                    <th className="px-4 py-2.5 font-semibold">Account</th>
-                    <th className="px-4 py-2.5 font-semibold">Type</th>
-                    <th className="px-4 py-2.5 font-semibold text-right">Total Debits</th>
-                    <th className="px-4 py-2.5 font-semibold text-right">Total Credits</th>
-                    <th className="px-4 py-2.5 font-semibold text-right">Ending Debit</th>
-                    <th className="px-4 py-2.5 font-semibold text-right">Ending Credit</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
+              <Table>
+                <Thead>
+                  <Tr>
+                    <Th>Code</Th>
+                    <Th>Account</Th>
+                    <Th>Type</Th>
+                    <Th align="right">Total Debits</Th>
+                    <Th align="right">Total Credits</Th>
+                    <Th align="right">Ending Debit</Th>
+                    <Th align="right">Ending Credit</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
                   {trialBalance?.lines.map((line) => (
-                    <tr
+                    <Tr
                       key={line.account_id}
                       onClick={() =>
                         setDrillDown({
@@ -999,54 +1004,52 @@ export function ReportsPage() {
                           toDate: asOfDate || undefined,
                         })
                       }
-                      className="hover:bg-brand-50/40 dark:hover:bg-brand-500/10 cursor-pointer"
+                      className="hover:bg-brand-50/40 dark:hover:bg-brand-500/10 cursor-pointer transition-colors"
                     >
-                      <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                      <Td className="font-mono text-xs text-[var(--text-muted)]">
                         {line.code}
-                      </td>
-                      <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                      </Td>
+                      <Td className="font-medium text-[var(--text-primary)]">
                         {line.name}
-                      </td>
-                      <td className="px-4 py-2.5 text-xs uppercase text-[var(--text-muted)]">
+                      </Td>
+                      <Td className="text-xs uppercase text-[var(--text-muted)]">
                         {line.account_type}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {line.debit_total}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {line.credit_total}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums font-medium">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums font-medium">
                         {line.ending_debit}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums font-medium">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums font-medium">
                         {line.ending_credit}
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
+                </Tbody>
                 {trialBalance && (
-                  <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
-                    <tr>
-                      <td colSpan={3} className="px-4 py-2.5">
-                        Totals
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                  <Tfoot>
+                    <Tr>
+                      <Td colSpan={3}>Totals</Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {trialBalance.total_debits}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {trialBalance.total_credits}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {trialBalance.total_ending_debits}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {trialBalance.total_ending_credits}
-                      </td>
-                    </tr>
-                  </tfoot>
+                      </Td>
+                    </Tr>
+                  </Tfoot>
                 )}
-              </table>
+              </Table>
             </div>
           )}
         </Card>
@@ -1097,23 +1100,23 @@ export function ReportsPage() {
                   action={<Badge variant="neutral">{ledgerActivity.currency_code}</Badge>}
                 />
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                      <tr>
-                        <th className="px-4 py-2.5 font-semibold">Code</th>
-                        <th className="px-4 py-2.5 font-semibold">Ledger Account</th>
-                        <th className="px-4 py-2.5 font-semibold">Type</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Transactions</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Opening</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Debits</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Credits</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Closing</th>
-                        <th className="px-4 py-2.5 font-semibold">Last Tx</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                  <Table>
+                    <Thead>
+                      <Tr>
+                        <Th>Code</Th>
+                        <Th>Ledger Account</Th>
+                        <Th>Type</Th>
+                        <Th align="right">Transactions</Th>
+                        <Th align="right">Opening</Th>
+                        <Th align="right">Debits</Th>
+                        <Th align="right">Credits</Th>
+                        <Th align="right">Closing</Th>
+                        <Th>Last Tx</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
                       {ledgerActivity.accounts.map((row) => (
-                        <tr
+                        <Tr
                           key={row.account_id}
                           onClick={() =>
                             setDrillDown({
@@ -1126,19 +1129,19 @@ export function ReportsPage() {
                           }
                           className="hover:bg-brand-50/40 dark:hover:bg-brand-500/10 cursor-pointer transition-colors"
                         >
-                          <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                          <Td className="font-mono text-xs text-[var(--text-muted)]">
                             {row.code}
-                          </td>
-                          <td className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                          </Td>
+                          <Td className="font-medium text-[var(--text-primary)]">
                             <div>{row.name}</div>
                             <span className="text-[11px] font-normal text-brand-600 dark:text-brand-400">
                               View transactions
                             </span>
-                          </td>
-                          <td className="px-4 py-2.5 text-xs uppercase text-[var(--text-muted)]">
+                          </Td>
+                          <Td className="text-xs uppercase text-[var(--text-muted)]">
                             {row.account_type}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
+                          </Td>
+                          <Td align="right">
                             <Badge variant={row.transaction_count > 0 ? "brand" : "neutral"}>
                               {row.transaction_count} tx
                             </Badge>
@@ -1147,54 +1150,53 @@ export function ReportsPage() {
                                 {row.journal_line_count} lines
                               </div>
                             )}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-right tabular-nums text-[var(--text-secondary)]">
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums text-[var(--text-secondary)]">
                             {row.opening_balance}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums">
                             {row.debit_total}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums">
                             {row.credit_total}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-right tabular-nums font-semibold text-[var(--text-primary)]">
+                          </Td>
+                          <Td align="right" className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
                             {row.closing_balance}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                          </Td>
+                          <Td className="font-mono text-xs text-[var(--text-muted)]">
                             {row.last_transaction_date ?? "—"}
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       ))}
                       {ledgerActivity.accounts.length === 0 && (
-                        <tr>
-                          <td
+                        <Tr>
+                          <Td
                             colSpan={9}
-                            className="px-4 py-6 text-center text-xs text-[var(--text-muted)]"
+                            align="center"
+                            className="py-6 text-xs text-[var(--text-muted)]"
                           >
                             No ledger transactions match the selected filters.
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       )}
-                    </tbody>
-                    <tfoot className="bg-slate-50/90 dark:bg-white/[0.04] border-t border-[var(--border-subtle)] font-semibold text-[var(--text-primary)]">
-                      <tr>
-                        <td colSpan={3} className="px-4 py-2.5">
-                          Period Totals
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono">
+                    </Tbody>
+                    <Tfoot>
+                      <Tr>
+                        <Td colSpan={3}>Period Totals</Td>
+                        <Td align="right" className="font-mono">
                           {ledgerActivity.total_transaction_count} tx
-                        </td>
-                        <td />
-                        <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        </Td>
+                        <Td />
+                        <Td align="right" className="font-mono tabular-nums">
                           {ledgerActivity.total_debits}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                        </Td>
+                        <Td align="right" className="font-mono tabular-nums">
                           {ledgerActivity.total_credits}
-                        </td>
-                        <td colSpan={2} />
-                      </tr>
-                    </tfoot>
-                  </table>
+                        </Td>
+                        <Td colSpan={2} />
+                      </Tr>
+                    </Tfoot>
+                  </Table>
                 </div>
               </Card>
             </>
@@ -1240,51 +1242,52 @@ export function ReportsPage() {
         {loadingDrillDown ? (
           <div className="p-6 text-sm text-[var(--text-muted)]">Loading ledger entries...</div>
         ) : (
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50/90 dark:bg-white/[0.04] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] sticky top-0">
-              <tr>
-                <th className="px-4 py-2.5 font-semibold">Date</th>
-                <th className="px-4 py-2.5 font-semibold">Journal #</th>
-                <th className="px-4 py-2.5 font-semibold">Description</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Debit</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Credit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
+          <Table>
+            <Thead className="sticky top-0">
+              <Tr>
+                <Th>Date</Th>
+                <Th>Journal #</Th>
+                <Th>Description</Th>
+                <Th align="right">Debit</Th>
+                <Th align="right">Credit</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
               {drillDownEntries?.items.map((entry) => (
-                <tr key={entry.line_id} className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]">
-                  <td className="px-4 py-2.5 font-mono text-xs text-[var(--text-muted)]">
+                <Tr key={entry.line_id} className="hover:bg-[var(--bg-hover)] transition-colors">
+                  <Td className="font-mono text-xs text-[var(--text-muted)]">
                     {entry.posting_date}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-brand-600 dark:text-brand-400 font-semibold">
+                  </Td>
+                  <Td className="font-mono text-xs text-brand-600 dark:text-brand-400 font-semibold">
                     {entry.journal_number}
-                  </td>
-                  <td className="px-4 py-2.5 text-[var(--text-primary)]">
+                  </Td>
+                  <Td className="text-[var(--text-primary)]">
                     <div>{entry.line_description || entry.journal_description}</div>
                     <div className="text-[11px] text-[var(--text-muted)]">
                       {entry.journal_description}
                     </div>
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums">
                     {entry.functional_debit}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-right tabular-nums">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums">
                     {entry.functional_credit}
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               ))}
               {drillDownEntries?.items.length === 0 && (
-                <tr>
-                  <td
+                <Tr>
+                  <Td
                     colSpan={5}
-                    className="px-4 py-6 text-center text-xs text-[var(--text-muted)]"
+                    align="center"
+                    className="py-6 text-xs text-[var(--text-muted)]"
                   >
                     No posted ledger lines found for this account and period.
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               )}
-            </tbody>
-          </table>
+            </Tbody>
+          </Table>
         )}
       </Modal>
     </div>

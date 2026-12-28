@@ -8,6 +8,12 @@ import {
   CardHeader,
   CompositionBar,
   Input,
+  Table,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
 } from "./ui";
 
 interface AgingReportViewProps {
@@ -90,119 +96,121 @@ export function AgingReportView({
       <Card className="overflow-hidden">
         <CardHeader title={`${partyLabel} Aging Summary (${aging?.functional_currency ?? ""})`} />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-[11px] uppercase tracking-wider">
-              <tr>
-                <th className="px-4 py-3 font-semibold">{partyLabel}</th>
-                <th className="px-4 py-3 font-semibold text-right">Open Docs</th>
-                <th className="px-4 py-3 font-semibold text-right">Current</th>
-                <th className="px-4 py-3 font-semibold text-right">1–30 Days</th>
-                <th className="px-4 py-3 font-semibold text-right">31–60 Days</th>
-                <th className="px-4 py-3 font-semibold text-right">61–90 Days</th>
-                <th className="px-4 py-3 font-semibold text-right">90+ Days</th>
-                <th className="px-4 py-3 font-semibold text-right">Total Balance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
+          <Table>
+            <Thead>
+              <Tr>
+                <Th>{partyLabel}</Th>
+                <Th align="right">Open Docs</Th>
+                <Th align="right">Current</Th>
+                <Th align="right">1–30 Days</Th>
+                <Th align="right">31–60 Days</Th>
+                <Th align="right">61–90 Days</Th>
+                <Th align="right">90+ Days</Th>
+                <Th align="right">Total Balance</Th>
+              </Tr>
+            </Thead>
+            <Tbody>
               {aging?.parties.map((p) => (
-                <tr
+                <Tr
                   key={p.party_id}
-                  className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                  className="hover:bg-[var(--bg-hover)] transition-colors"
                 >
-                  <td className="px-4 py-3">
+                  <Td>
                     <div className="font-medium text-[var(--text-primary)]">{p.party_name}</div>
                     <div className="text-xs font-mono text-[var(--text-muted)]">{p.party_code}</div>
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums">
                     {p.document_count}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums">
                     {p.buckets.current}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums text-amber-600 dark:text-amber-400">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums text-amber-600 dark:text-amber-400">
                     {p.buckets.days_1_30}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums text-amber-600 dark:text-amber-400">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums text-amber-600 dark:text-amber-400">
                     {p.buckets.days_31_60}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums text-rose-600 dark:text-rose-400">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
                     {p.buckets.days_61_90}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
                     {p.buckets.days_90_plus}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums font-bold text-[var(--text-primary)]">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums font-bold text-[var(--text-primary)]">
                     {p.buckets.total}
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               ))}
               {(!aging || aging.parties.length === 0) && (
-                <tr>
-                  <td
+                <Tr>
+                  <Td
                     colSpan={8}
-                    className="px-4 py-8 text-center text-sm text-[var(--text-muted)]"
+                    align="center"
+                    className="py-8 text-sm text-[var(--text-muted)]"
                   >
                     No open {documentLabel.toLowerCase()} balances as of {asOfDate || "today"}.
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               )}
-            </tbody>
-          </table>
+            </Tbody>
+          </Table>
         </div>
       </Card>
 
       <Card className="overflow-hidden">
         <CardHeader title={`Open ${documentLabel}s Detail`} />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-[11px] uppercase tracking-wider">
-              <tr>
-                <th className="px-4 py-3 font-semibold">{documentLabel} #</th>
-                <th className="px-4 py-3 font-semibold">{partyLabel}</th>
-                <th className="px-4 py-3 font-semibold">Due Date</th>
-                <th className="px-4 py-3 font-semibold">Overdue</th>
-                <th className="px-4 py-3 font-semibold text-right">Doc Outstanding</th>
-                <th className="px-4 py-3 font-semibold text-right">
+          <Table>
+            <Thead>
+              <Tr>
+                <Th>{documentLabel} #</Th>
+                <Th>{partyLabel}</Th>
+                <Th>Due Date</Th>
+                <Th>Overdue</Th>
+                <Th align="right">Doc Outstanding</Th>
+                <Th align="right">
                   Functional ({aging?.functional_currency})
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
+                </Th>
+              </Tr>
+            </Thead>
+            <Tbody>
               {aging?.documents.map((d) => (
-                <tr key={d.document_id}>
-                  <td className="px-4 py-3 font-mono text-xs font-semibold">
+                <Tr key={d.document_id}>
+                  <Td className="font-mono text-xs font-semibold">
                     {d.document_number}
-                  </td>
-                  <td className="px-4 py-3">{d.party_name}</td>
-                  <td className="px-4 py-3 text-xs font-mono text-[var(--text-muted)]">
+                  </Td>
+                  <Td>{d.party_name}</Td>
+                  <Td className="text-xs font-mono text-[var(--text-muted)]">
                     {d.due_date}
-                  </td>
-                  <td className="px-4 py-3">
+                  </Td>
+                  <Td>
                     <Badge variant={d.days_overdue > 0 ? "warning" : "success"}>
                       {d.days_overdue > 0 ? `${d.days_overdue}d overdue` : "Current"}
                     </Badge>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums">
                     {d.outstanding_amount} {d.currency_code}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right tabular-nums font-semibold">
+                  </Td>
+                  <Td align="right" className="font-mono tabular-nums font-semibold">
                     {d.functional_outstanding}
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               ))}
               {(!aging || aging.documents.length === 0) && (
-                <tr>
-                  <td
+                <Tr>
+                  <Td
                     colSpan={6}
-                    className="px-4 py-8 text-center text-sm text-[var(--text-muted)]"
+                    align="center"
+                    className="py-8 text-sm text-[var(--text-muted)]"
                   >
                     All {documentLabel.toLowerCase()}s are settled or settled before{" "}
                     {asOfDate || "today"}.
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               )}
-            </tbody>
-          </table>
+            </Tbody>
+          </Table>
         </div>
       </Card>
     </div>

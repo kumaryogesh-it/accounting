@@ -5,6 +5,29 @@ import { api, ApiError } from "../services/api";
 import { useOptionalActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import type { InvoiceDetail } from "../types/api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  Field,
+  Input,
+  NoActiveOrgCard,
+  PageHeader,
+  Select,
+  Table,
+  TableContainer,
+  TableSkeleton,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+  statusBadgeVariant,
+} from "../components/ui";
 
 interface DraftInvoiceLine {
   description: string;
@@ -69,7 +92,7 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
     enabled: Boolean(activeOrgId) && hasPermission("customer:read"),
   });
 
-  const { data: invoices } = useQuery({
+  const { data: invoices, isLoading } = useQuery({
     queryKey: ["invoices", activeOrgId, { statusFilter }],
     queryFn: () => api.listInvoices(activeOrgId!, { status: statusFilter || undefined }),
     enabled: Boolean(activeOrgId),
@@ -231,378 +254,377 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
 
   if (!activeOrgId) {
     return (
-      <div className="p-8 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-        Select or create an active company to manage customers and sales invoices.
-      </div>
+      <NoActiveOrgCard description="Select or create an active company to manage customers and sales invoices." />
     );
   }
 
+  const actions = (
+    <div className="flex flex-wrap gap-2">
+      {hasPermission("customer:manage") && (
+        <Button
+          variant="outline"
+          icon={<UserPlus className="w-4 h-4" />}
+          onClick={() => setShowNewCustomer((v) => !v)}
+        >
+          New Customer
+        </Button>
+      )}
+      {hasPermission("invoice:create") && (
+        <Button
+          icon={<Plus className="w-4 h-4" />}
+          onClick={() => {
+            setCurrencyCode(activeOrg?.functional_currency ?? "USD");
+            if (!customerId && customers?.items[0]) {
+              setCustomerId(customers.items[0].id);
+            }
+            if (!lines[0]?.revenue_account_id && revenueAccounts[0]) {
+              setLines((prev) =>
+                prev.map((l, idx) =>
+                  idx === 0 ? { ...l, revenue_account_id: revenueAccounts[0].id } : l
+                )
+              );
+            }
+            setShowCreateInvoice((v) => !v);
+          }}
+        >
+          Create Invoice
+        </Button>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {!embedded ? (
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Sales & Invoices (AR)</h1>
-            <p className="text-sm text-slate-500 mt-1">
-              {activeOrg?.name} ({activeOrg?.functional_currency}) — Create customer invoices, post
-              double-entry AR/Revenue journals, and record payments
-            </p>
+    <div className="space-y-6 animate-fade-up">
+      {!embedded ? (
+        <PageHeader
+          title="Sales & Invoices (AR)"
+          subtitle={`${activeOrg?.name ?? ""} (${activeOrg?.functional_currency ?? ""}) — Create customer invoices, post double-entry AR/Revenue journals, and record payments`}
+          badge={
+            <Badge variant="neutral" dot>
+              {invoices?.total ?? 0} invoices
+            </Badge>
+          }
+          actions={actions}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm font-medium text-[var(--text-secondary)]">
+            Customer Invoices &amp; Receipts
           </div>
-        ) : (
-          <div className="text-sm font-medium text-slate-600">Customer Invoices & Receipts</div>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          {hasPermission("customer:manage") && (
-            <button
-              type="button"
-              onClick={() => setShowNewCustomer((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700"
-            >
-              <UserPlus className="w-4 h-4" />
-              New Customer
-            </button>
-          )}
-          {hasPermission("invoice:create") && (
-            <button
-              type="button"
-              onClick={() => {
-                setCurrencyCode(activeOrg?.functional_currency ?? "USD");
-                if (!customerId && customers?.items[0]) {
-                  setCustomerId(customers.items[0].id);
-                }
-                if (!lines[0]?.revenue_account_id && revenueAccounts[0]) {
-                  setLines((prev) =>
-                    prev.map((l, idx) =>
-                      idx === 0 ? { ...l, revenue_account_id: revenueAccounts[0].id } : l
-                    )
-                  );
-                }
-                setShowCreateInvoice((v) => !v);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-            >
-              <Plus className="w-4 h-4" />
-              Create Invoice
-            </button>
-          )}
-        </div>
-      </div>
-
-      {notice && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
-          {notice}
+          {actions}
         </div>
       )}
-      {errorMsg && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-          {errorMsg}
-        </div>
-      )}
+
+      {notice && <Alert tone="success">{notice}</Alert>}
+      {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
 
       {showNewCustomer && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900">Add Customer</h2>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input
-              placeholder="Code (e.g. CUST-01)"
-              value={custCode}
-              onChange={(e) => setCustCode(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm uppercase"
-            />
-            <input
-              placeholder="Customer Name"
-              value={custName}
-              onChange={(e) => setCustName(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              type="email"
-              placeholder="Billing Email"
-              value={custEmail}
-              onChange={(e) => setCustEmail(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              type="number"
-              placeholder="Terms (days)"
-              value={custTerms}
-              onChange={(e) => setCustTerms(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowNewCustomer(false)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm text-slate-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => customerMutation.mutate()}
-              disabled={customerMutation.isPending}
-              className="px-4 py-1.5 rounded-lg bg-brand-600 text-white text-sm font-medium"
-            >
-              Save Customer
-            </button>
-          </div>
-        </div>
+        <Card>
+          <CardHeader title="Add Customer" icon={<UserPlus className="w-4 h-4" />} />
+          <CardBody className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Field label="Code">
+                <Input
+                  placeholder="Code (e.g. CUST-01)"
+                  value={custCode}
+                  onChange={(e) => setCustCode(e.target.value)}
+                  className="uppercase font-mono"
+                />
+              </Field>
+              <Field label="Customer Name">
+                <Input
+                  placeholder="Customer Name"
+                  value={custName}
+                  onChange={(e) => setCustName(e.target.value)}
+                />
+              </Field>
+              <Field label="Billing Email">
+                <Input
+                  type="email"
+                  placeholder="Billing Email"
+                  value={custEmail}
+                  onChange={(e) => setCustEmail(e.target.value)}
+                />
+              </Field>
+              <Field label="Payment Terms (Days)">
+                <Input
+                  type="number"
+                  placeholder="Terms (days)"
+                  value={custTerms}
+                  onChange={(e) => setCustTerms(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowNewCustomer(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={customerMutation.isPending}
+                onClick={() => customerMutation.mutate()}
+              >
+                Save Customer
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       {showCreateInvoice && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-slate-900">Create Sales Invoice (Draft)</h2>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-            <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Customer</label>
-              <select
-                aria-label="Customer"
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                <option value="">Select customer...</option>
-                {customers?.items.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </select>
+        <Card>
+          <CardHeader
+            title="Create Sales Invoice (Draft)"
+            subtitle="Draft invoice creates AR / Revenue / Tax GL postings once approved"
+            icon={<Receipt className="w-4 h-4" />}
+          />
+          <CardBody className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+              <Field label="Customer" className="md:col-span-2">
+                <Select
+                  aria-label="Customer"
+                  value={customerId}
+                  onChange={(e) => setCustomerId(e.target.value)}
+                >
+                  <option value="">Select customer...</option>
+                  {customers?.items.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} — {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Issue Date">
+                <Input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+              </Field>
+              <Field label="Due Date">
+                <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              </Field>
+              <Field label="Currency">
+                <Select
+                  aria-label="Invoice Currency"
+                  value={currencyCode || activeOrg?.functional_currency || "USD"}
+                  onChange={(e) => setCurrencyCode(e.target.value)}
+                >
+                  {currencies?.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} ({c.symbol})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Issue Date</label>
-              <input
-                type="date"
-                value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Input
+                placeholder="Exchange Rate (auto if blank)"
+                value={exchangeRate}
+                onChange={(e) => setExchangeRate(e.target.value)}
+                className="font-mono"
+              />
+              <Input
+                placeholder="PO / Reference Number (optional)"
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value)}
+              />
+              <Input
+                placeholder="Invoice notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Due Date</label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Currency</label>
-              <select
-                aria-label="Invoice Currency"
-                value={currencyCode || activeOrg?.functional_currency || "USD"}
-                onChange={(e) => setCurrencyCode(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                {currencies?.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} ({c.symbol})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <input
-              placeholder="Exchange Rate (auto if blank)"
-              value={exchangeRate}
-              onChange={(e) => setExchangeRate(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
-            />
-            <input
-              placeholder="PO / Reference Number (optional)"
-              value={referenceNumber}
-              onChange={(e) => setReferenceNumber(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              placeholder="Invoice notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700">Invoice Line Items</span>
-              <button
-                type="button"
-                onClick={() =>
-                  setLines((prev) => [
-                    ...prev,
-                    {
-                      description: "",
-                      quantity: "1",
-                      unit_price: "0.00",
-                      tax_rate: "0",
-                      tax_code_id: "",
-                      inventory_item_id: "",
-                      revenue_account_id: revenueAccounts[0]?.id ?? "",
-                    },
-                  ])
-                }
-                className="text-xs text-brand-600 hover:underline font-medium"
-              >
-                + Add Line Item
-              </button>
-            </div>
-
-            {lines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
-                <select
-                  aria-label="Inventory SKU"
-                  value={line.inventory_item_id}
-                  onChange={(e) => {
-                    const item = (inventoryItems ?? []).find((x) => x.id === e.target.value);
-                    setLines((prev) =>
-                      prev.map((l, i) =>
-                        i === idx
-                          ? {
-                              ...l,
-                              inventory_item_id: e.target.value,
-                              description: item ? `${item.sku} — ${item.name}` : l.description,
-                              unit_price: item && Number(item.sale_price) > 0 ? item.sale_price : l.unit_price,
-                            }
-                          : l
-                      )
-                    );
-                  }}
-                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  Invoice Line Items
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setLines((prev) => [
+                      ...prev,
+                      {
+                        description: "",
+                        quantity: "1",
+                        unit_price: "0.00",
+                        tax_rate: "0",
+                        tax_code_id: "",
+                        inventory_item_id: "",
+                        revenue_account_id: revenueAccounts[0]?.id ?? "",
+                      },
+                    ])
+                  }
                 >
-                  <option value="">Service / Freeform</option>
-                  {(inventoryItems ?? []).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.sku} ({item.quantity_on_hand} on hand)
-                    </option>
-                  ))}
-                </select>
-                <input
-                  placeholder="Item or service description"
-                  value={line.description}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l))
-                    )
-                  }
-                  className="md:col-span-3 px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-                <select
-                  value={line.revenue_account_id}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((l, i) =>
-                        i === idx ? { ...l, revenue_account_id: e.target.value } : l
-                      )
-                    )
-                  }
-                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
-                >
-                  <option value="">Revenue account...</option>
-                  {revenueAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} — {a.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  placeholder="Qty"
-                  value={line.quantity}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l))
-                    )
-                  }
-                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
-                />
-                <input
-                  placeholder="Unit Price"
-                  value={line.unit_price}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((l, i) => (i === idx ? { ...l, unit_price: e.target.value } : l))
-                    )
-                  }
-                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
-                />
-                <select
-                  aria-label="Tax Code"
-                  value={line.tax_code_id}
-                  onChange={(e) => {
-                    const tc = (taxCodes ?? []).find((t) => t.id === e.target.value);
-                    setLines((prev) =>
-                      prev.map((l, i) =>
-                        i === idx
-                          ? {
-                              ...l,
-                              tax_code_id: e.target.value,
-                              tax_rate: tc?.current_rate ?? l.tax_rate,
-                            }
-                          : l
-                      )
-                    );
-                  }}
-                  className="md:col-span-2 px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
-                >
-                  <option value="">Manual ({line.tax_rate}%)</option>
-                  {(taxCodes ?? []).map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.code} ({t.current_rate ?? "0"}%)
-                    </option>
-                  ))}
-                </select>
-                <input
-                  placeholder="Tax %"
-                  value={line.tax_rate}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((l, i) => (i === idx ? { ...l, tax_rate: e.target.value } : l))
-                    )
-                  }
-                  className="md:col-span-1 px-2 py-2 border border-slate-300 rounded-lg text-sm font-mono text-right"
-                />
-                {lines.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
-                    className="md:col-span-1 p-2 text-red-600 hover:bg-red-50 rounded-lg"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
+                  + Add Line Item
+                </Button>
               </div>
-            ))}
-          </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowCreateInvoice(false)}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={createInvoiceMutation.isPending}
-              onClick={() => createInvoiceMutation.mutate()}
-              className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-            >
-              Save Draft Invoice
-            </button>
-          </div>
-        </div>
+              {lines.map((line, idx) => (
+                <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                  <div className="md:col-span-2">
+                    <Select
+                      aria-label="Inventory SKU"
+                      value={line.inventory_item_id}
+                      onChange={(e) => {
+                        const item = (inventoryItems ?? []).find((x) => x.id === e.target.value);
+                        setLines((prev) =>
+                          prev.map((l, i) =>
+                            i === idx
+                              ? {
+                                  ...l,
+                                  inventory_item_id: e.target.value,
+                                  description: item ? `${item.sku} — ${item.name}` : l.description,
+                                  unit_price:
+                                    item && Number(item.sale_price) > 0
+                                      ? item.sale_price
+                                      : l.unit_price,
+                                }
+                              : l
+                          )
+                        );
+                      }}
+                      className="text-xs px-2"
+                    >
+                      <option value="">Service / Freeform</option>
+                      {(inventoryItems ?? []).map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.sku} ({item.quantity_on_hand} on hand)
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="md:col-span-3">
+                    <Input
+                      placeholder="Item or service description"
+                      value={line.description}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, description: e.target.value } : l))
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <Select
+                      value={line.revenue_account_id}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) =>
+                            i === idx ? { ...l, revenue_account_id: e.target.value } : l
+                          )
+                        )
+                      }
+                      className="text-xs px-2"
+                    >
+                      <option value="">Revenue account...</option>
+                      {revenueAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.code} — {a.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="md:col-span-1">
+                    <Input
+                      placeholder="Qty"
+                      value={line.quantity}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l))
+                        )
+                      }
+                      className="font-mono text-right px-2"
+                    />
+                  </div>
+                  <div className="md:col-span-1">
+                    <Input
+                      placeholder="Unit Price"
+                      value={line.unit_price}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, unit_price: e.target.value } : l))
+                        )
+                      }
+                      className="font-mono text-right px-2"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <Select
+                      aria-label="Tax Code"
+                      value={line.tax_code_id}
+                      onChange={(e) => {
+                        const tc = (taxCodes ?? []).find((t) => t.id === e.target.value);
+                        setLines((prev) =>
+                          prev.map((l, i) =>
+                            i === idx
+                              ? {
+                                  ...l,
+                                  tax_code_id: e.target.value,
+                                  tax_rate: tc?.current_rate ?? l.tax_rate,
+                                }
+                              : l
+                          )
+                        );
+                      }}
+                      className="text-xs px-2"
+                    >
+                      <option value="">Manual ({line.tax_rate}%)</option>
+                      {(taxCodes ?? []).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.code} ({t.current_rate ?? "0"}%)
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="md:col-span-1 flex items-center gap-1">
+                    <Input
+                      placeholder="Tax %"
+                      value={line.tax_rate}
+                      onChange={(e) =>
+                        setLines((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, tax_rate: e.target.value } : l))
+                        )
+                      }
+                      className="font-mono text-right px-2"
+                    />
+                    {lines.length > 1 && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-600 dark:text-rose-400 px-1.5"
+                        onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
+                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        aria-label="Remove line"
+                      />
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setShowCreateInvoice(false)}>
+                Cancel
+              </Button>
+              <Button
+                loading={createInvoiceMutation.isPending}
+                onClick={() => createInvoiceMutation.mutate()}
+              >
+                Save Draft Invoice
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <select
+        <Select
+          aria-label="Filter invoice status"
+          className="w-auto min-w-[170px]"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
         >
           <option value="">All Statuses</option>
           <option value="draft">Draft</option>
@@ -611,268 +633,284 @@ export function InvoicesPage({ embedded = false }: { embedded?: boolean }) {
           <option value="partially_paid">Partially Paid</option>
           <option value="paid">Paid</option>
           <option value="cancelled">Cancelled</option>
-        </select>
+        </Select>
 
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
           {customers?.total ?? 0} active customers · {invoices?.total ?? 0} invoices
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="px-4 py-3 font-medium">Invoice #</th>
-                <th className="px-4 py-3 font-medium">Customer</th>
-                <th className="px-4 py-3 font-medium">Due</th>
-                <th className="px-4 py-3 font-medium text-right">Total</th>
-                <th className="px-4 py-3 font-medium text-right">Paid</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {invoices?.items.map((inv) => (
-                <tr key={inv.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                    {inv.invoice_number}
-                  </td>
-                  <td className="px-4 py-3">{inv.customer_name}</td>
-                  <td className="px-4 py-3 text-xs text-slate-600">{inv.due_date}</td>
-                  <td className="px-4 py-3 font-mono text-right">
-                    {inv.total_amount} {inv.currency_code}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-right text-slate-600">
-                    {inv.amount_paid}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                        inv.status === "paid"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : inv.status === "partially_paid"
-                          ? "bg-amber-50 text-amber-700"
-                          : inv.status === "approved" || inv.status === "sent"
-                          ? "bg-blue-50 text-blue-700"
-                          : inv.status === "cancelled"
-                          ? "bg-slate-100 text-slate-500"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {inv.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => inspectInvoice(inv.id)}
-                      className="text-brand-600 hover:underline font-medium text-xs"
-                    >
-                      Inspect
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {(!invoices || invoices.items.length === 0) && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-500">
-                    No invoices yet. Click "Create Invoice" to issue a double-entry sales invoice.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-brand-600" />
-            <h2 className="font-semibold text-slate-900">Invoice & Payment Workflow</h2>
-          </div>
-
-          {selectedDetail ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-mono font-semibold text-slate-900">
-                    {selectedDetail.invoice_number}
-                  </div>
-                  <div className="text-xs text-slate-500">{selectedDetail.customer_name}</div>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-medium">
-                  {selectedDetail.status}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 p-3 rounded-lg">
-                <div>
-                  <div className="text-slate-500">Subtotal</div>
-                  <div className="font-mono font-medium">{selectedDetail.subtotal}</div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Tax</div>
-                  <div className="font-mono font-medium">{selectedDetail.tax_total}</div>
-                </div>
-                <div>
-                  <div className="text-slate-500">Total ({selectedDetail.currency_code})</div>
-                  <div className="font-mono font-semibold">{selectedDetail.total_amount}</div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 border-t border-slate-200 pt-3">
-                {selectedDetail.lines.map((l) => (
-                  <div key={l.id} className="text-xs flex justify-between gap-2">
-                    <div>
-                      <span className="font-medium text-slate-800">{l.description}</span>
-                      <div className="text-slate-400">
-                        {l.revenue_account_code} {l.revenue_account_name} · {l.quantity} ×{" "}
-                        {l.unit_price}
-                      </div>
-                    </div>
-                    <div className="font-mono text-slate-900 shrink-0">{l.line_total}</div>
-                  </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <TableContainer className="lg:col-span-2 min-w-0">
+          {isLoading ? (
+            <TableSkeleton rows={5} columns={7} />
+          ) : !invoices || invoices.items.length === 0 ? (
+            <EmptyState
+              icon={<Receipt className="w-5 h-5" />}
+              title="No invoices yet"
+              description='Click "Create Invoice" to issue a double-entry sales invoice.'
+            />
+          ) : (
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Invoice #</Th>
+                  <Th>Customer</Th>
+                  <Th>Due</Th>
+                  <Th align="right">Total</Th>
+                  <Th align="right">Paid</Th>
+                  <Th>Status</Th>
+                  <Th align="right">Action</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {invoices.items.map((inv) => (
+                  <Tr
+                    key={inv.id}
+                    className={`hover:bg-[var(--bg-hover)] transition-colors ${
+                      selectedDetail?.id === inv.id ? "bg-brand-50/40 dark:bg-brand-500/10" : ""
+                    }`}
+                  >
+                    <Td className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                      {inv.invoice_number}
+                    </Td>
+                    <Td>{inv.customer_name}</Td>
+                    <Td className="font-mono text-xs text-[var(--text-secondary)]">
+                      {inv.due_date}
+                    </Td>
+                    <Td align="right" className="font-mono tabular-nums">
+                      {inv.total_amount} {inv.currency_code}
+                    </Td>
+                    <Td align="right" className="font-mono tabular-nums text-[var(--text-secondary)]">
+                      {inv.amount_paid}
+                    </Td>
+                    <Td>
+                      <Badge variant={statusBadgeVariant(inv.status)} dot>
+                        {inv.status}
+                      </Badge>
+                    </Td>
+                    <Td align="right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-brand-600 dark:text-brand-400"
+                        onClick={() => inspectInvoice(inv.id)}
+                      >
+                        Inspect
+                      </Button>
+                    </Td>
+                  </Tr>
                 ))}
-              </div>
+              </Tbody>
+            </Table>
+          )}
+        </TableContainer>
 
-              {selectedDetail.payments.length > 0 && (
-                <div className="border-t border-slate-200 pt-3 space-y-1">
-                  <div className="text-xs font-semibold text-slate-700">Customer Receipts</div>
-                  {selectedDetail.payments.map((p) => (
-                    <div key={p.id} className="text-xs flex justify-between text-emerald-700">
-                      <span>
-                        {p.payment_number} · {p.payment_date}
-                      </span>
-                      <span className="font-mono">
-                        {p.amount} {p.currency_code}
-                      </span>
+        <Card>
+          <CardHeader title="Invoice & Payment Workflow" icon={<Receipt className="w-4 h-4" />} />
+          <CardBody className="space-y-4">
+            {selectedDetail ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono font-semibold text-[var(--text-primary)]">
+                      {selectedDetail.invoice_number}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      {selectedDetail.customer_name}
+                    </div>
+                  </div>
+                  <Badge variant={statusBadgeVariant(selectedDetail.status)} dot>
+                    {selectedDetail.status}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-xs bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-3 rounded-xl">
+                  <div>
+                    <div className="text-[var(--text-muted)]">Subtotal</div>
+                    <div className="font-mono font-medium tabular-nums mt-0.5">
+                      {selectedDetail.subtotal}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[var(--text-muted)]">Tax</div>
+                    <div className="font-mono font-medium tabular-nums mt-0.5">
+                      {selectedDetail.tax_total}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[var(--text-muted)]">
+                      Total ({selectedDetail.currency_code})
+                    </div>
+                    <div className="font-mono font-semibold tabular-nums mt-0.5">
+                      {selectedDetail.total_amount}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                  {selectedDetail.lines.map((l) => (
+                    <div key={l.id} className="text-xs flex justify-between gap-2">
+                      <div>
+                        <span className="font-medium text-[var(--text-primary)]">
+                          {l.description}
+                        </span>
+                        <div className="text-[var(--text-muted)] font-mono">
+                          {l.revenue_account_code} {l.revenue_account_name} · {l.quantity} ×{" "}
+                          {l.unit_price}
+                        </div>
+                      </div>
+                      <div className="font-mono font-medium text-[var(--text-primary)] shrink-0 tabular-nums">
+                        {l.line_total}
+                      </div>
                     </div>
                   ))}
                 </div>
-              )}
 
-              <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    api.downloadInvoicePdf(
-                      activeOrgId,
-                      selectedDetail.id,
-                      selectedDetail.invoice_number
-                    )
-                  }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download PDF
-                </button>
-                {selectedDetail.status === "draft" && hasPermission("invoice:approve") && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      lifecycleMutation.mutate({ id: selectedDetail.id, action: "approve" })
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Approve & Post Journal
-                  </button>
-                )}
-                {selectedDetail.status === "approved" && hasPermission("invoice:send") && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      lifecycleMutation.mutate({ id: selectedDetail.id, action: "send" })
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Mark Sent
-                  </button>
-                )}
-                {selectedDetail.status !== "cancelled" &&
-                  Number(selectedDetail.amount_paid) === 0 &&
-                  hasPermission("invoice:cancel") && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        lifecycleMutation.mutate({ id: selectedDetail.id, action: "cancel" })
-                      }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-medium"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      Cancel
-                    </button>
-                  )}
-              </div>
-
-              {["approved", "sent", "partially_paid"].includes(selectedDetail.status) &&
-                hasPermission("invoice:pay") && (
-                  <div className="border-t border-slate-200 pt-3 space-y-2">
-                    <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-brand-600" />
-                      Record Customer Payment
+                {selectedDetail.payments.length > 0 && (
+                  <div className="border-t border-[var(--border-subtle)] pt-3 space-y-1.5">
+                    <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                      Customer Receipts
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="date"
-                        value={payDate}
-                        onChange={(e) => setPayDate(e.target.value)}
-                        className="px-2.5 py-1.5 border border-slate-300 rounded text-xs"
-                      />
-                      <input
-                        placeholder="Amount"
-                        value={payAmount}
-                        onChange={(e) => setPayAmount(e.target.value)}
-                        className="px-2.5 py-1.5 border border-slate-300 rounded text-xs font-mono"
-                      />
-                      <select
-                        value={payAccountId}
-                        onChange={(e) => setPayAccountId(e.target.value)}
-                        className="px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                    {selectedDetail.payments.map((p) => (
+                      <div
+                        key={p.id}
+                        className="text-xs flex justify-between text-emerald-600 dark:text-emerald-400"
                       >
-                        <option value="">Default Cash (1010)</option>
-                        {cashAccounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.code} — {a.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={payMethod}
-                        onChange={(e) => setPayMethod(e.target.value)}
-                        className="px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
-                      >
-                        <option value="bank_transfer">Bank Transfer</option>
-                        <option value="card">Card</option>
-                        <option value="cash">Cash</option>
-                        <option value="check">Check</option>
-                      </select>
-                    </div>
-                    <input
-                      placeholder="Payment reference (optional)"
-                      value={payRef}
-                      onChange={(e) => setPayRef(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={paymentMutation.isPending}
-                      onClick={() => paymentMutation.mutate()}
-                      className="w-full py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium"
-                    >
-                      Post Payment Receipt
-                    </button>
+                        <span className="font-mono">
+                          {p.payment_number} · {p.payment_date}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {p.amount} {p.currency_code}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">
-              Select an invoice from the table to inspect line items, approve (posts AR/Revenue
-              journal), send, record payments, or cancel.
-            </p>
-          )}
-        </div>
+
+                <div className="flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={<Download className="w-3.5 h-3.5" />}
+                    onClick={() =>
+                      api.downloadInvoicePdf(
+                        activeOrgId,
+                        selectedDetail.id,
+                        selectedDetail.invoice_number
+                      )
+                    }
+                  >
+                    Download PDF
+                  </Button>
+                  {selectedDetail.status === "draft" && hasPermission("invoice:approve") && (
+                    <Button
+                      size="sm"
+                      icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        lifecycleMutation.mutate({ id: selectedDetail.id, action: "approve" })
+                      }
+                    >
+                      Approve &amp; Post Journal
+                    </Button>
+                  )}
+                  {selectedDetail.status === "approved" && hasPermission("invoice:send") && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Send className="w-3.5 h-3.5" />}
+                      onClick={() =>
+                        lifecycleMutation.mutate({ id: selectedDetail.id, action: "send" })
+                      }
+                    >
+                      Mark Sent
+                    </Button>
+                  )}
+                  {selectedDetail.status !== "cancelled" &&
+                    Number(selectedDetail.amount_paid) === 0 &&
+                    hasPermission("invoice:cancel") && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30"
+                        icon={<XCircle className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          lifecycleMutation.mutate({ id: selectedDetail.id, action: "cancel" })
+                        }
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                </div>
+
+                {["approved", "sent", "partially_paid"].includes(selectedDetail.status) &&
+                  hasPermission("invoice:pay") && (
+                    <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2.5">
+                      <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-brand-500" />
+                        Record Customer Payment
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Input
+                          type="date"
+                          value={payDate}
+                          onChange={(e) => setPayDate(e.target.value)}
+                          className="text-xs py-1.5"
+                        />
+                        <Input
+                          placeholder="Amount"
+                          value={payAmount}
+                          onChange={(e) => setPayAmount(e.target.value)}
+                          className="text-xs py-1.5 font-mono"
+                        />
+                        <Select
+                          value={payAccountId}
+                          onChange={(e) => setPayAccountId(e.target.value)}
+                          className="text-xs py-1.5"
+                        >
+                          <option value="">Default Cash (1010)</option>
+                          {cashAccounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.code} — {a.name}
+                            </option>
+                          ))}
+                        </Select>
+                        <Select
+                          value={payMethod}
+                          onChange={(e) => setPayMethod(e.target.value)}
+                          className="text-xs py-1.5"
+                        >
+                          <option value="bank_transfer">Bank Transfer</option>
+                          <option value="card">Card</option>
+                          <option value="cash">Cash</option>
+                          <option value="check">Check</option>
+                        </Select>
+                      </div>
+                      <Input
+                        placeholder="Payment reference (optional)"
+                        value={payRef}
+                        onChange={(e) => setPayRef(e.target.value)}
+                        className="text-xs py-1.5"
+                      />
+                      <Button
+                        size="sm"
+                        className="w-full"
+                        loading={paymentMutation.isPending}
+                        onClick={() => paymentMutation.mutate()}
+                      >
+                        Post Payment Receipt
+                      </Button>
+                    </div>
+                  )}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                Select an invoice from the table to inspect line items, approve (posts AR/Revenue
+                journal), send, record payments, or cancel.
+              </p>
+            )}
+          </CardBody>
+        </Card>
       </div>
     </div>
   );

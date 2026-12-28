@@ -1,7 +1,130 @@
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  useMemo,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { TableSkeleton } from "./LoadingState";
 import { EmptyState } from "./EmptyState";
+
+export function TableContainer({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`min-w-0 w-full bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-card overflow-hidden ${className}`}
+    >
+      <div className="overflow-x-auto">{children}</div>
+    </div>
+  );
+}
+
+export function Table({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <table className={`w-full text-sm text-left border-collapse ${className}`}>
+      {children}
+    </table>
+  );
+}
+
+export function Thead({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <thead
+      className={`bg-slate-50/85 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] ${className}`}
+    >
+      {children}
+    </thead>
+  );
+}
+
+export function Tbody({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <tbody className={`divide-y divide-[var(--border-subtle)] ${className}`}>{children}</tbody>
+  );
+}
+
+export function Tfoot({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <tfoot
+      className={`bg-slate-50/85 dark:bg-white/[0.03] border-t border-[var(--border-subtle)] font-semibold ${className}`}
+    >
+      {children}
+    </tfoot>
+  );
+}
+
+export function Tr({
+  children,
+  className = "",
+  ...rest
+}: HTMLAttributes<HTMLTableRowElement>) {
+  return (
+    <tr className={className} {...rest}>
+      {children}
+    </tr>
+  );
+}
+
+export function Th({
+  children,
+  align = "left",
+  className = "",
+  ...rest
+}: ThHTMLAttributes<HTMLTableCellElement> & { align?: "left" | "right" | "center" }) {
+  const alignCls =
+    align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
+  return (
+    <th className={`px-4 py-3 font-semibold select-none ${alignCls} ${className}`} {...rest}>
+      {children}
+    </th>
+  );
+}
+
+export function Td({
+  children,
+  align = "left",
+  className = "",
+  ...rest
+}: TdHTMLAttributes<HTMLTableCellElement> & { align?: "left" | "right" | "center" }) {
+  const alignCls =
+    align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
+  return (
+    <td className={`px-4 py-3 ${alignCls} ${className}`} {...rest}>
+      {children}
+    </td>
+  );
+}
 
 export interface ColumnDef<T> {
   key: string;
@@ -19,6 +142,7 @@ export function DataTable<T>({
   loading = false,
   searchPlaceholder = "Filter records...",
   searchFilter,
+  toolbarExtra,
   onRowClick,
   emptyTitle = "No records found",
   emptyDescription,
@@ -33,6 +157,7 @@ export function DataTable<T>({
   loading?: boolean;
   searchPlaceholder?: string;
   searchFilter?: (row: T, query: string) => boolean;
+  toolbarExtra?: ReactNode;
   onRowClick?: (row: T) => void;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -83,23 +208,28 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-card overflow-hidden">
-      {!hideToolbar && searchFilter && (
+    <div className="min-w-0 w-full bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-card overflow-hidden">
+      {!hideToolbar && (searchFilter || toolbarExtra) && (
         <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 bg-slate-50/40 dark:bg-white/[0.02]">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder={searchPlaceholder}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-brand-500"
-            />
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+            {searchFilter && (
+              <div className="relative w-full sm:w-72">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={searchPlaceholder}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                />
+              </div>
+            )}
+            {toolbarExtra}
           </div>
-          <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
+          <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums shrink-0">
             {sorted.length} {sorted.length === 1 ? "record" : "records"}
           </span>
         </div>
@@ -112,7 +242,7 @@ export function DataTable<T>({
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
-            <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            <thead className="bg-slate-50/85 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
                 {columns.map((col) => {
                   const sortable = Boolean(col.sortValue);
@@ -155,7 +285,7 @@ export function DataTable<T>({
                   className={`transition-colors ${
                     onRowClick
                       ? "cursor-pointer hover:bg-brand-50/40 dark:hover:bg-brand-500/10"
-                      : "hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                      : "hover:bg-[var(--bg-hover)]"
                   }`}
                 >
                   {columns.map((col) => (
@@ -171,7 +301,7 @@ export function DataTable<T>({
                 </tr>
               ))}
             </tbody>
-            {footer && <tfoot className="bg-slate-50/80 dark:bg-white/[0.03]">{footer}</tfoot>}
+            {footer && <tfoot className="bg-slate-50/85 dark:bg-white/[0.03]">{footer}</tfoot>}
           </table>
         </div>
       )}
@@ -186,7 +316,7 @@ export function DataTable<T>({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-40"
+              className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-40 transition-colors"
               aria-label="Previous page"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -195,7 +325,7 @@ export function DataTable<T>({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-40"
+              className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-40 transition-colors"
               aria-label="Next page"
             >
               <ChevronRight className="w-3.5 h-3.5" />

@@ -3,10 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #f7f9fc;
+  --bg-canvas: #f6f8fb;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
   --bg-elevated: #ffffff;
+  --bg-hover: #f8fafc;
   --border-subtle: #e2e8f0;
   --border-strong: #cbd5e1;
   --text-primary: #0f172a;
@@ -14,25 +15,33 @@
   --text-muted: #64748b;
   --sidebar-bg: #0b0f19;
   --sidebar-border: rgba(255, 255, 255, 0.08);
+  --brand-glow: rgba(84, 105, 212, 0.08);
   color-scheme: light;
 }
 
 html.dark {
-  --bg-canvas: #090b10;
-  --bg-surface: #11141d;
-  --bg-subtle: #181c28;
-  --bg-elevated: #161a25;
-  --border-subtle: rgba(255, 255, 255, 0.08);
+  --bg-canvas: #080b11;
+  --bg-surface: #10141f;
+  --bg-subtle: #161b29;
+  --bg-elevated: #171d2c;
+  --bg-hover: rgba(255, 255, 255, 0.035);
+  --border-subtle: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --sidebar-bg: #06080d;
+  --text-muted: #7c8ca3;
+  --sidebar-bg: #05070c;
   --sidebar-border: rgba(255, 255, 255, 0.07);
+  --brand-glow: rgba(99, 102, 241, 0.12);
   color-scheme: dark;
 }
 
 @layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background-color: var(--bg-canvas);
@@ -44,13 +53,27 @@ html.dark {
   .font-mono {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Subtle, accessible scrollbar across data-dense financial tables */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
 }
 
-/* Automatic dark theme harmony for native form controls and shared surfaces */
+.bg-workspace-glow {
+  background-image: radial-gradient(
+    ellipse 80% 35% at 50% -10%,
+    var(--brand-glow),
+    transparent 70%
+  );
+}
+
+/* Native form control harmony in dark theme */
 html.dark input:not([type="checkbox"]):not([type="radio"]),
 html.dark select,
 html.dark textarea {
-  background-color: #0e1118;
+  background-color: #0c1018;
   border-color: rgba(255, 255, 255, 0.14);
   color: #f1f5f9;
 }
@@ -60,18 +83,19 @@ html.dark textarea::placeholder {
   color: #64748b;
 }
 
-/* Subtle dark-mode overrides for legacy utility surfaces while pages migrate */
+/* Safety net for any third-party/legacy utility classes */
 html.dark .bg-white {
-  background-color: #11141d;
+  background-color: #10141f;
 }
 
 html.dark .bg-slate-50,
-html.dark .bg-slate-50\/70 {
-  background-color: #151925;
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80 {
+  background-color: #151a27;
 }
 
 html.dark .bg-slate-100 {
-  background-color: #1c2231;
+  background-color: #1b2131;
 }
 
 html.dark .border-slate-200,
@@ -101,8 +125,4 @@ html.dark .text-slate-500 {
 
 html.dark .hover\:bg-slate-50:hover {
   background-color: rgba(255, 255, 255, 0.04);
-}
-
-html.dark .hover\:bg-blue-50\/60:hover {
-  background-color: rgba(84, 105, 212, 0.12);
 }

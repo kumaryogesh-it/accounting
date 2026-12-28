@@ -29,7 +29,13 @@ import {
   PageHeader,
   Select,
   StatCard,
+  Table,
   Tabs,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
   statusBadgeVariant,
   type ColumnDef,
 } from "../components/ui";
@@ -765,47 +771,47 @@ export function PayrollPage() {
             </div>
 
             <div className="overflow-x-auto border border-[var(--border-subtle)] rounded-xl">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-                  <tr>
-                    <th className="text-left px-3 py-2">Employee</th>
-                    <th className="text-right px-3 py-2">Gross + Bonus</th>
-                    <th className="text-right px-3 py-2">Withholding</th>
-                    <th className="text-right px-3 py-2">Deductions</th>
-                    <th className="text-right px-3 py-2">Net Pay</th>
-                    <th className="text-right px-3 py-2">ER Tax</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
+              <Table>
+                <Thead>
+                  <Tr>
+                    <Th>Employee</Th>
+                    <Th align="right">Gross + Bonus</Th>
+                    <Th align="right">Withholding</Th>
+                    <Th align="right">Deductions</Th>
+                    <Th align="right">Net Pay</Th>
+                    <Th align="right">ER Tax</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
                   {runDetail.lines.map((ln) => (
-                    <tr key={ln.id}>
-                      <td className="px-3 py-2">
+                    <Tr key={ln.id}>
+                      <Td>
                         <div className="font-mono text-xs text-[var(--text-muted)]">
                           {ln.employee_code}
                         </div>
                         <div className="font-medium text-[var(--text-primary)]">
                           {ln.employee_name}
                         </div>
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {fmtMoney(Number(ln.gross_pay) + Number(ln.bonus), runDetail.currency_code)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {fmtMoney(ln.employee_tax, runDetail.currency_code)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums">
                         {fmtMoney(ln.other_deductions, runDetail.currency_code)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums font-semibold">
                         {fmtMoney(ln.net_pay, runDetail.currency_code)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums text-[var(--text-muted)]">
+                      </Td>
+                      <Td align="right" className="font-mono tabular-nums text-[var(--text-muted)]">
                         {fmtMoney(ln.employer_tax, runDetail.currency_code)}
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </Tbody>
+              </Table>
             </div>
           </div>
         )}

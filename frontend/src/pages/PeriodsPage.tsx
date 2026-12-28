@@ -4,6 +4,17 @@ import { Calendar, Lock, LockOpen, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
+import {
+  Alert,
+  Badge,
+  Button,
+  DataTable,
+  Input,
+  NoActiveOrgCard,
+  PageHeader,
+  statusBadgeVariant,
+} from "../components/ui";
+import type { AccountingPeriod } from "../types/api";
 
 export function PeriodsPage() {
   const { activeOrg, activeOrgId } = useActiveOrg();
@@ -12,8 +23,9 @@ export function PeriodsPage() {
 
   const [fiscalYear, setFiscalYear] = useState(2026);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const { data: periods } = useQuery({
+  const { data: periods, isLoading } = useQuery({
     queryKey: ["periods", activeOrgId],
     queryFn: () => api.listPeriods(activeOrgId!),
     enabled: Boolean(activeOrgId),
@@ -23,9 +35,11 @@ export function PeriodsPage() {
     mutationFn: () => api.generateFiscalYear(activeOrgId!, fiscalYear),
     onSuccess: () => {
       setErrorMsg(null);
+      setNotice(`Generated 12 monthly accounting periods for FY ${fiscalYear}.`);
       queryClient.invalidateQueries({ queryKey: ["periods", activeOrgId] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : "Failed to generate periods"),
+    onError: (err) =>
+      setErrorMsg(err instanceof ApiError ? err.message : "Failed to generate periods"),
   });
 
   const actionMutation = useMutation({
@@ -34,8 +48,9 @@ export function PeriodsPage() {
       if (action === "close") return api.closePeriod(activeOrgId!, id);
       return api.reopenPeriod(activeOrgId!, id);
     },
-    onSuccess: () => {
+    onSuccess: (_res, vars) => {
       setErrorMsg(null);
+      setNotice(`Period status updated (${vars.action}).`);
       queryClient.invalidateQueries({ queryKey: ["periods", activeOrgId] });
     },
     onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : "Period action failed"),
@@ -43,118 +58,132 @@ export function PeriodsPage() {
 
   if (!activeOrgId) {
     return (
-      <div className="p-8 bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-        Select an active organization to manage accounting periods.
-      </div>
+      <NoActiveOrgCard description="Select an active organization to manage accounting periods." />
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Accounting Periods</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {activeOrg?.name} — Closed & locked periods strictly reject unauthorized journal postings
-          </p>
-        </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="Accounting Periods"
+        subtitle={`${activeOrg?.name ?? ""} — Closed & locked periods strictly reject unauthorized journal postings`}
+        badge={
+          <Badge variant="neutral" dot>
+            {periods?.length ?? 0} periods
+          </Badge>
+        }
+        actions={
+          hasPermission("period:manage") && (
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                aria-label="Fiscal year"
+                value={fiscalYear}
+                onChange={(e) => setFiscalYear(Number(e.target.value))}
+                className="w-24 font-mono"
+              />
+              <Button
+                loading={genMutation.isPending}
+                onClick={() => genMutation.mutate()}
+                icon={<Calendar className="w-4 h-4" />}
+              >
+                Generate 12 Monthly Periods
+              </Button>
+            </div>
+          )
+        }
+      />
 
-        {hasPermission("period:manage") && (
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              value={fiscalYear}
-              onChange={(e) => setFiscalYear(Number(e.target.value))}
-              className="w-24 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-            />
-            <button
-              type="button"
-              disabled={genMutation.isPending}
-              onClick={() => genMutation.mutate()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-            >
-              <Calendar className="w-4 h-4" />
-              Generate 12 Monthly Periods
-            </button>
-          </div>
-        )}
-      </div>
+      {notice && <Alert tone="success">{notice}</Alert>}
+      {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
 
-      {errorMsg && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-          {errorMsg}
-        </div>
-      )}
-
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-            <tr>
-              <th className="px-5 py-3 font-medium">Period</th>
-              <th className="px-5 py-3 font-medium">Fiscal Year</th>
-              <th className="px-5 py-3 font-medium">Date Range</th>
-              <th className="px-5 py-3 font-medium">Status</th>
-              <th className="px-5 py-3 font-medium text-right">Controls</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {periods?.map((p) => (
-              <tr key={p.id}>
-                <td className="px-5 py-3 font-medium text-slate-900">{p.name}</td>
-                <td className="px-5 py-3">{p.fiscal_year}</td>
-                <td className="px-5 py-3 font-mono text-xs text-slate-600">
-                  {p.start_date} → {p.end_date}
-                </td>
-                <td className="px-5 py-3">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                      p.status === "open"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : p.status === "locked"
-                        ? "bg-amber-50 text-amber-700"
-                        : "bg-slate-100 text-slate-700"
-                    }`}
+      <DataTable<AccountingPeriod>
+        data={periods ?? []}
+        rowKey={(p) => p.id}
+        loading={isLoading}
+        searchPlaceholder="Filter accounting periods..."
+        searchFilter={(p, q) =>
+          `${p.name} ${p.fiscal_year} ${p.status}`.toLowerCase().includes(q)
+        }
+        emptyIcon={<Calendar className="w-5 h-5" />}
+        emptyTitle="No accounting periods generated yet"
+        emptyDescription="Generate 12 monthly periods for the active fiscal year to control posting windows."
+        columns={[
+          {
+            key: "name",
+            header: "Period",
+            sortValue: (p) => p.name,
+            render: (p) => (
+              <span className="font-medium text-[var(--text-primary)]">{p.name}</span>
+            ),
+          },
+          {
+            key: "fiscal_year",
+            header: "Fiscal Year",
+            sortValue: (p) => p.fiscal_year,
+            render: (p) => <span className="font-mono">{p.fiscal_year}</span>,
+          },
+          {
+            key: "range",
+            header: "Date Range",
+            sortValue: (p) => p.start_date,
+            render: (p) => (
+              <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                {p.start_date} → {p.end_date}
+              </span>
+            ),
+          },
+          {
+            key: "status",
+            header: "Status",
+            sortValue: (p) => p.status,
+            render: (p) => (
+              <Badge variant={statusBadgeVariant(p.status)} dot>
+                {p.status}
+              </Badge>
+            ),
+          },
+          {
+            key: "controls",
+            header: "Controls",
+            align: "right",
+            render: (p) => (
+              <div className="inline-flex items-center justify-end gap-1.5">
+                {p.status === "open" && hasPermission("period:manage") && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={<Lock className="w-3 h-3 text-amber-500" />}
+                    onClick={() => actionMutation.mutate({ id: p.id, action: "lock" })}
                   >
-                    {p.status}
-                  </span>
-                </td>
-                <td className="px-5 py-3 text-right space-x-2">
-                  {p.status === "open" && hasPermission("period:manage") && (
-                    <button
-                      type="button"
-                      onClick={() => actionMutation.mutate({ id: p.id, action: "lock" })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-200 text-amber-700 text-xs hover:bg-amber-50"
-                    >
-                      <Lock className="w-3 h-3" />
-                      Lock
-                    </button>
-                  )}
-                  {p.status !== "closed" && hasPermission("period:close") && (
-                    <button
-                      type="button"
-                      onClick={() => actionMutation.mutate({ id: p.id, action: "close" })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-slate-700 text-xs hover:bg-slate-50"
-                    >
-                      <ShieldCheck className="w-3 h-3" />
-                      Close
-                    </button>
-                  )}
-                  {p.status !== "open" && hasPermission("period:reopen") && (
-                    <button
-                      type="button"
-                      onClick={() => actionMutation.mutate({ id: p.id, action: "reopen" })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-200 text-emerald-700 text-xs hover:bg-emerald-50"
-                    >
-                      <LockOpen className="w-3 h-3" />
-                      Reopen
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                    Lock
+                  </Button>
+                )}
+                {p.status !== "closed" && hasPermission("period:close") && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={<ShieldCheck className="w-3 h-3 text-[var(--text-secondary)]" />}
+                    onClick={() => actionMutation.mutate({ id: p.id, action: "close" })}
+                  >
+                    Close
+                  </Button>
+                )}
+                {p.status !== "open" && hasPermission("period:reopen") && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={<LockOpen className="w-3 h-3 text-emerald-500" />}
+                    onClick={() => actionMutation.mutate({ id: p.id, action: "reopen" })}
+                  >
+                    Reopen
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

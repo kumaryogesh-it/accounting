@@ -31,8 +31,14 @@ import {
   PageHeader,
   Select,
   StatCard,
+  Table,
   Tabs,
+  Tbody,
+  Td,
   Textarea,
+  Th,
+  Thead,
+  Tr,
   statusBadgeVariant,
 } from "../components/ui";
 
@@ -401,31 +407,31 @@ export function AuditPage() {
                   icon={<FileSearch className="w-4 h-4" />}
                 />
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                      <tr>
-                        <th className="px-4 py-2.5 font-semibold">Severity</th>
-                        <th className="px-4 py-2.5 font-semibold">Finding & Recommendation</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Amount</th>
-                        <th className="px-4 py-2.5 font-semibold">Workpaper</th>
-                        <th className="px-4 py-2.5 font-semibold text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                  <Table>
+                    <Thead>
+                      <Tr>
+                        <Th>Severity</Th>
+                        <Th>Finding &amp; Recommendation</Th>
+                        <Th align="right">Amount</Th>
+                        <Th>Workpaper</Th>
+                        <Th align="right">Actions</Th>
+                      </Tr>
+                    </Thead>
+                    <Tbody>
                       {workbench.findings.map((f) => (
-                        <tr
+                        <Tr
                           key={f.finding_key}
-                          className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"
+                          className="hover:bg-[var(--bg-hover)] transition-colors"
                         >
-                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                          <Td className="align-top whitespace-nowrap">
                             <Badge variant={severityBadgeVariant(f.severity)} dot>
                               {f.severity}
                             </Badge>
                             <div className="text-[11px] text-[var(--text-muted)] mt-1 font-mono">
                               {f.category}
                             </div>
-                          </td>
-                          <td className="px-4 py-3 align-top">
+                          </Td>
+                          <Td className="align-top">
                             <div className="font-medium text-[var(--text-primary)]">{f.title}</div>
                             <div className="text-xs text-[var(--text-secondary)] mt-0.5">
                               {f.description}
@@ -438,16 +444,16 @@ export function AuditPage() {
                                 Auditor Note: &ldquo;{f.auditor_notes}&rdquo;
                               </div>
                             )}
-                          </td>
-                          <td className="px-4 py-3 align-top text-right font-mono tabular-nums whitespace-nowrap">
+                          </Td>
+                          <Td align="right" className="align-top font-mono tabular-nums whitespace-nowrap">
                             {f.amount ? `${f.amount} ${f.currency_code ?? ""}` : "—"}
                             {f.event_date && (
                               <div className="text-[11px] text-[var(--text-muted)]">
                                 {f.event_date}
                               </div>
                             )}
-                          </td>
-                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                          </Td>
+                          <Td className="align-top whitespace-nowrap">
                             <Badge
                               variant={
                                 f.workpaper_status === "cleared" ||
@@ -460,8 +466,8 @@ export function AuditPage() {
                             >
                               {f.workpaper_status}
                             </Badge>
-                          </td>
-                          <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                          </Td>
+                          <Td align="right" className="align-top whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
                               {f.resource_type &&
                                 f.resource_id &&
@@ -491,21 +497,22 @@ export function AuditPage() {
                                 </Button>
                               )}
                             </div>
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       ))}
                       {workbench.findings.length === 0 && (
-                        <tr>
-                          <td
+                        <Tr>
+                          <Td
                             colSpan={5}
-                            className="px-4 py-8 text-center text-sm text-emerald-600 dark:text-emerald-400"
+                            align="center"
+                            className="py-8 text-sm text-emerald-600 dark:text-emerald-400"
                           >
                             All automated audit checks passed with zero open exceptions!
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       )}
-                    </tbody>
-                  </table>
+                    </Tbody>
+                  </Table>
                 </div>
               </Card>
             </>
@@ -583,51 +590,51 @@ export function AuditPage() {
 
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  <tr>
-                    <th className="px-5 py-2.5 font-semibold">Timestamp</th>
-                    <th className="px-5 py-2.5 font-semibold">Action & Agent</th>
-                    <th className="px-5 py-2.5 font-semibold">Resource</th>
-                    <th className="px-5 py-2.5 font-semibold">Interface</th>
-                    <th className="px-5 py-2.5 font-semibold">Payload</th>
-                    <th className="px-5 py-2.5 font-semibold text-right">Inspect</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
+              <Table>
+                <Thead>
+                  <Tr>
+                    <Th>Timestamp</Th>
+                    <Th>Action &amp; Agent</Th>
+                    <Th>Resource</Th>
+                    <Th>Interface</Th>
+                    <Th>Payload</Th>
+                    <Th align="right">Inspect</Th>
+                  </Tr>
+                </Thead>
+                <Tbody>
                   {logsLoading && (
-                    <tr>
-                      <td colSpan={6} className="px-5 py-6 text-center text-xs text-[var(--text-muted)]">
+                    <Tr>
+                      <Td colSpan={6} align="center" className="py-6 text-xs text-[var(--text-muted)]">
                         Loading audit events...
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   )}
                   {logsData?.items.map((log) => (
-                    <tr
+                    <Tr
                       key={log.id}
-                      className="align-top hover:bg-slate-50/60 dark:hover:bg-white/[0.02]"
+                      className="align-top hover:bg-[var(--bg-hover)] transition-colors"
                     >
-                      <td className="px-5 py-3 text-xs text-[var(--text-muted)] whitespace-nowrap font-mono">
+                      <Td className="text-xs text-[var(--text-muted)] whitespace-nowrap font-mono">
                         {new Date(log.created_at).toLocaleString()}
-                      </td>
-                      <td className="px-5 py-3 font-medium text-[var(--text-primary)]">
+                      </Td>
+                      <Td className="font-medium text-[var(--text-primary)]">
                         <div>{log.action}</div>
                         {log.mcp_client_name && (
-                          <span className="inline-block mt-1 px-2 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300 text-[11px]">
+                          <Badge variant="brand" className="mt-1">
                             {log.mcp_client_name}
-                          </span>
+                          </Badge>
                         )}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-[var(--text-secondary)]">
+                      </Td>
+                      <Td className="font-mono text-xs text-[var(--text-secondary)]">
                         {log.resource_type}
-                      </td>
-                      <td className="px-5 py-3">
+                      </Td>
+                      <Td>
                         <Badge variant="neutral">{log.source_interface}</Badge>
-                      </td>
-                      <td className="px-5 py-3 font-mono text-[11px] text-[var(--text-muted)] max-w-sm truncate">
+                      </Td>
+                      <Td className="font-mono text-[11px] text-[var(--text-muted)] max-w-sm truncate">
                         {log.new_values ? JSON.stringify(log.new_values) : "—"}
-                      </td>
-                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                      </Td>
+                      <Td align="right" className="whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
                           {activeOrgId && log.resource_id && (
                             <Button
@@ -653,11 +660,11 @@ export function AuditPage() {
                             Diff
                           </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                   ))}
-                </tbody>
-              </table>
+                </Tbody>
+              </Table>
             </div>
 
             {logsData && (
@@ -698,37 +705,37 @@ export function AuditPage() {
             icon={<ClipboardCheck className="w-4 h-4" />}
           />
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50/80 dark:bg-white/[0.03] border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">Finding Key / Title</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
-                  <th className="px-4 py-2.5 font-semibold">Auditor Notes</th>
-                  <th className="px-4 py-2.5 font-semibold">Reviewed</th>
-                  <th className="px-4 py-2.5 font-semibold text-right">Edit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Finding Key / Title</Th>
+                  <Th>Status</Th>
+                  <Th>Auditor Notes</Th>
+                  <Th>Reviewed</Th>
+                  <Th align="right">Edit</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
                 {workbench?.workpapers.map((w) => (
-                  <tr key={w.id}>
-                    <td className="px-4 py-3">
+                  <Tr key={w.id}>
+                    <Td>
                       <div className="font-mono text-xs text-[var(--text-muted)]">
                         {w.finding_key}
                       </div>
                       <div className="font-medium text-[var(--text-primary)]">{w.title}</div>
-                    </td>
-                    <td className="px-4 py-3">
+                    </Td>
+                    <Td>
                       <Badge variant={statusBadgeVariant(w.status)} dot>
                         {w.status}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-[var(--text-secondary)]">
+                    </Td>
+                    <Td className="text-xs text-[var(--text-secondary)]">
                       {w.auditor_notes || "—"}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[var(--text-muted)]">
+                    </Td>
+                    <Td className="font-mono text-xs text-[var(--text-muted)]">
                       {w.reviewed_at ? new Date(w.reviewed_at).toLocaleString() : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right">
+                    </Td>
+                    <Td align="right">
                       {canReview && (
                         <Button
                           size="sm"
@@ -738,18 +745,18 @@ export function AuditPage() {
                           Update
                         </Button>
                       )}
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
                 {(workbench?.workpapers.length ?? 0) === 0 && (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
+                  <Tr>
+                    <Td colSpan={5} align="center" className="py-6 text-xs text-[var(--text-muted)]">
                       No auditor workpapers recorded yet. Click Review on any detected finding to log a sign-off.
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 )}
-              </tbody>
-            </table>
+              </Tbody>
+            </Table>
           </div>
         </Card>
       )}

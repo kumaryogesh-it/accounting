@@ -1,8 +1,23 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserPlus } from "lucide-react";
+import { Shield, UserPlus, Users } from "lucide-react";
 import { api, ApiError } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  DataTable,
+  Field,
+  Input,
+  PageHeader,
+  Select,
+  statusBadgeVariant,
+} from "../components/ui";
+import type { TenantMember } from "../types/api";
 
 export function TeamPage() {
   const { hasPermission } = useAuth();
@@ -13,8 +28,9 @@ export function TeamPage() {
   const [password, setPassword] = useState("");
   const [roleSlug, setRoleSlug] = useState("accountant");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const { data: members } = useQuery({
+  const { data: members, isLoading } = useQuery({
     queryKey: ["tenant-members"],
     queryFn: api.listMembers,
   });
@@ -29,6 +45,7 @@ export function TeamPage() {
     mutationFn: api.addMember,
     onSuccess: () => {
       setErrorMsg(null);
+      setNotice("Team member added to workspace.");
       setEmail("");
       setFullName("");
       setPassword("");
@@ -40,129 +57,154 @@ export function TeamPage() {
   });
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Team & Role-Based Access Control</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Manage tenant members and inspect RBAC permission matrices
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="Team & Role-Based Access Control"
+        subtitle="Manage tenant members, enforce separation of duties, and inspect RBAC permission matrices"
+        badge={
+          <Badge variant="brand" dot>
+            {members?.length ?? 0} members
+          </Badge>
+        }
+      />
+
+      {notice && <Alert tone="success">{notice}</Alert>}
 
       {hasPermission("tenant:manage_users") && (
-        <div className="bg-white rounded-xl border border-slate-200 p-6">
-          <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
-            <UserPlus className="w-4 h-4 text-brand-600" />
-            Add Team Member
-          </h2>
-          {errorMsg && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
-              {errorMsg}
+        <Card>
+          <CardHeader
+            title="Add Team Member"
+            subtitle="Invite an existing user or provision a new workspace user with a scoped role"
+            icon={<UserPlus className="w-4 h-4" />}
+          />
+          <CardBody className="space-y-4">
+            {errorMsg && <Alert tone="error">{errorMsg}</Alert>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+              <Field label="Email">
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email address"
+                />
+              </Field>
+              <Field label="Full Name">
+                <Input
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Full name (for new user)"
+                />
+              </Field>
+              <Field label="Initial Password">
+                <Input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Initial password (min 8)"
+                />
+              </Field>
+              <div className="flex gap-2 items-end">
+                <Field label="Role" className="flex-1">
+                  <Select
+                    aria-label="Role"
+                    value={roleSlug}
+                    onChange={(e) => setRoleSlug(e.target.value)}
+                  >
+                    {roles
+                      ?.filter((r) => r.slug !== "super_admin")
+                      .map((r) => (
+                        <option key={r.id} value={r.slug}>
+                          {r.name}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+                <Button
+                  loading={addMutation.isPending}
+                  onClick={() =>
+                    addMutation.mutate({
+                      email,
+                      full_name: fullName || undefined,
+                      password: password || undefined,
+                      role_slug: roleSlug,
+                    })
+                  }
+                >
+                  Add
+                </Button>
+              </div>
             </div>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email address"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Full name (for new user)"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Initial password (min 8)"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <div className="flex gap-2">
-              <select
-                value={roleSlug}
-                onChange={(e) => setRoleSlug(e.target.value)}
-                className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-              >
-                {roles
-                  ?.filter((r) => r.slug !== "super_admin")
-                  .map((r) => (
-                    <option key={r.id} value={r.slug}>
-                      {r.name}
-                    </option>
-                  ))}
-              </select>
-              <button
-                type="button"
-                disabled={addMutation.isPending}
-                onClick={() =>
-                  addMutation.mutate({
-                    email,
-                    full_name: fullName || undefined,
-                    password: password || undefined,
-                    role_slug: roleSlug,
-                  })
-                }
-                className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium"
-              >
-                Add
-              </button>
-            </div>
-          </div>
-        </div>
+          </CardBody>
+        </Card>
       )}
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">
-          Tenant Members
-        </div>
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-            <tr>
-              <th className="px-6 py-3 font-medium">Name</th>
-              <th className="px-6 py-3 font-medium">Email</th>
-              <th className="px-6 py-3 font-medium">Role</th>
-              <th className="px-6 py-3 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {members?.map((m) => (
-              <tr key={m.id}>
-                <td className="px-6 py-3.5 font-medium text-slate-900">{m.full_name}</td>
-                <td className="px-6 py-3.5 text-slate-600">{m.email}</td>
-                <td className="px-6 py-3.5">
-                  <span className="px-2 py-0.5 rounded bg-brand-50 text-brand-700 text-xs font-medium">
-                    {m.role_name}
-                  </span>
-                </td>
-                <td className="px-6 py-3.5 text-emerald-700">{m.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable<TenantMember>
+        data={members ?? []}
+        rowKey={(m) => m.id}
+        loading={isLoading}
+        searchPlaceholder="Search members by name, email, or role..."
+        searchFilter={(m, q) =>
+          `${m.full_name} ${m.email} ${m.role_name} ${m.status}`.toLowerCase().includes(q)
+        }
+        emptyIcon={<Users className="w-5 h-5" />}
+        emptyTitle="No team members found"
+        columns={[
+          {
+            key: "name",
+            header: "Name",
+            sortValue: (m) => m.full_name,
+            render: (m) => (
+              <span className="font-medium text-[var(--text-primary)]">{m.full_name}</span>
+            ),
+          },
+          {
+            key: "email",
+            header: "Email",
+            sortValue: (m) => m.email,
+            render: (m) => <span className="text-[var(--text-secondary)]">{m.email}</span>,
+          },
+          {
+            key: "role",
+            header: "Role",
+            sortValue: (m) => m.role_name,
+            render: (m) => <Badge variant="brand">{m.role_name}</Badge>,
+          },
+          {
+            key: "status",
+            header: "Status",
+            sortValue: (m) => m.status,
+            render: (m) => (
+              <Badge variant={statusBadgeVariant(m.status)} dot>
+                {m.status}
+              </Badge>
+            ),
+          },
+        ]}
+      />
 
       {roles && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">
-            System Roles & Permissions
-          </div>
-          <div className="divide-y divide-slate-100">
+        <Card>
+          <CardHeader
+            title="System Roles & Permissions"
+            subtitle="Granular permission scopes enforced across REST API, web UI, and MCP tools"
+            icon={<Shield className="w-4 h-4" />}
+          />
+          <div className="divide-y divide-[var(--border-subtle)]">
             {roles.map((r) => (
-              <div key={r.id} className="p-6">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="font-semibold text-slate-900">{r.name}</div>
-                  <span className="font-mono text-xs text-slate-500">{r.slug}</span>
+              <div key={r.id} className="p-5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-sm text-[var(--text-primary)]">{r.name}</div>
+                  <Badge variant="neutral">
+                    <span className="font-mono text-[11px]">{r.slug}</span>
+                  </Badge>
                 </div>
-                <p className="text-xs text-slate-500 mb-3">{r.description}</p>
+                <p className="text-xs text-[var(--text-secondary)]">{r.description}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {r.permissions.map((p) => (
                     <span
                       key={p}
-                      className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]"
+                      className="px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)] font-mono text-[11px]"
                     >
                       {p}
                     </span>
@@ -171,7 +213,7 @@ export function TeamPage() {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

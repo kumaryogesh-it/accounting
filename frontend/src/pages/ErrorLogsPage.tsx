@@ -1,8 +1,25 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  PageHeader,
+  SearchInput,
+  Select,
+  Table,
+  TableContainer,
+  TableSkeleton,
+  Tbody,
+  Td,
+  Th,
+  Thead,
+  Tr,
+  statusBadgeVariant,
+} from "../components/ui";
 
 export function ErrorLogsPage() {
   const { hasPermission } = useAuth();
@@ -17,7 +34,7 @@ export function ErrorLogsPage() {
   const resolvedParam =
     resolvedFilter === "true" ? true : resolvedFilter === "false" ? false : undefined;
 
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["error-logs", { severity, source, resolvedFilter, search, page }],
     queryFn: () =>
       api.listErrorLogs({
@@ -39,50 +56,51 @@ export function ErrorLogsPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.per_page)) : 1;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">System & Application Error Logs</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Persistent diagnostics captured from HTTP API, MCP server, database, proxy, and frontend
-        </p>
-      </div>
+    <div className="space-y-6 animate-fade-up">
+      <PageHeader
+        title="System & Application Error Logs"
+        subtitle="Persistent diagnostics captured from HTTP API, MCP server, database, proxy, and frontend"
+        badge={
+          <Badge variant={resolvedFilter === "false" ? "warning" : "neutral"} dot>
+            {data?.total ?? 0} logs
+          </Badge>
+        }
+      />
 
       <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by message, error code, or path..."
-            className="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
-          />
-        </div>
+        <SearchInput
+          className="flex-1 min-w-[220px]"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Search by message, error code, or path..."
+        />
 
-        <select
+        <Select
+          aria-label="Filter by severity"
+          className="w-auto min-w-[150px]"
           value={severity}
           onChange={(e) => {
             setSeverity(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
         >
           <option value="">All Severities</option>
           <option value="critical">Critical</option>
           <option value="error">Error</option>
           <option value="warn">Warning</option>
-        </select>
+        </Select>
 
-        <select
+        <Select
+          aria-label="Filter by source"
+          className="w-auto min-w-[160px]"
           value={source}
           onChange={(e) => {
             setSource(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
         >
           <option value="">All Sources</option>
           <option value="backend_http">Backend HTTP</option>
@@ -91,126 +109,128 @@ export function ErrorLogsPage() {
           <option value="backend_internal">Internal</option>
           <option value="frontend">Frontend</option>
           <option value="proxy">Proxy</option>
-        </select>
+        </Select>
 
-        <select
+        <Select
+          aria-label="Filter by resolution status"
+          className="w-auto min-w-[150px]"
           value={resolvedFilter}
           onChange={(e) => {
             setResolvedFilter(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
         >
           <option value="">All Statuses</option>
           <option value="false">Unresolved</option>
           <option value="true">Resolved</option>
-        </select>
+        </Select>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-            <tr>
-              <th className="px-5 py-3 font-medium">Timestamp</th>
-              <th className="px-5 py-3 font-medium">Severity</th>
-              <th className="px-5 py-3 font-medium">Source / Code</th>
-              <th className="px-5 py-3 font-medium">Endpoint & Message</th>
-              <th className="px-5 py-3 font-medium text-right">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {data?.items.map((err) => (
-              <tr key={err.id} className="align-top">
-                <td className="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">
-                  {new Date(err.created_at).toLocaleString()}
-                </td>
-                <td className="px-5 py-3.5">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                      err.severity === "critical"
-                        ? "bg-red-100 text-red-800"
-                        : err.severity === "error"
-                        ? "bg-red-50 text-red-700"
-                        : "bg-amber-50 text-amber-700"
-                    }`}
-                  >
-                    <AlertTriangle className="w-3 h-3" />
-                    {err.severity}
-                  </span>
-                </td>
-                <td className="px-5 py-3.5">
-                  <div className="font-mono text-xs font-semibold text-slate-800">
-                    {err.error_code}
-                  </div>
-                  <div className="text-xs text-slate-500">{err.source}</div>
-                </td>
-                <td className="px-5 py-3.5 space-y-1">
-                  <div className="font-mono text-xs text-slate-600">
-                    {err.method} {err.path}{" "}
-                    {err.http_status ? `(${err.http_status})` : ""}
-                  </div>
-                  <div className="text-slate-900">{err.message}</div>
-                  {err.request_id && (
-                    <div className="font-mono text-[11px] text-slate-400">
-                      req: {err.request_id}
-                    </div>
-                  )}
-                </td>
-                <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                  {err.resolved ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Resolved
-                    </span>
-                  ) : hasPermission("error_log:manage") ? (
-                    <button
-                      type="button"
-                      onClick={() => resolveMutation.mutate(err.id)}
-                      className="px-2.5 py-1 rounded border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      Mark Resolved
-                    </button>
-                  ) : (
-                    <span className="text-xs text-amber-700">Open</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <TableContainer>
+        {isLoading ? (
+          <TableSkeleton rows={5} columns={5} />
+        ) : !data || data.items.length === 0 ? (
+          <EmptyState
+            icon={<AlertTriangle className="w-5 h-5" />}
+            title="No error logs matching the current filters"
+            description="Diagnostics from backend APIs, MCP invocations, and UI exceptions will appear here."
+          />
+        ) : (
+          <>
+            <Table>
+              <Thead>
+                <Tr>
+                  <Th>Timestamp</Th>
+                  <Th>Severity</Th>
+                  <Th>Source / Code</Th>
+                  <Th>Endpoint &amp; Message</Th>
+                  <Th align="right">Status</Th>
+                </Tr>
+              </Thead>
+              <Tbody>
+                {data.items.map((err) => (
+                  <Tr key={err.id} className="align-top hover:bg-[var(--bg-hover)] transition-colors">
+                    <Td className="text-xs text-[var(--text-muted)] font-mono whitespace-nowrap tabular-nums">
+                      {new Date(err.created_at).toLocaleString()}
+                    </Td>
+                    <Td>
+                      <Badge variant={statusBadgeVariant(err.severity)}>
+                        <AlertTriangle className="w-3 h-3" />
+                        {err.severity}
+                      </Badge>
+                    </Td>
+                    <Td>
+                      <div className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                        {err.error_code}
+                      </div>
+                      <div className="text-xs text-[var(--text-muted)]">{err.source}</div>
+                    </Td>
+                    <Td className="space-y-1">
+                      <div className="font-mono text-xs text-[var(--text-secondary)]">
+                        {err.method} {err.path}{" "}
+                        {err.http_status ? `(${err.http_status})` : ""}
+                      </div>
+                      <div className="text-sm text-[var(--text-primary)]">{err.message}</div>
+                      {err.request_id && (
+                        <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                          req: {err.request_id}
+                        </div>
+                      )}
+                    </Td>
+                    <Td align="right" className="whitespace-nowrap">
+                      {err.resolved ? (
+                        <Badge variant="success" dot>
+                          <CheckCircle2 className="w-3 h-3" />
+                          Resolved
+                        </Badge>
+                      ) : hasPermission("error_log:manage") ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={resolveMutation.isPending}
+                          onClick={() => resolveMutation.mutate(err.id)}
+                        >
+                          Mark Resolved
+                        </Button>
+                      ) : (
+                        <Badge variant="warning" dot>
+                          Open
+                        </Badge>
+                      )}
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
 
-        {data?.items.length === 0 && (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No error logs matching the current filters.
-          </div>
-        )}
-
-        {data && (
-          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-            <span>
-              Page {data.page} of {totalPages} ({data.total} total errors)
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
-              >
-                Next
-              </button>
+            <div className="px-4 py-2.5 bg-slate-50/60 dark:bg-white/[0.02] border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span className="font-mono tabular-nums">
+                Page {data.page} of {totalPages} ({data.total} total errors)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  icon={<ChevronLeft className="w-3.5 h-3.5" />}
+                >
+                  Previous
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                  icon={<ChevronRight className="w-3.5 h-3.5" />}
+                >
+                  Next
+                </Button>
+              </div>
             </div>
-          </div>
+          </>
         )}
-      </div>
+      </TableContainer>
     </div>
   );
 }

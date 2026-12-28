@@ -5,9 +5,17 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import { Search } from "lucide-react";
 
-const FIELD_BASE =
-  "w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-60";
+export const FIELD_BASE_NO_WIDTH =
+  "rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-60";
+
+export const FIELD_BASE = `w-full ${FIELD_BASE_NO_WIDTH}`;
+
+function resolveFieldClass(className: string): string {
+  const hasExplicitWidth = /(?:^|\s)w-(auto|fit|min|max|\d+|\[|1\/)/.test(className);
+  return `${hasExplicitWidth ? FIELD_BASE_NO_WIDTH : FIELD_BASE} ${className}`;
+}
 
 export function Field({
   label,
@@ -38,14 +46,14 @@ export function Field({
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className = "", ...rest }, ref) {
-    return <input ref={ref} className={`${FIELD_BASE} ${className}`} {...rest} />;
+    return <input ref={ref} className={resolveFieldClass(className)} {...rest} />;
   }
 );
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
   function Select({ className = "", children, ...rest }, ref) {
     return (
-      <select ref={ref} className={`${FIELD_BASE} ${className}`} {...rest}>
+      <select ref={ref} className={resolveFieldClass(className)} {...rest}>
         {children}
       </select>
     );
@@ -54,6 +62,50 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function Textarea({ className = "", ...rest }, ref) {
-    return <textarea ref={ref} className={`${FIELD_BASE} ${className}`} {...rest} />;
+    return <textarea ref={ref} className={resolveFieldClass(className)} {...rest} />;
   }
 );
+
+export function SearchInput({
+  className = "",
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <input
+        type="text"
+        className={`${FIELD_BASE} pl-8`}
+        {...rest}
+      />
+    </div>
+  );
+}
+
+export function Checkbox({
+  id,
+  label,
+  hint,
+  className = "",
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode; hint?: ReactNode }) {
+  return (
+    <label
+      htmlFor={id}
+      className={`inline-flex items-start gap-2.5 cursor-pointer select-none ${className}`}
+    >
+      <input
+        id={id}
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] text-brand-600 focus:ring-brand-500/30 bg-[var(--bg-surface)] accent-brand-600"
+        {...rest}
+      />
+      {(label || hint) && (
+        <span className="text-sm text-[var(--text-primary)] leading-snug">
+          {label && <span className="font-medium block">{label}</span>}
+          {hint && <span className="text-xs text-[var(--text-muted)] block">{hint}</span>}
+        </span>
+      )}
+    </label>
+  );
+}

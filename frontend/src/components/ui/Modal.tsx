@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+import { Button } from "./Button";
 
 export function Modal({
   open,
@@ -37,7 +38,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
@@ -82,5 +83,54 @@ export function Modal({
         )}
       </div>
     </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  tone = "danger",
+  loading = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: ReactNode;
+  message: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: "danger" | "primary";
+  loading?: boolean;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      maxWidth="max-w-md"
+      title={title}
+      icon={<AlertTriangle className="w-4 h-4" />}
+      footer={
+        <>
+          <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={tone === "danger" ? "danger" : "primary"}
+            size="sm"
+            loading={loading}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="p-6 text-sm text-[var(--text-secondary)] leading-relaxed">{message}</div>
+    </Modal>
   );
 }

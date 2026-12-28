@@ -20,7 +20,7 @@ export function Tabs<T extends string>({
 }) {
   if (variant === "pills") {
     return (
-      <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-[var(--border-subtle)]">
+      <div className="flex flex-wrap max-w-full items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5 border border-[var(--border-subtle)]">
         {items.map((item) => {
           const isActive = item.id === active;
           return (
