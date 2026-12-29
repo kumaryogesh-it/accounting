@@ -52,7 +52,13 @@ pub async fn run_ocr_on_bytes(
     // 2. PDF: pure-Rust text extraction first, fallback to Apple Vision PDFKit / pdftotext if image-only scan
     if ext == "pdf" || mime_type == "application/pdf" || bytes.starts_with(b"%PDF-") {
         let rust_text = extract_pdf_text_pure(bytes);
-        if rust_text.chars().filter(|c| c.is_alphanumeric()).count() >= 25 {
+        if rust_text
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .count()
+            >= 25
+            && !rust_text.contains('\u{FFFD}')
+        {
             return Ok(OcrTextResult {
                 engine: "rust_pdf_text_v1".to_string(),
                 confidence: 0.95,
@@ -148,7 +154,7 @@ fn try_apple_vision_ocr(file_path: &Path) -> Result<Option<OcrTextResult>, AppEr
         return Ok(None);
     };
 
-    let compiled_bin = std::env::temp_dir().join("accounting_apple_ocr_v1");
+    let compiled_bin = std::env::temp_dir().join("accounting_apple_ocr_v2");
     if !compiled_bin.exists() {
         let build = Command::new("swiftc")
             .arg("-O")
@@ -217,9 +223,14 @@ pub fn extract_pdf_text_pure(pdf_bytes: &[u8]) -> String {
             let raw_stream = &pdf_bytes[data_start..data_start + e_rel];
             let decompressed = decompress_zlib_if_valid(raw_stream);
             let target = decompressed.as_deref().unwrap_or(raw_stream);
-            let text_piece = extract_text_operators(target);
-            if !text_piece.trim().is_empty() {
-                chunks.push(text_piece);
+            let has_text_markers = find_subsequence(target, b"BT").is_some()
+                && (find_subsequence(target, b"Tj").is_some()
+                    || find_subsequence(target, b"TJ").is_some());
+            if has_text_markers {
+                let text_piece = extract_text_operators(target);
+                if !text_piece.trim().is_empty() {
+                    chunks.push(text_piece);
+                }
             }
             pos = data_start + e_rel + 9;
         } else {
@@ -227,7 +238,11 @@ pub fn extract_pdf_text_pure(pdf_bytes: &[u8]) -> String {
         }
     }
 
-    if chunks.is_empty() {
+    if chunks.is_empty()
+        && find_subsequence(pdf_bytes, b"BT").is_some()
+        && (find_subsequence(pdf_bytes, b"Tj").is_some()
+            || find_subsequence(pdf_bytes, b"TJ").is_some())
+    {
         return extract_text_operators(pdf_bytes);
     }
     chunks.join("\n")
@@ -283,6 +298,9 @@ fn extract_text_operators(content: &[u8]) -> String {
                 i += 1;
             }
             let s = String::from_utf8_lossy(&literal);
+            if s.contains('\u{FFFD}') {
+                continue;
+            }
             let cleaned: String = s
                 .chars()
                 .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
@@ -329,5 +347,14 @@ mod tests {
         assert!(extracted.contains("INV-8842"));
         assert!(extracted.contains("Acme Cloud Services LLC"));
         assert!(extracted.contains("1250.00"));
+    }
+
+    #[test]
+    fn skips_binary_image_streams_in_scanned_pdf() {
+        let mut pdf = b"%PDF-1.4\n1 0 obj\n<< /Subtype /Image /Length 80 >>\nstream\n".to_vec();
+        pdf.extend_from_slice(b"\xff\xd8\xff\xe0(fake_jpeg_parentheses_with_ascii_letters_1234567890)\xff\xd9\n");
+        pdf.extend_from_slice(b"endstream\nendobj\n%%EOF");
+        let extracted = extract_pdf_text_pure(&pdf);
+        assert!(extracted.trim().is_empty());
     }
 }

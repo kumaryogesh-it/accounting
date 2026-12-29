@@ -80,6 +80,7 @@ pub fn extract_bill_fields(raw_text: &str, mime_type: &str) -> ExtractedBillFiel
     let mut tax_total: Option<Decimal> = None;
     let mut total_amount: Option<Decimal> = None;
     let mut parsed_lines: Vec<ExtractedLineItem> = Vec::new();
+    let mut prev_unparsed_desc: Option<String> = None;
 
     for line in &lines {
         let lower = line.to_ascii_lowercase();
@@ -178,18 +179,40 @@ pub fn extract_bill_fields(raw_text: &str, mime_type: &str) -> ExtractedBillFiel
             }
         }
 
-        // Financial totals (order matters: check subtotal & tax before grand total)
+        // Financial totals (order matters: check subtotal, itemized lines, then tax/total summaries)
         if lower.contains("subtotal") || lower.contains("sub-total") || lower.contains("sub total")
         {
             if let Some(amt) = extract_last_decimal(line) {
                 subtotal = Some(amt);
             }
-        } else if lower.contains("tax") || lower.contains("gst") || lower.contains("vat") {
-            if !lower.contains("tax id") && !lower.contains("taxable") {
-                if let Some(amt) = extract_last_decimal(line) {
-                    tax_total = Some(amt);
-                }
+            prev_unparsed_desc = None;
+        } else if let Some(item) = try_parse_line_item(line) {
+            parsed_lines.push(item);
+            prev_unparsed_desc = None;
+        } else if let Some((qty, unit, tot)) = try_parse_numeric_triplet(line) {
+            if let Some(desc) = prev_unparsed_desc.take() {
+                parsed_lines.push(ExtractedLineItem {
+                    description: desc,
+                    quantity: qty,
+                    unit_price: unit,
+                    tax_rate: Decimal::ZERO,
+                    line_total: tot,
+                    expense_account_id: None,
+                    tax_code_id: None,
+                });
             }
+        } else if (lower.contains("tax") || lower.contains("gst") || lower.contains("vat"))
+            && !lower.contains("tax id")
+            && !lower.contains("tax invoice")
+            && !lower.contains("taxable")
+            && !lower.contains("gstin")
+            && !lower.contains("vat id")
+            && !lower.contains("vat no")
+        {
+            if let Some(amt) = extract_last_decimal(line) {
+                tax_total = Some(amt);
+            }
+            prev_unparsed_desc = None;
         } else if lower.starts_with("total")
             || lower.contains("total due")
             || lower.contains("grand total")
@@ -199,8 +222,23 @@ pub fn extract_bill_fields(raw_text: &str, mime_type: &str) -> ExtractedBillFiel
             if let Some(amt) = extract_last_decimal(line) {
                 total_amount = Some(amt);
             }
-        } else if let Some(item) = try_parse_line_item(line) {
-            parsed_lines.push(item);
+            prev_unparsed_desc = None;
+        } else if !lower.starts_with("description")
+            && !lower.starts_with("invoice")
+            && !lower.starts_with("bill ")
+            && !lower.starts_with("due ")
+            && !lower.starts_with("date:")
+            && !lower.starts_with("currency:")
+            && !lower.starts_with("vendor:")
+            && !lower.starts_with("supplier:")
+            && !lower.starts_with("from:")
+            && !lower.starts_with("billed by:")
+            && !lower.starts_with("merchant:")
+            && !lower.starts_with("terms:")
+            && !lower.starts_with("payment terms:")
+            && line.chars().any(|c| c.is_ascii_alphabetic())
+        {
+            prev_unparsed_desc = Some((*line).to_string());
         }
     }
 
@@ -260,7 +298,7 @@ pub fn extract_bill_fields(raw_text: &str, mime_type: &str) -> ExtractedBillFiel
                     .unwrap_or_default()
             );
             let tax_rate = if tax > Decimal::ZERO && sub > Decimal::ZERO {
-                ((tax / sub) * Decimal::from(100)).round_dp(2)
+                ((tax / sub) * Decimal::from(100)).round_dp(4)
             } else {
                 Decimal::ZERO
             };
@@ -276,7 +314,7 @@ pub fn extract_bill_fields(raw_text: &str, mime_type: &str) -> ExtractedBillFiel
         }
     } else if tax > Decimal::ZERO && parsed_lines.iter().all(|l| l.tax_rate == Decimal::ZERO) {
         if let Some(sub) = subtotal.filter(|v| *v > Decimal::ZERO) {
-            let inferred_rate = ((tax / sub) * Decimal::from(100)).round_dp(2);
+            let inferred_rate = ((tax / sub) * Decimal::from(100)).round_dp(4);
             for l in &mut parsed_lines {
                 l.tax_rate = inferred_rate;
             }
@@ -411,7 +449,34 @@ fn after_any_prefix(line: &str, prefixes: &[&str]) -> Option<String> {
         if let Some(idx) = lower.find(p) {
             let after = line[idx + p.len()..].trim();
             if !after.is_empty() {
-                return Some(after.to_string());
+                let after_lower = after.to_ascii_lowercase();
+                let mut cutoff = after.len();
+                for stop in [
+                    "invoice number:",
+                    "invoice no:",
+                    "invoice #:",
+                    "invoice #",
+                    "invoice date:",
+                    "bill number:",
+                    "bill no:",
+                    "bill #:",
+                    "bill date:",
+                    "due date:",
+                    "payment terms:",
+                    "terms:",
+                    "currency:",
+                    "date:",
+                ] {
+                    if let Some(pos) = after_lower.find(stop) {
+                        if pos > 0 && pos < cutoff {
+                            cutoff = pos;
+                        }
+                    }
+                }
+                let cleaned = after[..cutoff].trim().trim_end_matches('|').trim();
+                if !cleaned.is_empty() {
+                    return Some(cleaned.to_string());
+                }
             }
         }
     }
@@ -455,10 +520,45 @@ fn extract_date_in_str(line: &str) -> Option<NaiveDate> {
     None
 }
 
+fn normalize_ocr_number_str(raw: &str) -> String {
+    let mut s = raw
+        .trim_start_matches(['$', '€', '£', '₹'])
+        .replace(", ", "")
+        .replace(',', "");
+    // Handle OCR misreading thousands comma as period (e.g. "2.200.00" -> "2200.00")
+    while s.matches('.').count() > 1 {
+        if let Some(idx) = s.find('.') {
+            s.remove(idx);
+        }
+    }
+    s
+}
+
 fn extract_last_decimal(line: &str) -> Option<Decimal> {
+    // Collapse OCR spaces right after thousands commas like "$1, 120.00" -> "$1,120.00"
+    let mut compact = String::with_capacity(line.len());
+    let chars: Vec<char> = line.chars().collect();
+    let mut idx = 0;
+    while idx < chars.len() {
+        if chars[idx] == ','
+            && idx > 0
+            && chars[idx - 1].is_ascii_digit()
+            && idx + 2 < chars.len()
+            && chars[idx + 1] == ' '
+            && chars[idx + 2].is_ascii_digit()
+        {
+            compact.push(',');
+            idx += 2;
+            continue;
+        }
+        compact.push(chars[idx]);
+        idx += 1;
+    }
+
     let mut found = None;
-    for tok in line.split_whitespace() {
-        let clean: String = tok
+    for tok in compact.split_whitespace() {
+        let stripped = normalize_ocr_number_str(tok);
+        let clean: String = stripped
             .chars()
             .filter(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
             .collect();
@@ -472,6 +572,32 @@ fn extract_last_decimal(line: &str) -> Option<Decimal> {
         }
     }
     found
+}
+
+fn try_parse_numeric_triplet(line: &str) -> Option<(Decimal, Decimal, Decimal)> {
+    let parts: Vec<&str> = if line.contains('|') {
+        line.split('|')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect()
+    } else {
+        line.split_whitespace().collect()
+    };
+    if parts.len() != 3 {
+        return None;
+    }
+    let qty = normalize_ocr_number_str(parts[0]).parse::<Decimal>().ok()?;
+    let unit = normalize_ocr_number_str(parts[1]).parse::<Decimal>().ok()?;
+    let tot = normalize_ocr_number_str(parts[2]).parse::<Decimal>().ok()?;
+    if qty > Decimal::ZERO
+        && unit > Decimal::ZERO
+        && tot > Decimal::ZERO
+        && (qty * unit - tot).abs() <= Decimal::new(10, 2)
+    {
+        Some((qty, unit, tot))
+    } else {
+        None
+    }
 }
 
 fn try_parse_line_item(line: &str) -> Option<ExtractedLineItem> {
@@ -498,22 +624,15 @@ fn try_parse_line_item(line: &str) -> Option<ExtractedLineItem> {
         return None;
     }
 
-    let last = parts
-        .last()?
-        .trim_start_matches(['$', '€', '£', '₹'])
-        .replace(',', "");
+    let last = normalize_ocr_number_str(parts.last()?);
     let last_dec = last.parse::<Decimal>().ok()?;
     if last_dec <= Decimal::ZERO {
         return None;
     }
 
     // Check if previous 2 tokens look like Qty and UnitPrice
-    let prev1 = parts[parts.len() - 2]
-        .trim_start_matches(['$', '€', '£', '₹'])
-        .replace(',', "");
-    let prev2 = parts[parts.len() - 3]
-        .trim_start_matches(['$', '€', '£', '₹'])
-        .replace(',', "");
+    let prev1 = normalize_ocr_number_str(parts[parts.len() - 2]);
+    let prev2 = normalize_ocr_number_str(parts[parts.len() - 3]);
 
     if let (Ok(unit), Ok(qty)) = (prev1.parse::<Decimal>(), prev2.parse::<Decimal>()) {
         if qty > Decimal::ZERO
@@ -579,5 +698,47 @@ Total Due: $1,650.00
         assert_eq!(ext.total_amount, Some(Decimal::new(165000, 2)));
         assert_eq!(ext.line_items.len(), 2);
         assert!(ext.validation_warnings.is_empty());
+    }
+
+    #[test]
+    fn handles_gst_in_line_description_split_rows_and_spaced_commas() {
+        let sample = "\
+Vendor: Vanguard Tech Services Pvt Ltd
+GSTIN: 27AABCV1234F1Z5
+Invoice No: INV-2026-IN09
+Invoice Date: 2026-12-11
+Currency: INR
+GST Reconciliation Retainer | 1 | 15000.00 | 15000.00
+USB-C Docking Stations
+2 100.00 200.00
+Subtotal: $15, 200.00
+GST (18%): INR 2,736.00
+Grand Total: INR 17,936.00
+";
+        let ext = extract_bill_fields(sample, "text/plain");
+        assert_eq!(ext.line_items.len(), 2);
+        assert_eq!(ext.subtotal, Some(Decimal::new(1520000, 2)));
+        assert_eq!(ext.tax_total, Some(Decimal::new(273600, 2)));
+        assert_eq!(ext.total_amount, Some(Decimal::new(1793600, 2)));
+    }
+
+    #[test]
+    fn splits_two_column_vendor_and_invoice_metadata_headers() {
+        let sample = "\
+Vendor: Nordic UX Studio LLC Invoice Number: BILL-2026-4410
+Tax ID: US-EIN-91-2048192 Invoice Date: 2026-12-04
+Currency: USD Terms: Net 30
+Design System Audit | 1 | 1500.00 | 1500.00
+Subtotal: $1,500.00
+Total Due: $1,500.00
+";
+        let ext = extract_bill_fields(sample, "text/plain");
+        assert_eq!(ext.supplier_name.as_deref(), Some("Nordic UX Studio LLC"));
+        assert_eq!(ext.supplier_tax_id.as_deref(), Some("US-EIN-91-2048192"));
+        assert_eq!(ext.invoice_number.as_deref(), Some("BILL-2026-4410"));
+        assert_eq!(
+            ext.due_date,
+            Some(NaiveDate::from_ymd_opt(2027, 1, 3).unwrap())
+        );
     }
 }

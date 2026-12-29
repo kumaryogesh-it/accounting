@@ -16,7 +16,8 @@ func recognizeCGImage(_ cgImage: CGImage) -> (String, Double) {
 
     let request = VNRecognizeTextRequest { req, _ in
         guard let observations = req.results as? [VNRecognizedTextObservation] else { return }
-        // Sort top-to-bottom cleanly using Vision normalized boundingBox (origin bottom-left)
+        // Sort top-to-bottom cleanly using Vision normalized boundingBox (origin bottom-left),
+        // then cluster same-row observations left-to-right into single lines so tables stay intact.
         let sorted = observations.sorted { a, b in
             let ay = a.boundingBox.midY
             let by = b.boundingBox.midY
@@ -25,12 +26,27 @@ func recognizeCGImage(_ cgImage: CGImage) -> (String, Double) {
             }
             return a.boundingBox.minX < b.boundingBox.minX
         }
+        var currentRow: [String] = []
+        var currentRowMidY: CGFloat? = nil
         for obs in sorted {
             if let top = obs.topCandidates(1).first {
-                recognizedLines.append(top.string)
+                let midY = obs.boundingBox.midY
+                if let rowY = currentRowMidY, abs(rowY - midY) > 0.015 {
+                    if !currentRow.isEmpty {
+                        recognizedLines.append(currentRow.joined(separator: " "))
+                        currentRow.removeAll()
+                    }
+                    currentRowMidY = midY
+                } else if currentRowMidY == nil {
+                    currentRowMidY = midY
+                }
+                currentRow.append(top.string)
                 totalConfidence += top.confidence
                 count += 1
             }
+        }
+        if !currentRow.isEmpty {
+            recognizedLines.append(currentRow.joined(separator: " "))
         }
     }
     request.recognitionLevel = .accurate

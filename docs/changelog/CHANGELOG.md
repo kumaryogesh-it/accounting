@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.26.2] - Multi-Format OCR & Two-Column Invoice Extraction Hardening (2026-12-29)
+
+### Fixed
+- **Scanned Image-Only PDF Detection & Row Grouping** ([documents/ocr.rs](file:///Users/tekhne/web/accounting/backend/src/modules/documents/ocr.rs), [apple_ocr.swift](file:///Users/tekhne/web/accounting/scripts/apple_ocr.swift)):
+  - Restricted `extract_pdf_text_pure` to PDF content streams containing `BT` + `Tj`/`TJ` text operators and rejected `\u{FFFD}` sequences so binary JPEG/PNG streams inside scanned PDFs fall back cleanly to Apple Vision / PDFKit OCR (`accounting_apple_ocr_v2`).
+  - Clustered horizontal `VNRecognizedTextObservation` elements onto shared visual rows (`midY` threshold `0.015`, left-to-right) so tabular line items stay intact.
+- **Line-Item, Multi-Column Header, Spaced-Comma & Tax-Rate Extraction** ([documents/extractor.rs](file:///Users/tekhne/web/accounting/backend/src/modules/documents/extractor.rs), [documents/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/documents/service.rs)):
+  - Checked itemized rows (and two-line split description + numeric triplets) before tax/total summary matching so lines containing `"GST"`/`"Tax"` in descriptions are not dropped.
+  - Added two-column metadata trimming in `after_any_prefix`, spaced-comma/multi-dot OCR number normalization (`$1, 120.00`, `2.200.00`), and 4-decimal derived tax-rate precision (`round_dp(4)`).
+
 ## [0.26.1] - AI Chat Multi-Domain Tool Selection Accuracy Fix (2026-12-29)
 
 ### Fixed

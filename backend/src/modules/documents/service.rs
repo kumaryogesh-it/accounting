@@ -716,7 +716,7 @@ impl DocumentsService {
                 .subtotal
                 .unwrap_or_else(|| (tot - tax).max(Decimal::ZERO));
             let rate = if tax > Decimal::ZERO && sub > Decimal::ZERO {
-                ((tax / sub) * Decimal::from(100)).round_dp(2)
+                ((tax / sub) * Decimal::from(100)).round_dp(4)
             } else {
                 Decimal::ZERO
             };
