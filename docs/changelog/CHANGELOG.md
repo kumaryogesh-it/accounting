@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1] - AI Chat Multi-Domain Tool Selection Accuracy Fix (2026-12-29)
+
+### Fixed
+- **Word-Boundary Tool Ranking & Capacity Expansion** ([ai_chat/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/service.rs)):
+  - Raised `MAX_TOOLS_IN_REQUEST` from `32` to `64` and replaced substring matching with word-boundary / prefix-aware scoring prioritizing core finance tools and read tools (`keyword_match_count`, `select_tools_for_user`), resolving a multi-domain cutoff where `fixed_asset_list` could be pushed out of the tool window on combined tax/payroll/asset queries.
+  - Added unit test `select_tools_includes_all_domains_on_multi_topic_prompt` and verified 10/10 live cross-module accuracy against `DEMO-CO`.
+
 ## [0.26.0] - Backend Business Logic Consolidation & Zero Internal Exposure (2026-12-29)
 
 ### Changed & Hardened

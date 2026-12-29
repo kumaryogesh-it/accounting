@@ -34,7 +34,7 @@ use super::model::{
 };
 
 const MAX_TOOL_ROUNDS: usize = 6;
-const MAX_TOOLS_IN_REQUEST: usize = 32;
+const MAX_TOOLS_IN_REQUEST: usize = 64;
 
 const CORE_FINANCE_TOOLS: &[&str] = &[
     "organization_list",
@@ -931,6 +931,18 @@ fn is_read_only_permission(perm: &str) -> bool {
     perm.ends_with(":read") || perm.ends_with(":list") || perm.ends_with(":export")
 }
 
+fn keyword_match_count(tool_name: &str, prompt_words: &[&str]) -> usize {
+    tool_name
+        .split('_')
+        .filter(|part| {
+            part.len() >= 3
+                && prompt_words.iter().any(|word| {
+                    *word == *part || (part.len() >= 4 && word.starts_with(part))
+                })
+        })
+        .count()
+}
+
 fn select_tools_for_user(
     user_perms: &[String],
     ctx: &AuthContext,
@@ -939,41 +951,47 @@ fn select_tools_for_user(
 ) -> Vec<McpToolDefinition> {
     let all_tools = list_tool_definitions();
     let lower_prompt = prompt.to_ascii_lowercase();
+    let prompt_words: Vec<&str> = lower_prompt
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
     let core_set: HashSet<&'static str> = CORE_FINANCE_TOOLS.iter().copied().collect();
 
-    let mut permitted: Vec<McpToolDefinition> = all_tools
+    let mut permitted: Vec<(McpToolDefinition, u8, usize, u8)> = all_tools
         .into_iter()
-        .filter(|t| {
-            let Some(perm) = required_permission_for_tool(t.name) else {
-                return false;
-            };
+        .filter_map(|t| {
+            let perm = required_permission_for_tool(t.name)?;
             if !ctx.token_allows_scope(perm) {
-                return false;
+                return None;
             }
             if !ctx.is_super_admin && !user_perms.iter().any(|ep| ep == perm) {
-                return false;
+                return None;
             }
-            if !allow_writes && !is_read_only_permission(perm) {
-                return false;
+            let is_read = is_read_only_permission(perm);
+            if !allow_writes && !is_read {
+                return None;
             }
-            true
+            let hits = keyword_match_count(t.name, &prompt_words);
+            let is_core = core_set.contains(t.name);
+            let bucket = match (hits > 0, is_core) {
+                (true, true) => 0,
+                (true, false) => 1,
+                (false, true) => 2,
+                (false, false) => 3,
+            };
+            let read_rank = u8::from(!is_read);
+            Some((t, bucket, hits, read_rank))
         })
         .collect();
 
-    permitted.sort_by_key(|t| {
-        let is_core = core_set.contains(t.name);
-        let keyword_hit = t
-            .name
-            .split('_')
-            .any(|part| part.len() >= 3 && lower_prompt.contains(part));
-        match (keyword_hit, is_core) {
-            (true, _) => 0,
-            (false, true) => 1,
-            (false, false) => 2,
-        }
+    permitted.sort_by_key(|(_, bucket, hits, read_rank)| {
+        (*bucket, std::cmp::Reverse(*hits), *read_rank)
     });
-    permitted.truncate(MAX_TOOLS_IN_REQUEST);
     permitted
+        .into_iter()
+        .take(MAX_TOOLS_IN_REQUEST)
+        .map(|(t, _, _, _)| t)
+        .collect()
 }
 
 fn is_tool_permitted(selected: &[McpToolDefinition], name: &str) -> bool {
@@ -1138,5 +1156,35 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
         let mut out: String = s.chars().take(max_chars).collect();
         out.push_str("...[truncated]");
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_tools_for_user;
+    use crate::common::context::{AuthContext, SourceInterface};
+    use uuid::Uuid;
+
+    #[test]
+    fn select_tools_includes_all_domains_on_multi_topic_prompt() {
+        let ctx = AuthContext {
+            user_id: Uuid::new_v4(),
+            tenant_id: Uuid::new_v4(),
+            email: "tester@ledgerai.io".to_string(),
+            is_super_admin: true,
+            source_interface: SourceInterface::Web,
+            mcp_token_id: None,
+            mcp_client_name: None,
+            token_scopes: None,
+            allowed_organization_ids: None,
+            ip_address: None,
+            request_id: None,
+        };
+        let prompt = "How many active tax codes do we have, what was our latest payroll run number and net payout amount, and what is our fixed asset purchase cost, accumulated depreciation, and net book value?";
+        let tools = select_tools_for_user(&[], &ctx, true, prompt);
+        let names: Vec<&str> = tools.iter().map(|t| t.name).collect();
+        assert!(names.contains(&"tax_code_list"), "missing tax_code_list");
+        assert!(names.contains(&"payroll_run_list"), "missing payroll_run_list");
+        assert!(names.contains(&"fixed_asset_list"), "missing fixed_asset_list");
     }
 }
