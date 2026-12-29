@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use axum::http::Method;
@@ -23,14 +23,15 @@ use crate::mcp::{
 };
 use crate::modules::{
     audit::{model::AuditEvent, service::AuditService},
+    documents::{model::UploadDocumentRequest, service::DocumentsService},
     organizations::model::Organization,
     rbac::service::RbacService,
 };
 
 use super::model::{
-    AiActionSummary, AiActionTrace, AiChatConfigView, AiChatMessageRow, AiChatMessageView,
-    AiChatSession, AiChatSessionDetail, AiModelOption, AiProviderConfigRow, AiStarterPrompt,
-    SendAiChatRequest, SendAiChatResponse, UpdateAiConfigRequest,
+    AiActionSummary, AiActionTrace, AiChatAttachmentView, AiChatConfigView, AiChatMessageRow,
+    AiChatMessageView, AiChatSession, AiChatSessionDetail, AiModelOption, AiProviderConfigRow,
+    AiStarterPrompt, SendAiChatRequest, SendAiChatResponse, UpdateAiConfigRequest,
 };
 
 const MAX_TOOL_ROUNDS: usize = 6;
@@ -83,6 +84,13 @@ const CORE_FINANCE_TOOLS: &[&str] = &[
     "inventory_valuation_get",
     "payroll_run_list",
     "fixed_asset_list",
+    "document_list",
+    "document_get",
+    "document_ocr_process",
+    "document_extract_fields",
+    "document_create_bill",
+    "expense_claim_list",
+    "expense_claim_create",
     "audit_health_check",
     "integration_list",
 ];
@@ -401,7 +409,15 @@ impl AiChatService {
         .fetch_all(pool)
         .await?;
 
-        let messages = raw_messages.into_iter().map(row_to_message_view).collect();
+        let mut attachments_by_msg =
+            fetch_session_attachments_map(pool, ctx.tenant_id, org_id, session.id).await?;
+        let messages = raw_messages
+            .into_iter()
+            .map(|row| {
+                let atts = attachments_by_msg.remove(&row.id).unwrap_or_default();
+                row_to_message_view(row, atts)
+            })
+            .collect();
         Ok(AiChatSessionDetail { session, messages })
     }
 
@@ -441,9 +457,22 @@ impl AiChatService {
         req: SendAiChatRequest,
     ) -> Result<SendAiChatResponse, AppError> {
         req.validate()
-            .map_err(|e| AppError::Validation(format!("Invalid chat message: {}", e)))?;
+            .map_err(|e| AppError::Validation(format!("Invalid chat request: {}", e)))?;
         RbacService::require_permission(pool, ctx, Some(org_id), "ai:chat").await?;
         let org = Self::ensure_org(pool, ctx, org_id).await?;
+
+        let has_attachment_upload = req.attachment.is_some();
+        let ref_doc_ids = req.attachment_document_ids.clone().unwrap_or_default();
+        if req.message.trim().is_empty() && !has_attachment_upload && ref_doc_ids.is_empty() {
+            return Err(AppError::Validation(
+                "Please enter a message or attach a document.".to_string(),
+            ));
+        }
+        let user_prompt_text = if req.message.trim().is_empty() {
+            "Please analyze the attached financial document, summarize its extracted accounting fields and line items, and let me know if it is ready to push into the system.".to_string()
+        } else {
+            req.message.trim().to_string()
+        };
 
         let cfg_row = sqlx::query_as::<_, AiProviderConfigRow>(
             r#"
@@ -498,7 +527,14 @@ impl AiChatService {
             .await?
             .ok_or_else(|| AppError::NotFound("AI chat session not found".to_string()))?
         } else {
-            let title = derive_session_title(&req.message);
+            let title_seed = if !req.message.trim().is_empty() {
+                req.message.trim().to_string()
+            } else if let Some(att) = req.attachment.as_ref() {
+                format!("Document: {}", att.file_name)
+            } else {
+                "Document Review".to_string()
+            };
+            let title = derive_session_title(&title_seed);
             sqlx::query_as::<_, AiChatSession>(
                 r#"
                 INSERT INTO ai_chat_sessions (tenant_id, organization_id, user_id, title, model)
@@ -514,6 +550,36 @@ impl AiChatService {
             .fetch_one(pool)
             .await?
         };
+
+        // Upload & OCR-process any new chat attachment using the centralized DocumentsService
+        let mut turn_doc_ids: Vec<Uuid> = Vec::new();
+        if let Some(att) = req.attachment {
+            att.validate()
+                .map_err(|e| AppError::Validation(format!("Invalid attachment: {}", e)))?;
+            let uploaded = DocumentsService::upload_document(
+                pool,
+                config,
+                ctx,
+                org_id,
+                UploadDocumentRequest {
+                    file_name: att.file_name,
+                    mime_type: att.mime_type,
+                    content_base64: att.content_base64,
+                    category: att
+                        .category
+                        .or_else(|| Some("supplier_invoice".to_string())),
+                    auto_process: Some(true),
+                },
+            )
+            .await?;
+            turn_doc_ids.push(uploaded.document.id);
+        }
+        for existing_doc_id in ref_doc_ids {
+            if !turn_doc_ids.contains(&existing_doc_id) {
+                let _ = DocumentsService::get_document(pool, ctx, org_id, existing_doc_id).await?;
+                turn_doc_ids.push(existing_doc_id);
+            }
+        }
 
         let history = sqlx::query_as::<_, AiChatMessageRow>(
             r#"
@@ -545,13 +611,59 @@ impl AiChatService {
         .bind(session.id)
         .bind(ctx.tenant_id)
         .bind(org_id)
-        .bind(req.message.trim())
+        .bind(&user_prompt_text)
         .bind(&model)
         .fetch_one(pool)
         .await?;
 
+        for doc_id in &turn_doc_ids {
+            sqlx::query(
+                r#"
+                INSERT INTO ai_chat_attachments (
+                    session_id, message_id, document_id, tenant_id, organization_id
+                )
+                VALUES ($1, $2, $3, $4, $5)
+                ON CONFLICT (message_id, document_id) DO NOTHING
+                "#,
+            )
+            .bind(session.id)
+            .bind(user_msg_row.id)
+            .bind(doc_id)
+            .bind(ctx.tenant_id)
+            .bind(org_id)
+            .execute(pool)
+            .await?;
+        }
+
+        // Gather all attached documents across the conversation so follow-up commands ("push it into our system")
+        // have immediate access to the document ID, OCR text, and extracted accounting fields.
+        let session_doc_ids: Vec<Uuid> = sqlx::query_scalar(
+            r#"
+            SELECT document_id
+            FROM ai_chat_attachments
+            WHERE session_id = $1 AND tenant_id = $2 AND organization_id = $3
+            ORDER BY created_at DESC
+            LIMIT 5
+            "#,
+        )
+        .bind(session.id)
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_all(pool)
+        .await?;
+
+        let attachment_context =
+            build_attachment_context_for_llm(pool, ctx, org_id, &session_doc_ids).await;
+
+        let tool_query_seed = if session_doc_ids.is_empty() {
+            user_prompt_text.clone()
+        } else {
+            format!("{} document bill attachment ocr", user_prompt_text)
+        };
+
         let user_perms = RbacService::get_effective_permissions(pool, ctx, Some(org_id)).await?;
-        let selected_tools = select_tools_for_user(&user_perms, ctx, allow_writes, &req.message);
+        let selected_tools =
+            select_tools_for_user(&user_perms, ctx, allow_writes, &tool_query_seed);
         let openai_tools: Vec<Value> = selected_tools
             .iter()
             .map(mcp_tool_to_openai_schema)
@@ -562,6 +674,7 @@ impl AiChatService {
             ctx,
             allow_writes,
             voice_mode,
+            !session_doc_ids.is_empty(),
             cfg_row.as_ref().and_then(|r| r.custom_system_prompt.as_deref()),
         );
 
@@ -577,9 +690,14 @@ impl AiChatService {
                 }));
             }
         }
+        let llm_user_content = if let Some(att_ctx) = attachment_context {
+            format!("{}\n\n{}", user_prompt_text, att_ctx)
+        } else {
+            user_prompt_text.clone()
+        };
         messages_payload.push(json!({
             "role": "user",
-            "content": req.message.trim()
+            "content": llm_user_content
         }));
 
         let mut actions_executed: Vec<AiActionTrace> = Vec::new();
@@ -760,10 +878,16 @@ impl AiChatService {
         let actions_summary: Vec<AiActionSummary> =
             actions_executed.iter().map(summarize_action).collect();
 
+        let mut attachments_by_msg =
+            fetch_session_attachments_map(pool, ctx.tenant_id, org_id, session.id).await?;
+        let user_atts = attachments_by_msg
+            .remove(&user_msg_row.id)
+            .unwrap_or_default();
+
         Ok(SendAiChatResponse {
             session,
-            user_message: row_to_message_view(user_msg_row),
-            assistant_message: row_to_message_view(assistant_msg_row),
+            user_message: row_to_message_view(user_msg_row, user_atts),
+            assistant_message: row_to_message_view(assistant_msg_row, Vec::new()),
             actions_summary,
             mutations_performed,
             model,
@@ -841,7 +965,155 @@ impl AiChatService {
     }
 }
 
-fn row_to_message_view(row: AiChatMessageRow) -> AiChatMessageView {
+#[derive(sqlx::FromRow)]
+struct SessionAttachmentRow {
+    message_id: Uuid,
+    document_id: Uuid,
+    file_name: String,
+    mime_type: String,
+    file_size: i64,
+    ocr_status: String,
+    linked_bill_id: Option<Uuid>,
+    duplicate_bill_id: Option<Uuid>,
+    supplier_name: Option<String>,
+    invoice_number: Option<String>,
+    currency_code: Option<String>,
+    total_amount: Option<Decimal>,
+}
+
+async fn fetch_session_attachments_map(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    org_id: Uuid,
+    session_id: Uuid,
+) -> Result<HashMap<Uuid, Vec<AiChatAttachmentView>>, AppError> {
+    let rows = sqlx::query_as::<_, SessionAttachmentRow>(
+        r#"
+        SELECT a.message_id, d.id AS document_id, d.file_name, d.mime_type, d.file_size,
+               d.ocr_status, d.linked_bill_id, d.duplicate_bill_id,
+               e.supplier_name, e.invoice_number, e.currency_code, e.total_amount
+        FROM ai_chat_attachments a
+        JOIN documents d
+          ON d.id = a.document_id AND d.tenant_id = a.tenant_id AND d.organization_id = a.organization_id
+        LEFT JOIN document_extractions e
+          ON e.document_id = d.id AND e.tenant_id = d.tenant_id AND e.organization_id = d.organization_id
+        WHERE a.session_id = $1 AND a.tenant_id = $2 AND a.organization_id = $3
+        ORDER BY a.created_at ASC
+        "#,
+    )
+    .bind(session_id)
+    .bind(tenant_id)
+    .bind(org_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut map: HashMap<Uuid, Vec<AiChatAttachmentView>> = HashMap::new();
+    for r in rows {
+        map.entry(r.message_id)
+            .or_default()
+            .push(AiChatAttachmentView {
+                document_id: r.document_id,
+                file_name: r.file_name,
+                mime_type: r.mime_type,
+                file_size: r.file_size,
+                ocr_status: r.ocr_status,
+                supplier_name: r.supplier_name,
+                invoice_number: r.invoice_number,
+                currency_code: r.currency_code,
+                total_amount: r.total_amount,
+                linked_bill_id: r.linked_bill_id,
+                duplicate_bill_id: r.duplicate_bill_id,
+            });
+    }
+    Ok(map)
+}
+
+async fn build_attachment_context_for_llm(
+    pool: &PgPool,
+    ctx: &AuthContext,
+    org_id: Uuid,
+    doc_ids: &[Uuid],
+) -> Option<String> {
+    if doc_ids.is_empty() {
+        return None;
+    }
+    let mut blocks = Vec::new();
+    let mut seen = HashSet::new();
+    for (idx, doc_id) in doc_ids.iter().enumerate() {
+        if !seen.insert(*doc_id) {
+            continue;
+        }
+        if let Ok(detail) = DocumentsService::get_document(pool, ctx, org_id, *doc_id).await {
+            let d = detail.document;
+            let ext_json = detail
+                .extraction
+                .as_ref()
+                .map(|e| {
+                    json!({
+                        "supplier_name": e.supplier_name,
+                        "supplier_tax_id": e.supplier_tax_id,
+                        "invoice_number": e.invoice_number,
+                        "issue_date": e.issue_date,
+                        "due_date": e.due_date,
+                        "currency_code": e.currency_code,
+                        "subtotal": e.subtotal,
+                        "tax_total": e.tax_total,
+                        "total_amount": e.total_amount,
+                        "line_items": e.line_items_json,
+                        "validation_warnings": e.validation_warnings,
+                    })
+                })
+                .unwrap_or_else(|| json!(null));
+            let ocr_excerpt = d
+                .extracted_text
+                .as_deref()
+                .map(|t| truncate_str(t, 2400))
+                .unwrap_or_default();
+            let tag = if idx == 0 {
+                "LATEST ATTACHMENT"
+            } else {
+                "EARLIER ATTACHMENT IN SESSION"
+            };
+            blocks.push(format!(
+                "[{tag}]\n\
+                 document_id: {doc_id}\n\
+                 file_name: {file_name}\n\
+                 ocr_status: {ocr_status}\n\
+                 linked_bill_id: {linked}\n\
+                 duplicate_bill_id: {dup}\n\
+                 extracted_fields: {ext}\n\
+                 ocr_text_excerpt:\n{excerpt}",
+                tag = tag,
+                doc_id = d.id,
+                file_name = d.file_name,
+                ocr_status = d.ocr_status,
+                linked = d
+                    .linked_bill_id
+                    .map(|u| u.to_string())
+                    .unwrap_or_else(|| "none".to_string()),
+                dup = d
+                    .duplicate_bill_id
+                    .map(|u| u.to_string())
+                    .unwrap_or_else(|| "none".to_string()),
+                ext = ext_json,
+                excerpt = ocr_excerpt,
+            ));
+        }
+    }
+    if blocks.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "=== ATTACHED DOCUMENTS CONTEXT ===\n{}\n=== END ATTACHED DOCUMENTS ===",
+            blocks.join("\n\n")
+        ))
+    }
+}
+
+fn row_to_message_view(
+    row: AiChatMessageRow,
+    attachments: Vec<AiChatAttachmentView>,
+) -> AiChatMessageView {
     let traces: Vec<AiActionTrace> =
         serde_json::from_value(row.actions_executed).unwrap_or_default();
     let actions_summary = traces.iter().map(summarize_action).collect();
@@ -857,6 +1129,7 @@ fn row_to_message_view(row: AiChatMessageRow) -> AiChatMessageView {
         content: row.content,
         spoken_summary,
         actions_summary,
+        attachments,
         model: row.model,
         created_at: row.created_at,
     }
@@ -974,6 +1247,13 @@ fn summarize_action(trace: &AiActionTrace) -> AiActionSummary {
         "inventory_item_list" | "inventory_valuation_get" => "Checked Inventory".to_string(),
         "payroll_run_list" => "Checked Payroll Runs".to_string(),
         "fixed_asset_list" => "Checked Fixed Assets".to_string(),
+        "document_list" => "Listed Uploaded Documents".to_string(),
+        "document_get" => "Inspected Attached Document".to_string(),
+        "document_ocr_process" => "Processed Document OCR".to_string(),
+        "document_extract_fields" => "Updated Extracted Bill Fields".to_string(),
+        "document_create_bill" => "Created Draft Supplier Bill from Attachment".to_string(),
+        "expense_claim_list" => "Checked Expense Claims".to_string(),
+        "expense_claim_create" => "Created Expense Claim".to_string(),
         "audit_health_check" => "Ran Audit Health Check".to_string(),
         "integration_list" => "Checked Connected Integrations".to_string(),
         other => other
@@ -1119,6 +1399,7 @@ fn build_system_prompt(
     ctx: &AuthContext,
     allow_writes: bool,
     voice_mode: bool,
+    has_attachments: bool,
     custom_prompt: Option<&str>,
 ) -> String {
     let mode_line = if allow_writes {
@@ -1148,6 +1429,10 @@ fn build_system_prompt(
         today = today,
         mode = mode_line
     );
+
+    if has_attachments {
+        prompt.push_str("\n\nAttached Financial Documents Instructions:\nThe conversation contains OCR-processed financial document(s) under ATTACHED DOCUMENTS CONTEXT.\n- When the user asks about an attachment, cite the extracted supplier, invoice/bill number, dates, currency, line items, tax, totals, and any duplicate or validation warnings clearly without exposing internal database IDs or internal tool names.\n- When the user asks to push, import, save, or create a bill or expense from an attachment, verify whether linked_bill_id is already set; if not linked and Ask & Act mode is enabled, use document_create_bill with that document's document_id (setting auto_create_supplier: true unless a matching supplier exists) or the requested booking tool, then report the resulting draft bill number and total.");
+    }
 
     if voice_mode {
         prompt.push_str("\n\nVoice Mode Active:\nBegin your response with a concise, natural 2-4 sentence spoken executive summary stating the exact key figures or action outcome clearly before any supporting tables or bullet details.");

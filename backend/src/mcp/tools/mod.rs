@@ -820,6 +820,8 @@ pub async fn call_tool(
                     model: args.model,
                     execute_actions: args.execute_actions,
                     voice_mode: None,
+                    attachment: None,
+                    attachment_document_ids: None,
                 },
             ))
             .await?;

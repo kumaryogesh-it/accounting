@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.28.0] - AI Chat Document Attachments, OCR Q&A & Push-to-Bill Execution (2026-12-29)
+
+### Added
+- **Migration `0029_ai_chat_attachments.sql` & Backend Chat Attachment Engine** ([ai_chat/model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/model.rs), [ai_chat/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/service.rs)):
+  - Added `ai_chat_attachments` table linking uploaded `documents` cleanly to chat messages and sessions with tenant/organization isolation.
+  - Wired `DocumentsService::upload_document` (`auto_process: true`) directly into `AiChatService::send_message`, feeding OCR text, extracted fields, line items, duplicate alerts, and document tools (`document_get`, `document_create_bill`, `document_ocr_process`, `document_extract_fields`, `expense_claim_create`) into the AI conversation so users can ask questions about attachments or ask the assistant to push them into Accounts Payable as draft bills.
+- **Frontend Attachment Picker, Drag-and-Drop & Status Cards** ([AiChatPanel.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/AiChatPanel.tsx), [utils/file.ts](file:///Users/tekhne/web/accounting/frontend/src/utils/file.ts)):
+  - Added composer paperclip upload button, drag-and-drop overlay, `Summarize` / `Push to Bill` quick chips, and sanitized attachment badges (`OCR Ready`, `Duplicate?`, `Pushed to Bill`) on conversation bubbles.
+- **Tests**: Added backend integration test `test_ai_chat_attachment_ocr_qa_and_push_to_bill_e2e` in [ai_chat_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/ai_chat_tests.rs) and frontend test in [AiAssistantPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AiAssistantPage.test.tsx).
+
 ## [0.27.0] - AI Financial Assistant Voice Mode (2026-12-29)
 
 ### Added

@@ -7,15 +7,19 @@ import {
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
   MessageSquarePlus,
   Mic,
   MicOff,
+  Paperclip,
   Send,
   Settings2,
   Shield,
   Sparkles,
   Square,
   Trash2,
+  Upload,
   Volume2,
   Wrench,
   X,
@@ -26,9 +30,12 @@ import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import { useI18n } from "../hooks/useI18n";
 import { useVoiceChat } from "../hooks/useVoiceChat";
+import { fileToBase64, formatFileSize } from "../utils/file";
 import type {
   AiActionSummary,
+  AiChatAttachment,
   AiChatMessage,
+  ChatAttachmentUpload,
   SendAiChatResponse,
 } from "../types/api";
 import {
@@ -244,6 +251,79 @@ function ActionSummaryList({ actions }: { actions: AiActionSummary[] }) {
   );
 }
 
+interface PendingAttachment extends ChatAttachmentUpload {
+  file_size: number;
+}
+
+const MAX_CHAT_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+const ALLOWED_CHAT_ATTACHMENT_EXTS = new Set([
+  "pdf",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "tif",
+  "tiff",
+  "heic",
+  "txt",
+  "csv",
+  "json",
+]);
+
+function AttachmentChip({
+  att,
+  inUserBubble = false,
+}: {
+  att: AiChatAttachment;
+  inUserBubble?: boolean;
+}) {
+  const isImage = att.mime_type.startsWith("image/");
+  return (
+    <div
+      className={`rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-3 ${
+        inUserBubble
+          ? "bg-white/15 border-white/25 text-white"
+          : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-primary)]"
+      }`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+            inUserBubble ? "bg-white/20 text-white" : "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
+          }`}
+        >
+          {isImage ? <ImageIcon className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+        </div>
+        <div className="min-w-0">
+          <div className="font-medium truncate">{att.file_name}</div>
+          <div className={`text-[11px] truncate ${inUserBubble ? "text-white/80" : "text-[var(--text-muted)]"}`}>
+            {formatFileSize(att.file_size)}
+            {att.supplier_name ? ` • ${att.supplier_name}` : ""}
+            {att.total_amount ? ` • ${att.total_amount} ${att.currency_code ?? ""}` : ""}
+          </div>
+        </div>
+      </div>
+      <Badge
+        variant={
+          att.linked_bill_id
+            ? "success"
+            : att.duplicate_bill_id
+            ? "warning"
+            : "neutral"
+        }
+      >
+        {att.linked_bill_id
+          ? "Pushed to Bill"
+          : att.duplicate_bill_id
+          ? "Duplicate?"
+          : att.ocr_status === "extracted" || att.ocr_status === "processed"
+          ? "OCR Ready"
+          : att.ocr_status}
+      </Badge>
+    </div>
+  );
+}
+
 export function AiChatPanel({
   mode = "page",
   onClose,
@@ -266,6 +346,10 @@ export function AiChatPanel({
   const [voiceMode, setVoiceMode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<string | null>(null);
+  const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(null);
+  const [optimisticAttachment, setOptimisticAttachment] = useState<AiChatAttachment | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     speechSupported,
@@ -338,11 +422,18 @@ export function AiChatPanel({
         role: "user",
         content: optimisticUserMsg,
         actions_summary: [],
+        attachments: optimisticAttachment ? [optimisticAttachment] : [],
         model: selectedModel || null,
         created_at: new Date().toISOString(),
       },
     ];
-  }, [sessionDetail?.messages, optimisticUserMsg, selectedSessionId, selectedModel]);
+  }, [
+    sessionDetail?.messages,
+    optimisticUserMsg,
+    optimisticAttachment,
+    selectedSessionId,
+    selectedModel,
+  ]);
 
   useEffect(() => {
     if (typeof messagesEndRef.current?.scrollIntoView === "function") {
@@ -351,21 +442,45 @@ export function AiChatPanel({
   }, [visibleMessages.length]);
 
   const sendMutation = useMutation({
-    mutationFn: (payload: { message: string }) =>
+    mutationFn: (payload: { message: string; attachment?: PendingAttachment | null }) =>
       api.sendAiChat(activeOrgId!, {
         session_id: selectedSessionId ?? undefined,
         message: payload.message,
         model: selectedModel || undefined,
         execute_actions: executeActions,
         voice_mode: voiceMode,
+        ...(payload.attachment
+          ? {
+              attachment: {
+                file_name: payload.attachment.file_name,
+                mime_type: payload.attachment.mime_type,
+                content_base64: payload.attachment.content_base64,
+                category: payload.attachment.category,
+              },
+            }
+          : {}),
       }),
-    onMutate: ({ message }) => {
+    onMutate: ({ message, attachment }) => {
       setErrorMessage(null);
-      setOptimisticUserMsg(message);
+      setOptimisticUserMsg(
+        message.trim() ||
+          `Attached ${attachment?.file_name ?? "document"} for review.`
+      );
+      if (attachment) {
+        setOptimisticAttachment({
+          document_id: "pending",
+          file_name: attachment.file_name,
+          mime_type: attachment.mime_type ?? "application/octet-stream",
+          file_size: attachment.file_size,
+          ocr_status: "processing",
+        });
+      }
       setDraft("");
+      setPendingAttachment(null);
     },
     onSuccess: (res: SendAiChatResponse) => {
       setOptimisticUserMsg(null);
+      setOptimisticAttachment(null);
       setSelectedSessionId(res.session.id);
       void queryClient.invalidateQueries({ queryKey: ["ai-sessions", activeOrgId] });
       void queryClient.invalidateQueries({
@@ -376,7 +491,7 @@ export function AiChatPanel({
           res.assistant_message.spoken_summary?.trim() || res.assistant_message.content;
         speak(narration, res.assistant_message.id);
       }
-      if (res.mutations_performed) {
+      if (res.mutations_performed || (res.user_message.attachments?.length ?? 0) > 0) {
         void queryClient.invalidateQueries({
           predicate: (q) => {
             const k = String(q.queryKey[0] ?? "");
@@ -387,7 +502,11 @@ export function AiChatPanel({
     },
     onError: (err, vars) => {
       setOptimisticUserMsg(null);
+      setOptimisticAttachment(null);
       setDraft(vars.message);
+      if (vars.attachment) {
+        setPendingAttachment(vars.attachment);
+      }
       setErrorMessage(
         err instanceof ApiError ? err.message : "Unable to reach AI Financial Assistant"
       );
@@ -431,11 +550,40 @@ export function AiChatPanel({
   const modelOptions = aiConfig?.available_models ?? [];
   const starterPrompts = aiConfig?.starter_prompts ?? [];
 
+  const handleAttachFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setErrorMessage(null);
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!ALLOWED_CHAT_ATTACHMENT_EXTS.has(ext)) {
+      setErrorMessage(
+        `Unsupported attachment format '.${ext || "unknown"}'. Supported: PDF, PNG, JPG, WEBP, TIFF, TXT, CSV, JSON.`
+      );
+      return;
+    }
+    if (file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+      setErrorMessage("Attachment exceeds the 15 MB limit.");
+      return;
+    }
+    try {
+      const content_base64 = await fileToBase64(file);
+      setPendingAttachment({
+        file_name: file.name,
+        mime_type: file.type || undefined,
+        content_base64,
+        category: "supplier_invoice",
+        file_size: file.size,
+      });
+    } catch {
+      setErrorMessage("Unable to read the selected attachment file.");
+    }
+  };
+
   const handleSend = (text?: string) => {
     const content = (text ?? draft).trim();
-    if (!content || !activeOrgId || sendMutation.isPending) return;
+    const att = text === undefined ? pendingAttachment : null;
+    if ((!content && !att) || !activeOrgId || sendMutation.isPending) return;
     stopSpeaking();
-    sendMutation.mutate({ message: content });
+    sendMutation.mutate({ message: content, attachment: att });
   };
 
   const handleToggleVoiceMode = () => {
@@ -565,7 +713,34 @@ export function AiChatPanel({
       )}
 
       {/* Main Gemini-Style Conversation Pane */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div
+        className="flex-1 flex flex-col min-w-0 relative"
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDraggingFile) setIsDraggingFile(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setIsDraggingFile(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingFile(false);
+          const dropped = e.dataTransfer?.files?.[0];
+          void handleAttachFile(dropped);
+        }}
+      >
+        {isDraggingFile && (
+          <div className="absolute inset-2 z-20 rounded-2xl border-2 border-dashed border-brand-500 bg-brand-50/90 dark:bg-brand-950/85 backdrop-blur-xs flex flex-col items-center justify-center gap-2 pointer-events-none">
+            <Upload className="w-8 h-8 text-brand-600 dark:text-brand-300" />
+            <div className="text-sm font-semibold text-brand-800 dark:text-brand-200">
+              Drop bill, invoice, or receipt to attach
+            </div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              Supports PDF, PNG, JPG, WEBP, TXT, CSV, JSON (OCR runs automatically on backend)
+            </div>
+          </div>
+        )}
         {/* Top Controls Bar */}
         <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 bg-[var(--bg-surface)]">
           <div className="flex items-center gap-2 min-w-0">
@@ -743,7 +918,16 @@ export function AiChatPanel({
                       }`}
                     >
                       {isUser ? (
-                        <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                        <div className="space-y-2">
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <div className="space-y-1.5">
+                              {msg.attachments.map((att) => (
+                                <AttachmentChip key={att.document_id} att={att} inUserBubble />
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                        </div>
                       ) : (
                         <>
                           <FormattedAssistantText content={msg.content} />
@@ -861,6 +1045,61 @@ export function AiChatPanel({
             </div>
           )}
 
+          {pendingAttachment && (
+            <div className="max-w-3xl mx-auto rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/60 dark:bg-brand-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Paperclip className="w-4 h-4 text-brand-600 dark:text-brand-300 shrink-0" />
+                <span className="font-medium text-[var(--text-primary)] truncate">
+                  {pendingAttachment.file_name}
+                </span>
+                <span className="text-[var(--text-muted)] shrink-0">
+                  ({formatFileSize(pendingAttachment.file_size)})
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft("What are the vendor, line items, tax, and total on this attachment?")
+                  }
+                  className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  Summarize
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft("Push this attached bill into our system as a draft supplier bill.")
+                  }
+                  className="px-2 py-1 rounded-md border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:brightness-95"
+                >
+                  Push to Bill
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove attachment"
+                  onClick={() => setPendingAttachment(null)}
+                  className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-rose-500"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            aria-label="Upload attachment file"
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff,.heic,.txt,.csv,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              void handleAttachFile(file);
+              e.target.value = "";
+            }}
+          />
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -868,6 +1107,16 @@ export function AiChatPanel({
             }}
             className="max-w-3xl mx-auto flex items-end gap-2"
           >
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={sendMutation.isPending}
+              aria-label="Attach bill or receipt"
+              title="Attach invoice, bill, or receipt (PDF, PNG, JPG, TXT, CSV, JSON)"
+              className="h-[44px] w-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] inline-flex items-center justify-center transition-colors shrink-0 disabled:opacity-50"
+            >
+              <Paperclip className="w-4 h-4" />
+            </button>
             <Textarea
               rows={2}
               value={draft}
@@ -879,9 +1128,11 @@ export function AiChatPanel({
                 }
               }}
               placeholder={
-                voiceMode
+                pendingAttachment
+                  ? `Ask about ${pendingAttachment.file_name} or tell me to push it into the system...`
+                  : voiceMode
                   ? "Voice Mode active — tap the mic to speak, or type your question..."
-                  : "Ask about revenue, Balance Sheet, overdue bills, tax, or tell me to create an invoice, customer, or journal..."
+                  : "Ask about revenue, Balance Sheet, overdue bills, tax, or attach a bill..."
               }
               className="flex-1 resize-none min-h-[44px] max-h-36"
             />
@@ -909,7 +1160,7 @@ export function AiChatPanel({
             <Button
               type="submit"
               loading={sendMutation.isPending}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() && !pendingAttachment}
               icon={<Send className="w-4 h-4" />}
               aria-label="Send message"
             >

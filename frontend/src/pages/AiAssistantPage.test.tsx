@@ -440,4 +440,219 @@ describe("AiAssistantPage", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("attaches a bill file, sends base64 payload, and displays Pushed to Bill card", async () => {
+    setStoredTokens("tok", "ref");
+    vi.restoreAllMocks();
+    vi.spyOn(api, "me").mockResolvedValue({
+      user: {
+        id: "u1",
+        email: "admin@acme.com",
+        full_name: "Admin",
+        preferred_language: "en",
+        is_active: true,
+        is_super_admin: false,
+        last_login_at: null,
+        created_at: new Date().toISOString(),
+      },
+      tenant: {
+        id: "t1",
+        name: "Acme",
+        slug: "acme",
+        status: "active",
+        plan: "standard",
+        settings: {},
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      permissions: ["organization:list", "ai:chat", "ai:manage"],
+      available_tenants: [],
+    });
+    vi.spyOn(api, "listAllOrganizations").mockResolvedValue({
+      items: [
+        {
+          id: "o1",
+          tenant_id: "t1",
+          name: "Acme US",
+          code: "ACME",
+          legal_name: "Acme US LLC",
+          tax_id: null,
+          country_code: "US",
+          functional_currency: "USD",
+          status: "active",
+          archived_at: null,
+          created_by: "u1",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      page: 1,
+      per_page: 25,
+      total: 1,
+    });
+    vi.spyOn(api, "getAiConfig").mockResolvedValue({
+      organization_id: "o1",
+      assistant_ready: true,
+      default_model: "openrouter/free",
+      temperature: "0.20",
+      max_tokens: 2048,
+      allow_tool_execution: true,
+      custom_system_prompt: null,
+      available_models: [
+        {
+          id: "openrouter/free",
+          label: "Auto Financial Copilot (Standard)",
+          recommended_for: "Balanced analysis",
+        },
+      ],
+      starter_prompts: [],
+      updated_at: null,
+    });
+    vi.spyOn(api, "listAiSessions").mockResolvedValue([]);
+    vi.spyOn(api, "getAiSession").mockResolvedValue({
+      session: {
+        id: "sess-att",
+        tenant_id: "t1",
+        organization_id: "o1",
+        user_id: "u1",
+        title: "Push attached bill",
+        model: "openrouter/free",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      messages: [
+        {
+          id: "ma1",
+          session_id: "sess-att",
+          role: "user",
+          content: "Push this attached bill into our system as a draft supplier bill.",
+          actions_summary: [],
+          attachments: [
+            {
+              document_id: "doc-1",
+              file_name: "vendor_invoice.txt",
+              mime_type: "text/plain",
+              file_size: 245,
+              ocr_status: "converted_to_bill",
+              supplier_name: "Northstar Cloud",
+              invoice_number: "INV-AT-1",
+              currency_code: "USD",
+              total_amount: "660.00",
+              linked_bill_id: "bill-1",
+              duplicate_bill_id: null,
+            },
+          ],
+          model: "openrouter/free",
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: "ma2",
+          session_id: "sess-att",
+          role: "assistant",
+          content: "Created draft bill BILL-2026-00012 for $660.00 USD.",
+          spoken_summary: "Created draft bill BILL-2026-00012 for $660.00 USD.",
+          actions_summary: [
+            { action: "Created Draft Supplier Bill from Attachment", success: true },
+          ],
+          model: "openrouter/free",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+    const sendSpy = vi.spyOn(api, "sendAiChat").mockResolvedValue({
+      session: {
+        id: "sess-att",
+        tenant_id: "t1",
+        organization_id: "o1",
+        user_id: "u1",
+        title: "Push attached bill",
+        model: "openrouter/free",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      user_message: {
+        id: "ma1",
+        session_id: "sess-att",
+        role: "user",
+        content: "Push this attached bill into our system as a draft supplier bill.",
+        actions_summary: [],
+        attachments: [
+          {
+            document_id: "doc-1",
+            file_name: "vendor_invoice.txt",
+            mime_type: "text/plain",
+            file_size: 245,
+            ocr_status: "converted_to_bill",
+            supplier_name: "Northstar Cloud",
+            invoice_number: "INV-AT-1",
+            currency_code: "USD",
+            total_amount: "660.00",
+            linked_bill_id: "bill-1",
+            duplicate_bill_id: null,
+          },
+        ],
+        model: "openrouter/free",
+        created_at: new Date().toISOString(),
+      },
+      assistant_message: {
+        id: "ma2",
+        session_id: "sess-att",
+        role: "assistant",
+        content: "Created draft bill BILL-2026-00012 for $660.00 USD.",
+        spoken_summary: "Created draft bill BILL-2026-00012 for $660.00 USD.",
+        actions_summary: [
+          { action: "Created Draft Supplier Bill from Attachment", success: true },
+        ],
+        model: "openrouter/free",
+        created_at: new Date().toISOString(),
+      },
+      actions_summary: [
+        { action: "Created Draft Supplier Bill from Attachment", success: true },
+      ],
+      mutations_performed: true,
+      model: "openrouter/free",
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <I18nProvider>
+          <AuthProvider>
+            <ActiveOrgProvider>
+              <MemoryRouter>
+                <AiAssistantPage />
+              </MemoryRouter>
+            </ActiveOrgProvider>
+          </AuthProvider>
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+
+    const fileInput = await screen.findByLabelText("Upload attachment file");
+    const sampleFile = new File(["Vendor: Northstar Cloud\nTotal: $660.00"], "vendor_invoice.txt", {
+      type: "text/plain",
+    });
+    fireEvent.change(fileInput, { target: { files: [sampleFile] } });
+
+    expect(await screen.findByText("vendor_invoice.txt")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Push to Bill" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() =>
+      expect(sendSpy).toHaveBeenCalledWith(
+        "o1",
+        expect.objectContaining({
+          message: "Push this attached bill into our system as a draft supplier bill.",
+          attachment: expect.objectContaining({
+            file_name: "vendor_invoice.txt",
+            mime_type: "text/plain",
+            category: "supplier_invoice",
+          }),
+        })
+      )
+    );
+
+    expect(await screen.findByText("Pushed to Bill")).toBeInTheDocument();
+    expect(await screen.findByText(/Created draft bill BILL-2026-00012/)).toBeInTheDocument();
+  });
 });

@@ -27,9 +27,9 @@ use crate::modules::{
         UpdateCustomerRequest, UpdateInvoiceRequest,
     },
     ai_chat::model::{
-        AiActionSummary, AiChatConfigView, AiChatMessageView, AiChatSession,
-        AiChatSessionDetail, AiModelOption, AiStarterPrompt, SendAiChatRequest,
-        SendAiChatResponse, UpdateAiConfigRequest,
+        AiActionSummary, AiChatAttachmentView, AiChatConfigView, AiChatMessageView,
+        AiChatSession, AiChatSessionDetail, AiModelOption, AiStarterPrompt,
+        ChatAttachmentUpload, SendAiChatRequest, SendAiChatResponse, UpdateAiConfigRequest,
     },
     audit::model::{
         AuditControlCheck, AuditFinding, AuditLog, AuditProvenanceChain, AuditWorkbenchReport,
@@ -801,6 +801,8 @@ impl Modify for BearerSecurityAddon {
             GenerateIndiaComplianceDocRequest,
             AiModelOption,
             AiStarterPrompt,
+            ChatAttachmentUpload,
+            AiChatAttachmentView,
             AiChatConfigView,
             UpdateAiConfigRequest,
             AiChatSession,

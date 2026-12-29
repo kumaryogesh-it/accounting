@@ -29,20 +29,8 @@ import {
   StatCard,
   statusBadgeVariant,
 } from "../components/ui";
+import { fileToBase64 } from "../utils/file";
 import type { DocumentDetail, DocumentRecord, ExtractedLineItem } from "../types/api";
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      const b64 = result.includes(",") ? result.split(",")[1] : result;
-      resolve(b64);
-    };
-    reader.onerror = () => reject(new Error("Failed to read file bytes"));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function DocumentsPage() {
   const activeOrgCtx = useOptionalActiveOrg();

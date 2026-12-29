@@ -2161,6 +2161,27 @@ export interface AiActionSummary {
   success: boolean;
 }
 
+export interface ChatAttachmentUpload {
+  file_name: string;
+  mime_type?: string;
+  content_base64: string;
+  category?: string;
+}
+
+export interface AiChatAttachment {
+  document_id: string;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  ocr_status: string;
+  supplier_name?: string | null;
+  invoice_number?: string | null;
+  currency_code?: string | null;
+  total_amount?: string | null;
+  linked_bill_id?: string | null;
+  duplicate_bill_id?: string | null;
+}
+
 export interface AiChatMessage {
   id: string;
   session_id: string;
@@ -2168,6 +2189,7 @@ export interface AiChatMessage {
   content: string;
   spoken_summary?: string | null;
   actions_summary: AiActionSummary[];
+  attachments?: AiChatAttachment[];
   model: string | null;
   created_at: string;
 }

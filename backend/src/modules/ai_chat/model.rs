@@ -108,6 +108,32 @@ pub struct AiChatMessageRow {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct ChatAttachmentUpload {
+    #[validate(length(min = 1, max = 255))]
+    pub file_name: String,
+    pub mime_type: Option<String>,
+    #[validate(length(min = 4))]
+    pub content_base64: String,
+    pub category: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AiChatAttachmentView {
+    pub document_id: Uuid,
+    pub file_name: String,
+    pub mime_type: String,
+    pub file_size: i64,
+    pub ocr_status: String,
+    pub supplier_name: Option<String>,
+    pub invoice_number: Option<String>,
+    pub currency_code: Option<String>,
+    #[schema(value_type = Option<String>)]
+    pub total_amount: Option<Decimal>,
+    pub linked_bill_id: Option<Uuid>,
+    pub duplicate_bill_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AiChatMessageView {
     pub id: Uuid,
@@ -116,6 +142,7 @@ pub struct AiChatMessageView {
     pub content: String,
     pub spoken_summary: Option<String>,
     pub actions_summary: Vec<AiActionSummary>,
+    pub attachments: Vec<AiChatAttachmentView>,
     pub model: Option<String>,
     pub created_at: DateTime<Utc>,
 }
@@ -129,7 +156,8 @@ pub struct AiChatSessionDetail {
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
 pub struct SendAiChatRequest {
     pub session_id: Option<Uuid>,
-    #[validate(length(min = 1, max = 12000))]
+    #[serde(default)]
+    #[validate(length(max = 12000))]
     pub message: String,
     #[validate(length(min = 2, max = 128))]
     pub model: Option<String>,
@@ -138,6 +166,12 @@ pub struct SendAiChatRequest {
     /// When true, tailors assistant output for conversational voice playback.
     #[serde(default)]
     pub voice_mode: Option<bool>,
+    /// Optional document attachment uploaded and OCR-processed inside the chat turn.
+    #[serde(default)]
+    pub attachment: Option<ChatAttachmentUpload>,
+    /// Optional existing document IDs in the organization to attach to this chat turn.
+    #[serde(default)]
+    pub attachment_document_ids: Option<Vec<Uuid>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

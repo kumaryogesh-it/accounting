@@ -2686,6 +2686,13 @@ export const api = {
       model?: string;
       execute_actions?: boolean;
       voice_mode?: boolean;
+      attachment?: {
+        file_name: string;
+        mime_type?: string;
+        content_base64: string;
+        category?: string;
+      };
+      attachment_document_ids?: string[];
     }
   ) =>
     request<SendAiChatResponse>(`/api/v1/organizations/${orgId}/ai/chat`, {
