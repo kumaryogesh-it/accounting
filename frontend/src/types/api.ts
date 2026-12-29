@@ -2110,7 +2110,6 @@ export interface AiChatConfigView {
   default_model: string;
   has_api_key: boolean;
   key_source: string;
-  key_hint: string | null;
   temperature: string;
   max_tokens: number;
   allow_tool_execution: boolean;

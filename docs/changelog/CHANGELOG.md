@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1] - Remove API Key Hints from Frontend Responses (2026-12-29)
+
+### Security
+- **Strict Backend-Only Key Isolation** ([ai_chat/model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/model.rs), [ai_chat/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/service.rs), [AiChatPanel.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/AiChatPanel.tsx)):
+  - Removed `key_hint` (`mask_key`) completely from `AiChatConfigView` and frontend UI components so zero prefix, suffix, or fragment of any secret API key is ever transmitted to or rendered in the browser. Only boolean `has_api_key` and backend-managed `key_source` (`environment` / `organization` / `none`) are exposed.
+  - Added negative assertions in [ai_chat_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/ai_chat_tests.rs) verifying zero key hints or `sk-or-` substrings appear in API responses.
+
 ## [0.25.0] - OpenRouter Gemini-Style Financial AI Chat & Live Task Execution (2026-12-28)
 
 ### Added

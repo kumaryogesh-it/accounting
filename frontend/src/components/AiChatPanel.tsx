@@ -568,9 +568,9 @@ export function AiChatPanel({
                 {aiConfig?.has_api_key ? "Connected" : "No Key"}
               </Badge>
             </div>
-            {aiConfig?.key_hint && (
-              <div className="font-mono text-[10px] truncate">
-                {aiConfig.key_hint} ({aiConfig.key_source})
+            {aiConfig?.has_api_key && (
+              <div className="text-[10px] truncate">
+                Backend-managed ({aiConfig.key_source})
               </div>
             )}
           </div>
@@ -833,18 +833,18 @@ export function AiChatPanel({
             </Select>
           </Field>
           <Field
-            label="Organization OpenRouter API Key (Optional Override)"
+            label="Organization OpenRouter API Key (Write-Only Override)"
             hint={
-              aiConfig?.key_hint
-                ? `Active key: ${aiConfig.key_hint} (${aiConfig.key_source}). Leave blank to keep current.`
-                : "Leave blank to use server OPENROUTER_API_KEY."
+              aiConfig?.has_api_key
+                ? `Managed securely on the backend (${aiConfig.key_source}). Leave blank to keep current.`
+                : "Stored encrypted on the backend; never returned to the browser."
             }
           >
             <Input
               type="password"
               value={cfgApiKey}
               onChange={(e) => setCfgApiKey(e.target.value)}
-              placeholder="sk-or-v1-..."
+              placeholder="Enter backend secret override (write-only)"
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">

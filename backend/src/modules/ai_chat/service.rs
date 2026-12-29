@@ -776,17 +776,22 @@ impl AiChatService {
         row: Option<&AiProviderConfigRow>,
         config: &AppConfig,
     ) -> AiChatConfigView {
-        let org_secret = row
+        let has_org_key = row
             .and_then(|r| r.api_key_encrypted.as_deref())
-            .and_then(|enc| decrypt_secret(enc).ok())
-            .filter(|s| !s.trim().is_empty());
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
 
-        let (has_api_key, key_source, key_hint) = if let Some(secret) = org_secret {
-            (true, "organization".to_string(), Some(mask_key(&secret)))
-        } else if let Some(env_key) = config.openrouter_api_key.as_deref() {
-            (true, "environment".to_string(), Some(mask_key(env_key)))
+        let (has_api_key, key_source) = if has_org_key {
+            (true, "organization".to_string())
+        } else if config
+            .openrouter_api_key
+            .as_deref()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false)
+        {
+            (true, "environment".to_string())
         } else {
-            (false, "none".to_string(), None)
+            (false, "none".to_string())
         };
 
         AiChatConfigView {
@@ -799,7 +804,6 @@ impl AiChatService {
                 .unwrap_or_else(|| config.openrouter_default_model.clone()),
             has_api_key,
             key_source,
-            key_hint,
             temperature: row
                 .map(|r| r.temperature)
                 .unwrap_or_else(|| Decimal::new(20, 2)),
@@ -810,16 +814,6 @@ impl AiChatService {
             updated_at: row.map(|r| r.updated_at),
         }
     }
-}
-
-fn mask_key(secret: &str) -> String {
-    let trimmed = secret.trim();
-    if trimmed.len() <= 10 {
-        return "••••••••".to_string();
-    }
-    let prefix = &trimmed[..8.min(trimmed.len())];
-    let suffix = &trimmed[trimmed.len().saturating_sub(4)..];
-    format!("{}••••{}", prefix, suffix)
 }
 
 fn derive_session_title(message: &str) -> String {

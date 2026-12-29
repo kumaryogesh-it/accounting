@@ -149,7 +149,9 @@ async fn test_openrouter_ai_chat_tool_execution_config_encryption_and_isolation(
     assert_eq!(st, StatusCode::OK);
     assert_eq!(cfg_body["has_api_key"], true);
     assert_eq!(cfg_body["key_source"], "environment");
+    assert!(cfg_body.get("key_hint").is_none());
     assert_eq!(cfg_body["default_model"], "openai/gpt-4o");
+    assert!(!cfg_body.to_string().contains("sk-or-"));
     assert!(!cfg_body.to_string().contains("test-server-secret"));
 
     // 2. Save encrypted organization-level API key override & model preference
@@ -168,6 +170,8 @@ async fn test_openrouter_ai_chat_tool_execution_config_encryption_and_isolation(
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(updated_cfg["key_source"], "organization");
+    assert!(updated_cfg.get("key_hint").is_none());
+    assert!(!updated_cfg.to_string().contains("sk-or-"));
     assert!(!updated_cfg.to_string().contains("org-override-key-4321"));
 
     // 3. Send chat message requiring task execution -> calls mock OpenRouter -> invokes MCP customer_create -> persists in DB

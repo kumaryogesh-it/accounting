@@ -38,7 +38,6 @@ pub struct AiChatConfigView {
     pub default_model: String,
     pub has_api_key: bool,
     pub key_source: String,
-    pub key_hint: Option<String>,
     #[schema(value_type = String)]
     pub temperature: Decimal,
     pub max_tokens: i32,

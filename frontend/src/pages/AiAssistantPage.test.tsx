@@ -63,7 +63,6 @@ describe("AiAssistantPage", () => {
       default_model: "openai/gpt-4o",
       has_api_key: true,
       key_source: "environment",
-      key_hint: "sk-or-v1••••f75c",
       temperature: "0.20",
       max_tokens: 2048,
       allow_tool_execution: true,
