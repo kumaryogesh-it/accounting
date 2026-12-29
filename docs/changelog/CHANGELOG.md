@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.3] - Complex Invoice OCR Extraction: EU Decimals, Split Tax, Multi-Date & Recovery (2026-12-29)
+
+### Added & Improved
+- **Complex Layout & Multilingual Extractor Upgrade** ([documents/extractor.rs](file:///Users/tekhne/web/accounting/backend/src/modules/documents/extractor.rs)):
+  - Added European comma-decimal normalization (`1.250,00` / `304,00`), Indian lakhs dot/comma tolerance (`1.24.500.00`), receipt quantity operators (`2 × 19.99`, `3 @ 14.50`), and deterministic `(UnitPrice, LineTotal)` quantity recovery when Vision drops small single-digit counts in dense tables.
+  - Added month-name dates (`Dec 14, 2026`, `16 Dec 2026`, `18-Dec-2026`), dot-separated dates (`2026.12.05`, `13.12.2026`), explicit invoice-date precedence over PO/service dates, additive split-tax summation (`CGST` + `SGST`), order-level discount line adjustment, German labels (`Rechnungsnummer`, `Rechnungsdatum`, `Zahlungsziel`, `Nettobetrag`, `MwSt`, `Gesamtbetrag`), and keyword-safe itemized row parsing (`Total ...`, `Invoice ...`).
+
 ## [0.26.2] - Multi-Format OCR & Two-Column Invoice Extraction Hardening (2026-12-29)
 
 ### Fixed
