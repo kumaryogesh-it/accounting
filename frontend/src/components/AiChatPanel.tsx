@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AudioLines,
   Bot,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   Send,
   Settings2,
   Shield,
   Sparkles,
+  Square,
   Trash2,
+  Volume2,
   Wrench,
   X,
   XCircle,
@@ -19,6 +24,8 @@ import {
 import { api, ApiError } from "../services/api";
 import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
+import { useI18n } from "../hooks/useI18n";
+import { useVoiceChat } from "../hooks/useVoiceChat";
 import type {
   AiActionSummary,
   AiChatMessage,
@@ -246,6 +253,7 @@ export function AiChatPanel({
 }) {
   const { activeOrg, activeOrgId } = useActiveOrg();
   const { hasPermission } = useAuth();
+  const { locale } = useI18n();
   const queryClient = useQueryClient();
 
   const canChat = hasPermission("ai:chat");
@@ -255,8 +263,24 @@ export function AiChatPanel({
   const [draft, setDraft] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [executeActions, setExecuteActions] = useState(true);
+  const [voiceMode, setVoiceMode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<string | null>(null);
+
+  const {
+    speechSupported,
+    ttsSupported,
+    isListening,
+    interimTranscript,
+    isSpeaking,
+    speakingMessageId,
+    voiceError,
+    dismissVoiceError,
+    startListening,
+    stopListening,
+    speak,
+    stopSpeaking,
+  } = useVoiceChat(locale);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cfgModel, setCfgModel] = useState("");
@@ -333,6 +357,7 @@ export function AiChatPanel({
         message: payload.message,
         model: selectedModel || undefined,
         execute_actions: executeActions,
+        voice_mode: voiceMode,
       }),
     onMutate: ({ message }) => {
       setErrorMessage(null);
@@ -346,6 +371,11 @@ export function AiChatPanel({
       void queryClient.invalidateQueries({
         queryKey: ["ai-session", activeOrgId, res.session.id],
       });
+      if (voiceMode) {
+        const narration =
+          res.assistant_message.spoken_summary?.trim() || res.assistant_message.content;
+        speak(narration, res.assistant_message.id);
+      }
       if (res.mutations_performed) {
         void queryClient.invalidateQueries({
           predicate: (q) => {
@@ -404,7 +434,40 @@ export function AiChatPanel({
   const handleSend = (text?: string) => {
     const content = (text ?? draft).trim();
     if (!content || !activeOrgId || sendMutation.isPending) return;
+    stopSpeaking();
     sendMutation.mutate({ message: content });
+  };
+
+  const handleToggleVoiceMode = () => {
+    if (voiceMode) {
+      stopListening();
+      stopSpeaking();
+      setVoiceMode(false);
+    } else {
+      dismissVoiceError();
+      setVoiceMode(true);
+    }
+  };
+
+  const handleToggleMic = () => {
+    if (isListening) {
+      stopListening();
+      return;
+    }
+    if (!voiceMode) {
+      setVoiceMode(true);
+    }
+    startListening({
+      onInterim: (live) => {
+        setDraft(live);
+      },
+      onFinal: (finalText) => {
+        setDraft(finalText);
+        if (activeOrgId && !sendMutation.isPending) {
+          sendMutation.mutate({ message: finalText });
+        }
+      },
+    });
   };
 
   if (!activeOrgId) {
@@ -549,6 +612,21 @@ export function AiChatPanel({
 
             <button
               type="button"
+              onClick={handleToggleVoiceMode}
+              aria-pressed={voiceMode}
+              title="Toggle hands-free voice input & spoken AI replies"
+              className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                voiceMode
+                  ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <AudioLines className={`w-3.5 h-3.5 ${isListening || isSpeaking ? "animate-pulse" : ""}`} />
+              {voiceMode ? "Voice On" : "Voice"}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setExecuteActions((prev) => !prev)}
               title="Toggle whether assistant can run accounting tasks or only answer read-only questions"
               className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
@@ -669,7 +747,43 @@ export function AiChatPanel({
                       ) : (
                         <>
                           <FormattedAssistantText content={msg.content} />
-                          <ActionSummaryList actions={msg.actions_summary} />
+                          <div className="mt-2 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex-1 min-w-0">
+                              <ActionSummaryList actions={msg.actions_summary} />
+                            </div>
+                            {ttsSupported && (
+                              <button
+                                type="button"
+                                aria-label={
+                                  isSpeaking && speakingMessageId === msg.id
+                                    ? "Stop reading aloud"
+                                    : "Listen to response"
+                                }
+                                onClick={() => {
+                                  if (isSpeaking && speakingMessageId === msg.id) {
+                                    stopSpeaking();
+                                  } else {
+                                    const narration =
+                                      msg.spoken_summary?.trim() || msg.content;
+                                    speak(narration, msg.id);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+                              >
+                                {isSpeaking && speakingMessageId === msg.id ? (
+                                  <>
+                                    <Square className="w-3 h-3 text-rose-500" />
+                                    Stop
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 className="w-3.5 h-3.5 text-brand-500" />
+                                    Listen
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
                         </>
                       )}
                     </div>
@@ -694,7 +808,59 @@ export function AiChatPanel({
         </div>
 
         {/* Prompt Input Dock */}
-        <div className="p-3 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="p-3 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
+          {voiceError && (
+            <div className="max-w-3xl mx-auto">
+              <Alert
+                tone="warning"
+                action={
+                  <button
+                    type="button"
+                    onClick={dismissVoiceError}
+                    className="text-xs underline"
+                  >
+                    Dismiss
+                  </button>
+                }
+              >
+                {voiceError}
+              </Alert>
+            </div>
+          )}
+
+          {(isListening || isSpeaking) && (
+            <div className="max-w-3xl mx-auto flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                {isListening ? (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
+                    <span className="font-medium text-indigo-800 dark:text-indigo-200 shrink-0">
+                      Listening...
+                    </span>
+                    <span className="truncate text-[var(--text-secondary)]">
+                      {interimTranscript || "Speak your accounting question or command"}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <AudioLines className="w-4 h-4 text-indigo-600 dark:text-indigo-300 animate-pulse shrink-0" />
+                    <span className="font-medium text-indigo-800 dark:text-indigo-200">
+                      Speaking financial response...
+                    </span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={isListening ? stopListening : stopSpeaking}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-[var(--border-subtle)] text-[var(--text-primary)] font-medium hover:bg-[var(--bg-hover)] shrink-0"
+              >
+                <Square className="w-3 h-3 text-rose-500" />
+                {isListening ? "Stop Mic" : "Stop Audio"}
+              </button>
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -712,9 +878,34 @@ export function AiChatPanel({
                   handleSend();
                 }
               }}
-              placeholder="Ask about revenue, Balance Sheet, overdue bills, tax, or tell me to create an invoice, customer, or journal..."
+              placeholder={
+                voiceMode
+                  ? "Voice Mode active — tap the mic to speak, or type your question..."
+                  : "Ask about revenue, Balance Sheet, overdue bills, tax, or tell me to create an invoice, customer, or journal..."
+              }
               className="flex-1 resize-none min-h-[44px] max-h-36"
             />
+            <button
+              type="button"
+              onClick={handleToggleMic}
+              disabled={sendMutation.isPending}
+              aria-label={isListening ? "Stop voice input" : "Start voice input"}
+              aria-pressed={isListening}
+              title={
+                speechSupported
+                  ? isListening
+                    ? "Stop listening"
+                    : "Speak with microphone"
+                  : "Voice dictation requires Chrome, Edge, or Safari"
+              }
+              className={`h-[44px] w-[44px] rounded-xl border inline-flex items-center justify-center transition-all shrink-0 ${
+                isListening
+                  ? "bg-rose-600 text-white border-rose-600 shadow-sm animate-pulse"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              } disabled:opacity-50`}
+            >
+              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
             <Button
               type="submit"
               loading={sendMutation.isPending}

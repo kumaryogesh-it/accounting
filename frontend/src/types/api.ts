@@ -2166,6 +2166,7 @@ export interface AiChatMessage {
   session_id: string;
   role: "user" | "assistant" | string;
   content: string;
+  spoken_summary?: string | null;
   actions_summary: AiActionSummary[];
   model: string | null;
   created_at: string;

@@ -480,6 +480,7 @@ impl AiChatService {
         let max_tokens = cfg_row.as_ref().map(|r| r.max_tokens).unwrap_or(2048);
         let org_allows_tools = cfg_row.as_ref().map(|r| r.allow_tool_execution).unwrap_or(true);
         let allow_writes = req.execute_actions.unwrap_or(true) && org_allows_tools;
+        let voice_mode = req.voice_mode.unwrap_or(false);
 
         let mut session = if let Some(sid) = req.session_id {
             sqlx::query_as::<_, AiChatSession>(
@@ -560,6 +561,7 @@ impl AiChatService {
             &org,
             ctx,
             allow_writes,
+            voice_mode,
             cfg_row.as_ref().and_then(|r| r.custom_system_prompt.as_deref()),
         );
 
@@ -843,14 +845,91 @@ fn row_to_message_view(row: AiChatMessageRow) -> AiChatMessageView {
     let traces: Vec<AiActionTrace> =
         serde_json::from_value(row.actions_executed).unwrap_or_default();
     let actions_summary = traces.iter().map(summarize_action).collect();
+    let spoken_summary = if row.role == "assistant" {
+        Some(format_spoken_summary(&row.content))
+    } else {
+        None
+    };
     AiChatMessageView {
         id: row.id,
         session_id: row.session_id,
         role: row.role,
         content: row.content,
+        spoken_summary,
         actions_summary,
         model: row.model,
         created_at: row.created_at,
+    }
+}
+
+/// Converts Markdown-formatted financial output into clean, natural speech narration on the backend.
+fn format_spoken_summary(content: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for raw_line in content.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed == "---" || trimmed == "***" {
+            continue;
+        }
+        // Skip Markdown table dividers
+        if trimmed.starts_with('|')
+            && trimmed
+                .chars()
+                .all(|c| matches!(c, '|' | '-' | ':' | ' '))
+        {
+            continue;
+        }
+        // Format Markdown table rows cleanly as "Column 1: Column 2" rather than raw pipes
+        let cleaned_line = if trimmed.starts_with('|') && trimmed.ends_with('|') {
+            let cells: Vec<&str> = trimmed[1..trimmed.len() - 1]
+                .split('|')
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .collect();
+            let lower_first = cells.first().map(|c| c.to_ascii_lowercase()).unwrap_or_default();
+            if cells.is_empty()
+                || matches!(
+                    lower_first.as_str(),
+                    "metric" | "item" | "account" | "account code" | "code" | "field" | "name" | "supplier"
+                )
+            {
+                continue;
+            }
+            cells.join(": ")
+        } else {
+            trimmed
+                .trim_start_matches('#')
+                .trim_start_matches("- ")
+                .trim_start_matches("* ")
+                .trim()
+                .to_string()
+        };
+
+        let sanitized = cleaned_line
+            .replace("**", "")
+            .replace("__", "")
+            .replace('`', "")
+            .replace(['✅', '⚠', '📊', '•'], " ")
+            .replace("→", "equals ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        if !sanitized.is_empty() {
+            let mut sentence = sanitized;
+            if !sentence.ends_with(['.', '!', '?']) {
+                sentence.push('.');
+            }
+            parts.push(sentence);
+        }
+        if parts.iter().map(|p| p.len()).sum::<usize>() >= 620 {
+            break;
+        }
+    }
+    let joined = parts.join(" ");
+    if joined.is_empty() {
+        "Completed your financial request.".to_string()
+    } else {
+        joined
     }
 }
 
@@ -1039,6 +1118,7 @@ fn build_system_prompt(
     org: &Organization,
     ctx: &AuthContext,
     allow_writes: bool,
+    voice_mode: bool,
     custom_prompt: Option<&str>,
 ) -> String {
     let mode_line = if allow_writes {
@@ -1068,6 +1148,10 @@ fn build_system_prompt(
         today = today,
         mode = mode_line
     );
+
+    if voice_mode {
+        prompt.push_str("\n\nVoice Mode Active:\nBegin your response with a concise, natural 2-4 sentence spoken executive summary stating the exact key figures or action outcome clearly before any supporting tables or bullet details.");
+    }
 
     if let Some(custom) = custom_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         prompt.push_str("\n\nOrganization Custom Instructions:\n");
@@ -1161,9 +1245,21 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::select_tools_for_user;
+    use super::{format_spoken_summary, select_tools_for_user};
     use crate::common::context::{AuthContext, SourceInterface};
     use uuid::Uuid;
+
+    #[test]
+    fn formats_markdown_tables_into_natural_spoken_narration() {
+        let md = "## Balance Sheet\n| Metric | Amount |\n|---|---|\n| **Total Assets** | `$266,024.00` |\n| **Total Liabilities** | `$27,548.00` |\n\nVerified balanced ✅";
+        let spoken = format_spoken_summary(md);
+        assert!(!spoken.contains('|'));
+        assert!(!spoken.contains("**"));
+        assert!(!spoken.contains('`'));
+        assert!(spoken.contains("Balance Sheet."));
+        assert!(spoken.contains("Total Assets: $266,024.00."));
+        assert!(spoken.contains("Verified balanced."));
+    }
 
     #[test]
     fn select_tools_includes_all_domains_on_multi_topic_prompt() {

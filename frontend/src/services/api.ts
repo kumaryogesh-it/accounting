@@ -2685,6 +2685,7 @@ export const api = {
       message: string;
       model?: string;
       execute_actions?: boolean;
+      voice_mode?: boolean;
     }
   ) =>
     request<SendAiChatResponse>(`/api/v1/organizations/${orgId}/ai/chat`, {

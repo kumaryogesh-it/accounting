@@ -819,6 +819,7 @@ pub async fn call_tool(
                     message: args.message,
                     model: args.model,
                     execute_actions: args.execute_actions,
+                    voice_mode: None,
                 },
             ))
             .await?;

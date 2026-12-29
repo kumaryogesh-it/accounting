@@ -114,6 +114,7 @@ pub struct AiChatMessageView {
     pub session_id: Uuid,
     pub role: String,
     pub content: String,
+    pub spoken_summary: Option<String>,
     pub actions_summary: Vec<AiActionSummary>,
     pub model: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -134,6 +135,9 @@ pub struct SendAiChatRequest {
     pub model: Option<String>,
     /// When true (default), assistant may perform permitted accounting tasks in addition to Q&A.
     pub execute_actions: Option<bool>,
+    /// When true, tailors assistant output for conversational voice playback.
+    #[serde(default)]
+    pub voice_mode: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

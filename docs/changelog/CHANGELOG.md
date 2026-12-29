@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0] - AI Financial Assistant Voice Mode (2026-12-29)
+
+### Added
+- **Backend Voice Narration & Mode Support** ([ai_chat/model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/model.rs), [ai_chat/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/service.rs)):
+  - Added optional `voice_mode` flag to `SendAiChatRequest` tailoring assistant answers with a concise spoken executive summary, and added Rust-generated `spoken_summary` (`format_spoken_summary`) on `AiChatMessageView` stripping Markdown syntax and pipes for clean audio narration.
+- **Frontend Bidirectional Voice Mode** ([useVoiceChat.ts](file:///Users/tekhne/web/accounting/frontend/src/hooks/useVoiceChat.ts), [AiChatPanel.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/AiChatPanel.tsx)):
+  - Added toolbar **Voice / Voice On** toggle pill, dock **Microphone** dictation button with live interim transcript banner and auto-send in Voice Mode, multi-language locale mapping (`en-US`, `ar-SA`, `es-ES`, `fr-FR`, `hi-IN`), and per-message **Listen / Stop** speech playback controls.
+
 ## [0.26.3] - Complex Invoice OCR Extraction: EU Decimals, Split Tax, Multi-Date & Recovery (2026-12-29)
 
 ### Added & Improved
