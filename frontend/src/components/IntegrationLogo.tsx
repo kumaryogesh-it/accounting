@@ -50,6 +50,14 @@ export const PROVIDER_LOGOS: Record<string, ProviderLogoEntry> = {
     src: "/logos/sap_business_one.svg",
     label: "SAP Business One",
   },
+  sap_s4hana: {
+    src: "/logos/sap_s4hana.svg",
+    label: "SAP S/4HANA Cloud",
+  },
+  sap: {
+    src: "/logos/sap_business_one.svg",
+    label: "SAP ERP",
+  },
   afas: {
     src: "/logos/afas.png",
     label: "AFAS Profit",

@@ -780,10 +780,33 @@ async fn start_expanded_mock_server() -> String {
                 )
             }),
         )
-        // FreshBooks, Odoo, SAP B1, NetSuite, MYOB, FreeAgent common accounts probes
+        // FreshBooks, Odoo, SAP B1, SAP S/4HANA, NetSuite, MYOB, FreeAgent common probes
         .route("/fb/accounting/account/{realm}/expenses/categories", get(|| async move { Json(json!({ "response": { "result": { "categories": [{ "categoryid": "fb-1", "category": "Software" }] } } })) }))
         .route("/odoo/accounts", get(|| async move { Json(json!({ "records": [{ "id": "odo-1", "code": "700000", "name": "Odoo Product Sales", "account_type": "revenue" }] })) }))
-        .route("/sapb1/ChartOfAccounts", get(|| async move { Json(json!({ "value": [{ "Code": "410000", "Name": "SAP Sales Revenues", "AccountType": "at_Revenues" }] })) }))
+        .route("/sapb1/ChartOfAccounts", get(|headers: HeaderMap| async move {
+            if headers.get("b1s-companydb").is_none() {
+                return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "missing B1S-CompanyDB" })));
+            }
+            (StatusCode::OK, Json(json!({ "value": [{ "Code": "410000", "Name": "SAP Sales Revenues", "AccountType": "at_Revenues" }] })))
+        }))
+        .route("/sapb1/Invoices", post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+            if headers.get("b1s-companydb").is_none() {
+                return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "missing B1S-CompanyDB" })));
+            }
+            (StatusCode::CREATED, Json(json!({ "DocEntry": "sap-b1-inv-101", "CardCode": body["CardCode"] })))
+        }))
+        .route("/s4hana/API_GLACCOUNTINCHARTOFACCOUNTS_SRV/A_GLAccountInChartOfAccounts", get(|headers: HeaderMap| async move {
+            if headers.get("sap-client").is_none() {
+                return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "missing sap-client" })));
+            }
+            (StatusCode::OK, Json(json!({ "d": { "results": [{ "GLAccount": "410000", "GLAccountName": "S/4HANA Operating Revenue", "GLAccountType": "P" }] } })))
+        }))
+        .route("/s4hana/API_JOURNALENTRY_SRV/A_JournalEntry", post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+            if headers.get("sap-client").is_none() {
+                return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "missing sap-client" })));
+            }
+            (StatusCode::CREATED, Json(json!({ "d": { "AccountingDocument": "100000042", "HeaderText": body["DocumentHeaderText"] } })))
+        }))
         .route("/netsuite/account", get(|| async move { Json(json!({ "items": [{ "id": "ns-1", "acctNumber": "4050", "acctName": "NetSuite SaaS", "acctType": "Income" }] })) }))
         .route("/myob/GeneralLedger/Account", get(|| async move { Json(json!({ "Items": [{ "UID": "myob-1", "DisplayID": "4-1000", "Name": "MYOB Income", "Type": "Income" }] })) }))
         .route("/freeagent/categories", get(|| async move { Json(json!({ "normal_categories": [{ "url": "fa-1", "nominal_code": "001", "description": "FreeAgent Sales" }] })) }));
@@ -833,7 +856,7 @@ async fn test_expanded_accounting_connectors_and_full_books_import() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let arr = catalog.as_array().unwrap();
-    assert_eq!(arr.len(), 16);
+    assert_eq!(arr.len(), 17);
     for key in [
         "quickbooks_online",
         "xero",
@@ -846,6 +869,7 @@ async fn test_expanded_accounting_connectors_and_full_books_import() {
         "dynamics_365",
         "odoo",
         "sap_business_one",
+        "sap_s4hana",
         "afas",
         "netsuite",
         "myob",
@@ -980,12 +1004,15 @@ async fn test_expanded_accounting_connectors_and_full_books_import() {
     assert_eq!(tally_custs["records"][0]["name"], "Reliance Traders");
     assert_eq!(tally_custs["records"][0]["tax_id"], "27AAACR5055K1Z7");
 
-    // 5. AFAS Profit (verifies AfasToken formatting), FreshBooks, Odoo, SAP B1, NetSuite, MYOB, FreeAgent
+    // 5. AFAS Profit (verifies AfasToken formatting), FreshBooks, Odoo, SAP B1, SAP S/4HANA, NetSuite, MYOB, FreeAgent
+    let mut sap_b1_id = String::new();
+    let mut sap_s4_id = String::new();
     for (prov, suffix, expected_field, expected_val) in [
         ("afas", "/afas", "code", "8000"),
         ("freshbooks", "/fb", "name", "Software"),
         ("odoo", "/odoo", "code", "700000"),
         ("sap_business_one", "/sapb1", "code", "410000"),
+        ("sap_s4hana", "/s4hana", "code", "410000"),
         ("netsuite", "/netsuite", "code", "4050"),
         ("myob", "/myob", "code", "4-1000"),
         ("freeagent", "/freeagent", "name", "FreeAgent Sales"),
@@ -1005,7 +1032,12 @@ async fn test_expanded_accounting_connectors_and_full_books_import() {
         )
         .await;
         assert_eq!(st, StatusCode::CREATED, "connect {}: {}", prov, rec);
-        let id = rec["integration"]["id"].as_str().unwrap();
+        let id = rec["integration"]["id"].as_str().unwrap().to_string();
+        if prov == "sap_business_one" {
+            sap_b1_id = id.clone();
+        } else if prov == "sap_s4hana" {
+            sap_s4_id = id.clone();
+        }
         let (st, rd) = send_json(
             &app,
             "GET",
@@ -1024,4 +1056,48 @@ async fn test_expanded_accounting_connectors_and_full_books_import() {
             prov
         );
     }
+
+    // 6. Verify authentic SAP B1 invoice write (`B1S-CompanyDB` + `DocEntry`) & SAP S/4HANA journal write (`sap-client` + `AccountingDocument`)
+    let (st, sap_b1_write) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/integrations/{}/remote", org_id, sap_b1_id),
+        Some(&token),
+        Some(json!({
+            "entity_type": "invoice",
+            "invoice": {
+                "customer_external_id": "C20000",
+                "invoice_number": "SAP-INV-1",
+                "issue_date": "2026-12-20",
+                "currency_code": "USD",
+                "lines": [{ "description": "Cloud ERP Suite", "quantity": "2", "unit_price": "500.00" }]
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "sap_b1 write: {}", sap_b1_write);
+    assert_eq!(sap_b1_write["external_entity_id"], "sap-b1-inv-101");
+
+    let (st, sap_s4_write) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/organizations/{}/integrations/{}/remote", org_id, sap_s4_id),
+        Some(&token),
+        Some(json!({
+            "entity_type": "journal",
+            "journal": {
+                "entry_date": "2026-12-20",
+                "reference": "S4-JE-1",
+                "narration": "Year-end accrual",
+                "currency_code": "EUR",
+                "lines": [
+                    { "account_code_or_id": "600100", "description": "Expense accrual", "debit_amount": "1500.00", "credit_amount": "0" },
+                    { "account_code_or_id": "210100", "description": "Accrued liability", "debit_amount": "0", "credit_amount": "1500.00" }
+                ]
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "sap_s4 write: {}", sap_s4_write);
+    assert_eq!(sap_s4_write["external_entity_id"], "100000042");
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.29.0] - SAP Business One Service Layer & SAP S/4HANA Cloud Finance Connectors (2026-12-29)
+
+### Added & Upgraded
+- **Migration `0030_add_sap_s4hana_connector.sql` & Enterprise SAP OData Connectors** ([model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/integrations/model.rs), [extended_connectors.rs](file:///Users/tekhne/web/accounting/backend/src/modules/integrations/extended_connectors.rs), [providers.rs](file:///Users/tekhne/web/accounting/backend/src/modules/integrations/providers.rs)):
+  - Added dedicated **SAP S/4HANA Cloud Finance (`sap_s4hana`)** connector implementing SAP OData v2 (`d.results`) / v4 reads and writes across `API_GLACCOUNTINCHARTOFACCOUNTS_SRV`, `API_BUSINESS_PARTNER`, `API_BILLING_DOCUMENT_SRV`, `API_SUPPLIERINVOICE_PROCESS_SRV`, and `API_JOURNALENTRY_SRV` with automatic `sap-client` header injection.
+  - Upgraded **SAP Business One Service Layer (`sap_business_one`)** from generic REST stubs to native B1 `/b1s/v2` Service Layer read/write payloads (`ChartOfAccounts`, `BusinessPartners`, `Invoices`, `PurchaseInvoices`, `JournalEntries` with automatic `B1S-CompanyDB` header support).
+  - Seeded an SAP Business One demo sandbox preview in [demo/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/demo/service.rs) and added official SAP branding for `sap_s4hana` in [IntegrationLogo.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/IntegrationLogo.tsx) and `/integrations`.
+- **Tests**: Updated [integrations_tests.rs](file:///Users/tekhne/web/accounting/backend/tests/integrations_tests.rs) (all 17 platforms + SAP B1 invoice write & SAP S/4HANA journal write) and [IntegrationsPage.test.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/IntegrationsPage.test.tsx).
+
 ## [0.28.0] - AI Chat Document Attachments, OCR Q&A & Push-to-Bill Execution (2026-12-29)
 
 ### Added

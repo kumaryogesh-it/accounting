@@ -111,6 +111,38 @@ function renderIntegrations() {
       supports_write: true,
       documentation_notes: "TallyPrime XML Gateway",
     },
+    {
+      provider: "sap_business_one",
+      aliases: ["sap_b1", "sap"],
+      display_name: "SAP Business One Service Layer",
+      auth_type: "api_key",
+      authorize_url: "https://sap-b1.local:50000/b1s/v2/Login",
+      token_url: "https://sap-b1.local:50000/b1s/v2/Login",
+      default_api_base: "https://sap-b1.local:50000/b1s/v2",
+      sandbox_api_base: null,
+      default_scopes: ["b1s.full"],
+      required_headers: ["B1S-CompanyDB"],
+      supported_entities: ["accounts", "customers", "suppliers", "invoices", "bills", "journals"],
+      supports_read: true,
+      supports_write: true,
+      documentation_notes: "SAP Business One Service Layer",
+    },
+    {
+      provider: "sap_s4hana",
+      aliases: ["sap_s4", "s4hana"],
+      display_name: "SAP S/4HANA Cloud Finance",
+      auth_type: "oauth2",
+      authorize_url: "https://authentication.eu10.hana.ondemand.com/oauth/authorize",
+      token_url: "https://your-tenant.authentication.eu10.hana.ondemand.com/oauth/token",
+      default_api_base: "https://my-tenant-api.s4hana.cloud.sap/sap/opu/odata/sap",
+      sandbox_api_base: null,
+      default_scopes: ["API_JOURNALENTRY_SRV"],
+      required_headers: ["sap-client"],
+      supported_entities: ["accounts", "customers", "suppliers", "invoices", "bills", "journals"],
+      supports_read: true,
+      supports_write: true,
+      documentation_notes: "SAP S/4HANA Cloud OData",
+    },
   ]);
   vi.spyOn(api, "listIntegrations").mockResolvedValue([
     {
@@ -224,6 +256,14 @@ describe("IntegrationsPage", () => {
     expect(screen.getByAltText("TallyPrime logo")).toHaveAttribute(
       "src",
       "/logos/tally_prime.png"
+    );
+    expect(screen.getByAltText("SAP Business One Service Layer logo")).toHaveAttribute(
+      "src",
+      "/logos/sap_business_one.svg"
+    );
+    expect(screen.getByAltText("SAP S/4HANA Cloud Finance logo")).toHaveAttribute(
+      "src",
+      "/logos/sap_s4hana.svg"
     );
 
     const blockedBtns = screen.getAllByRole("button", { name: "Blocked" });

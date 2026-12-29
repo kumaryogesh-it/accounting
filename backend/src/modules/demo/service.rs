@@ -1713,5 +1713,38 @@ async fn seed_demo_company_modules(
         .await?;
     }
 
+    let has_sap: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM integrations WHERE organization_id = $1 AND provider = 'sap_business_one')",
+    )
+    .bind(org_id)
+    .fetch_one(pool)
+    .await?;
+
+    if !has_sap {
+        IntegrationService::connect(
+            pool,
+            ctx,
+            org_id,
+            ConnectIntegrationRequest {
+                provider: "sap_business_one".to_string(),
+                display_name: Some("SAP Business One Demo Sandbox".to_string()),
+                environment: Some("sandbox".to_string()),
+                api_base_url: Some("https://sap-b1.local:50000/b1s/v2".to_string()),
+                external_realm_id: Some("SBODEMOUS".to_string()),
+                client_id: Some("demo-sap-b1-user".to_string()),
+                client_secret: None,
+                access_token: Some("demo-sap-b1-sandbox-token".to_string()),
+                refresh_token: None,
+                expires_in_seconds: Some(86400),
+                scopes: Some(vec!["b1s.full".to_string()]),
+                extra_headers: None,
+                config: Some(serde_json::json!({ "demo_preview": true })),
+                ai_read_enabled: true,
+                ai_write_enabled: false,
+            },
+        )
+        .await?;
+    }
+
     Ok(())
 }

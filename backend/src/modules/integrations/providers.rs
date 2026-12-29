@@ -14,7 +14,7 @@ use crate::modules::integrations::{
     extended_connectors::{
         AfasConnector, Dynamics365Connector, FreeAgentConnector, FreshBooksConnector,
         MyobConnector, NetSuiteConnector, OdooConnector, SapBusinessOneConnector,
-        TallyPrimeConnector, WaveConnector,
+        SapS4HanaConnector, TallyPrimeConnector, WaveConnector,
     },
     model::{
         ConnectionHealth, ExternalAccount, ExternalBill, ExternalDocumentLine, ExternalInvoice,
@@ -269,6 +269,7 @@ pub fn provider_catalog() -> Vec<ProviderCatalogEntry> {
         Dynamics365Connector.metadata(),
         OdooConnector.metadata(),
         SapBusinessOneConnector.metadata(),
+        SapS4HanaConnector.metadata(),
         AfasConnector.metadata(),
         NetSuiteConnector.metadata(),
         MyobConnector.metadata(),
@@ -290,6 +291,7 @@ pub fn connector_for(provider: IntegrationProvider) -> Box<dyn AccountingConnect
         IntegrationProvider::Dynamics365 => Box::new(Dynamics365Connector),
         IntegrationProvider::Odoo => Box::new(OdooConnector),
         IntegrationProvider::SapBusinessOne => Box::new(SapBusinessOneConnector),
+        IntegrationProvider::SapS4Hana => Box::new(SapS4HanaConnector),
         IntegrationProvider::Afas => Box::new(AfasConnector),
         IntegrationProvider::Netsuite => Box::new(NetSuiteConnector),
         IntegrationProvider::Myob => Box::new(MyobConnector),
@@ -2349,6 +2351,15 @@ macro_rules! impl_standard_rest_connector {
 pub(crate) fn extract_array(v: &Value, keys: &[&str]) -> Vec<Value> {
     if let Some(arr) = v.as_array() {
         return arr.clone();
+    }
+    // Unwrap SAP OData v2 wrapper `{ "d": { "results": [...] } }` or `{ "d": [...] }`
+    if let Some(d) = v.get("d") {
+        if let Some(arr) = d.get("results").and_then(|x| x.as_array()) {
+            return arr.clone();
+        }
+        if let Some(arr) = d.as_array() {
+            return arr.clone();
+        }
     }
     for k in keys {
         if let Some(arr) = v.get(*k).and_then(|x| x.as_array()) {

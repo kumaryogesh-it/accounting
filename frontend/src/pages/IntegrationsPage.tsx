@@ -483,12 +483,12 @@ export function IntegrationsPage() {
                   <option value="custom">Custom Endpoint</option>
                 </Select>
               </Field>
-              <Field label="Tenant / Realm / Client ID">
+              <Field label="Tenant / Realm / CompanyDB / Client">
                 <Input
                   type="text"
                   value={externalRealmId}
                   onChange={(e) => setExternalRealmId(e.target.value)}
-                  placeholder="Xero Tenant ID / QBO realmId / DATEV client"
+                  placeholder="Xero Tenant / QBO Realm / SAP B1S-CompanyDB or sap-client"
                 />
               </Field>
               <Field label="OAuth Client ID">

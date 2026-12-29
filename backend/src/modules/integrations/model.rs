@@ -23,6 +23,7 @@ pub enum IntegrationProvider {
     Dynamics365,
     Odoo,
     SapBusinessOne,
+    SapS4Hana,
     Afas,
     Netsuite,
     Myob,
@@ -31,7 +32,7 @@ pub enum IntegrationProvider {
 }
 
 impl IntegrationProvider {
-    /// Parses canonical provider keys and common spellings across 16 global accounting & ERP platforms.
+    /// Parses canonical provider keys and common spellings across 17 global accounting & ERP platforms.
     pub fn parse(raw: &str) -> Result<Self, AppError> {
         match raw.trim().to_ascii_lowercase().replace('-', "_").as_str() {
             "quickbooks_online" | "quickbooks" | "qbo" | "intuit" => {
@@ -51,9 +52,8 @@ impl IntegrationProvider {
             | "bc"
             | "microsoft_dynamics" => Ok(IntegrationProvider::Dynamics365),
             "odoo" | "odoo_erp" | "odoo_accounting" => Ok(IntegrationProvider::Odoo),
-            "sap_business_one" | "sap_b1" | "sap" | "sap_s4hana" => {
-                Ok(IntegrationProvider::SapBusinessOne)
-            }
+            "sap_business_one" | "sap_b1" | "sap" => Ok(IntegrationProvider::SapBusinessOne),
+            "sap_s4hana" | "sap_s4" | "s4hana" | "sap_cloud" => Ok(IntegrationProvider::SapS4Hana),
             "afas" | "afas_profit" | "profit" => Ok(IntegrationProvider::Afas),
             "netsuite" | "oracle_netsuite" | "netsuite_erp" => Ok(IntegrationProvider::Netsuite),
             "myob" | "myob_business" | "myob_accountright" => Ok(IntegrationProvider::Myob),
@@ -62,7 +62,7 @@ impl IntegrationProvider {
                 Ok(IntegrationProvider::TallyPrime)
             }
             _ => Err(AppError::Validation(format!(
-                "Unsupported accounting integration provider '{}'. Supported: quickbooks_online, xero, datev, zoho_books, sage, exact_online, freshbooks, wave, dynamics_365, odoo, sap_business_one, afas, netsuite, myob, freeagent, tally_prime",
+                "Unsupported accounting integration provider '{}'. Supported: quickbooks_online, xero, datev, zoho_books, sage, exact_online, freshbooks, wave, dynamics_365, odoo, sap_business_one, sap_s4hana, afas, netsuite, myob, freeagent, tally_prime",
                 raw
             ))),
         }
@@ -81,6 +81,7 @@ impl IntegrationProvider {
             IntegrationProvider::Dynamics365 => "dynamics_365",
             IntegrationProvider::Odoo => "odoo",
             IntegrationProvider::SapBusinessOne => "sap_business_one",
+            IntegrationProvider::SapS4Hana => "sap_s4hana",
             IntegrationProvider::Afas => "afas",
             IntegrationProvider::Netsuite => "netsuite",
             IntegrationProvider::Myob => "myob",

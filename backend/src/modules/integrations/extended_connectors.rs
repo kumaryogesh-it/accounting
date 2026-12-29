@@ -1679,28 +1679,1054 @@ impl_custom_erp_connector!(
     afas_mode: false
 );
 
-impl_custom_erp_connector!(
-    SapBusinessOneConnector,
-    provider_id: "sap_business_one",
-    aliases: ["sap_business_one", "sap_b1", "sap"],
-    display: "SAP Business One Service Layer",
-    auth_type: "api_key",
-    auth_url: "https://sap-b1.local:50000/b1s/v2/Login",
-    tok_url: "https://sap-b1.local:50000/b1s/v2/Login",
-    api_base: "https://sap-b1.local:50000/b1s/v2",
-    sandbox_base: None,
-    scopes: ["b1s.full"],
-    req_headers: ["B1S-CompanyDB"],
-    notes: "SAP Business One OData v4 Service Layer (`/ChartOfAccounts`, `/BusinessPartners`, `/Invoices`, `/PurchaseInvoices`, `/JournalEntries`).",
-    accounts_path: "/ChartOfAccounts",
-    customers_path: "/BusinessPartners?$filter=CardType eq 'cCustomer'",
-    suppliers_path: "/BusinessPartners?$filter=CardType eq 'cSupplier'",
-    invoices_path: "/Invoices",
-    bills_path: "/PurchaseInvoices",
-    journals_path: "/JournalEntries",
-    array_keys: ["value", "items"],
-    afas_mode: false
-);
+fn sap_headers(creds: &ResolvedCredentials, default_header_key: &str) -> Vec<(String, String)> {
+    let mut hdrs = rest_headers(creds);
+    if !hdrs
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case(default_header_key))
+    {
+        if let Some(realm) = creds
+            .external_realm_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            hdrs.push((default_header_key.to_string(), realm.to_string()));
+        }
+    }
+    hdrs
+}
+
+// =============================================================================
+// SAP Business One Service Layer (OData v4 /b1s/v2)
+// =============================================================================
+
+pub struct SapBusinessOneConnector;
+
+impl SapBusinessOneConnector {
+    fn map_b1_account_type(raw: Option<&str>) -> String {
+        match raw.unwrap_or("").trim() {
+            "at_Revenues" => "revenue".into(),
+            "at_Expenses" => "expenses".into(),
+            _ => "assets".into(),
+        }
+    }
+}
+
+impl AccountingConnector for SapBusinessOneConnector {
+    fn metadata(&self) -> ProviderCatalogEntry {
+        ProviderCatalogEntry {
+            provider: "sap_business_one".into(),
+            aliases: vec!["sap_business_one".into(), "sap_b1".into(), "sap".into()],
+            display_name: "SAP Business One Service Layer".into(),
+            auth_type: "api_key".into(),
+            authorize_url: "https://sap-b1.local:50000/b1s/v2/Login".into(),
+            token_url: "https://sap-b1.local:50000/b1s/v2/Login".into(),
+            default_api_base: "https://sap-b1.local:50000/b1s/v2".into(),
+            sandbox_api_base: None,
+            default_scopes: vec!["b1s.full".into()],
+            required_headers: vec!["B1S-CompanyDB".into()],
+            supported_entities: vec![
+                "accounts",
+                "customers",
+                "suppliers",
+                "invoices",
+                "bills",
+                "journals",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+            supports_read: true,
+            supports_write: true,
+            documentation_notes: "SAP Business One OData v4 Service Layer (`/ChartOfAccounts`, `/BusinessPartners`, `/Invoices`, `/PurchaseInvoices`, `/JournalEntries`). Uses `B1S-CompanyDB` header.".into(),
+        }
+    }
+
+    fn test_connection<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+    ) -> BoxFuture<'a, Result<ConnectionHealth, AppError>> {
+        Box::pin(async move {
+            let accs = self.list_accounts(creds, 5).await?;
+            Ok(ConnectionHealth {
+                provider: "sap_business_one".into(),
+                connected: true,
+                reachable: true,
+                status_code: 200,
+                external_realm_id: creds.external_realm_id.clone(),
+                sample_account_count: accs.len(),
+                message: format!(
+                    "Connected to SAP Business One Service Layer; {} account(s) retrieved.",
+                    accs.len()
+                ),
+            })
+        })
+    }
+
+    fn list_accounts<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalAccount>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/ChartOfAccounts", self.resolved_api_base(creds)?);
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalAccount {
+                    external_id: str_field(&v, &["Code", "code", "id"]).unwrap_or_default(),
+                    code: str_field(&v, &["Code", "code", "FormatCode"]).unwrap_or_default(),
+                    name: str_field(&v, &["Name", "name", "AccountName"])
+                        .unwrap_or_else(|| "SAP Account".into()),
+                    account_type: Self::map_b1_account_type(
+                        v.get("AccountType")
+                            .or_else(|| v.get("account_type"))
+                            .and_then(|s| s.as_str()),
+                    ),
+                    currency_code: str_field(&v, &["AcctCurrency", "currency_code"]),
+                    active: true,
+                    description: str_field(&v, &["ForeignName", "description"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_customers<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalParty>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/BusinessPartners?$filter=CardType eq 'cCustomer'",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalParty {
+                    external_id: str_field(&v, &["CardCode", "id"]).unwrap_or_default(),
+                    party_type: "customer".into(),
+                    name: str_field(&v, &["CardName", "name"]).unwrap_or_else(|| "SAP Customer".into()),
+                    email: str_field(&v, &["EmailAddress", "email"]),
+                    tax_id: str_field(&v, &["FederalTaxID", "tax_id"]),
+                    currency_code: str_field(&v, &["Currency", "currency_code"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_suppliers<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalParty>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/BusinessPartners?$filter=CardType eq 'cSupplier'",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalParty {
+                    external_id: str_field(&v, &["CardCode", "id"]).unwrap_or_default(),
+                    party_type: "supplier".into(),
+                    name: str_field(&v, &["CardName", "name"]).unwrap_or_else(|| "SAP Vendor".into()),
+                    email: str_field(&v, &["EmailAddress", "email"]),
+                    tax_id: str_field(&v, &["FederalTaxID", "tax_id"]),
+                    currency_code: str_field(&v, &["Currency", "currency_code"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_invoices<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalInvoice>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/Invoices", self.resolved_api_base(creds)?);
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalInvoice {
+                    external_id: str_field(&v, &["DocEntry", "id"]).unwrap_or_default(),
+                    invoice_number: str_field(&v, &["DocNum", "NumAtCard", "name"])
+                        .unwrap_or_default(),
+                    customer_external_id: str_field(&v, &["CardCode", "partner_id"])
+                        .unwrap_or_default(),
+                    customer_name: str_field(&v, &["CardName", "partner_name"]),
+                    issue_date: date_from_val(v.get("DocDate").or_else(|| v.get("invoice_date"))),
+                    due_date: v
+                        .get("DocDueDate")
+                        .or_else(|| v.get("due_date"))
+                        .map(|d| date_from_val(Some(d))),
+                    currency_code: str_field(&v, &["DocCurrency", "currency"])
+                        .unwrap_or_else(|| "USD".into()),
+                    status: str_field(&v, &["DocumentStatus", "status"])
+                        .unwrap_or_else(|| "open".into()),
+                    total_amount: dec_from_val(v.get("DocTotal").or_else(|| v.get("amount_total"))),
+                    balance_due: dec_from_val(
+                        v.get("DocTotal")
+                            .or_else(|| v.get("amount_residual")),
+                    ),
+                    lines: parse_external_lines(&v, &["DocumentLines", "lines"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_bills<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalBill>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/PurchaseInvoices", self.resolved_api_base(creds)?);
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalBill {
+                    external_id: str_field(&v, &["DocEntry", "id"]).unwrap_or_default(),
+                    bill_number: str_field(&v, &["DocNum", "NumAtCard", "name"])
+                        .unwrap_or_default(),
+                    supplier_external_id: str_field(&v, &["CardCode", "partner_id"])
+                        .unwrap_or_default(),
+                    supplier_name: str_field(&v, &["CardName", "partner_name"]),
+                    issue_date: date_from_val(v.get("DocDate").or_else(|| v.get("invoice_date"))),
+                    due_date: v
+                        .get("DocDueDate")
+                        .or_else(|| v.get("due_date"))
+                        .map(|d| date_from_val(Some(d))),
+                    currency_code: str_field(&v, &["DocCurrency", "currency"])
+                        .unwrap_or_else(|| "USD".into()),
+                    status: str_field(&v, &["DocumentStatus", "status"])
+                        .unwrap_or_else(|| "open".into()),
+                    total_amount: dec_from_val(v.get("DocTotal").or_else(|| v.get("amount_total"))),
+                    balance_due: dec_from_val(
+                        v.get("DocTotal")
+                            .or_else(|| v.get("amount_residual")),
+                    ),
+                    lines: parse_external_lines(&v, &["DocumentLines", "lines"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_journals<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalJournal>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/JournalEntries", self.resolved_api_base(creds)?);
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| {
+                    let lines = extract_array(&v, &["JournalEntryLines", "lines"])
+                        .into_iter()
+                        .map(|jl| ExternalJournalLine {
+                            account_code_or_id: str_field(&jl, &["AccountCode", "account_code", "account_code_or_id"])
+                                .unwrap_or_default(),
+                            debit_amount: dec_from_val(jl.get("Debit").or_else(|| jl.get("debit"))),
+                            credit_amount: dec_from_val(
+                                jl.get("Credit").or_else(|| jl.get("credit")),
+                            ),
+                            description: str_field(&jl, &["LineMemo", "description"])
+                                .unwrap_or_default(),
+                        })
+                        .collect();
+                    ExternalJournal {
+                        external_id: str_field(&v, &["JdtNum", "Number", "id"]).unwrap_or_default(),
+                        entry_date: date_from_val(
+                            v.get("ReferenceDate").or_else(|| v.get("date")),
+                        ),
+                        reference: str_field(&v, &["Reference", "ref"]),
+                        narration: str_field(&v, &["Memo", "narration"]).unwrap_or_default(),
+                        currency_code: str_field(&v, &["TransactionCode", "currency_code"])
+                            .unwrap_or_else(|| "USD".into()),
+                        lines,
+                    }
+                })
+                .collect())
+        })
+    }
+
+    fn create_account<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteAccountPayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/ChartOfAccounts", self.resolved_api_base(creds)?);
+            let sap_type = match payload.account_type.to_ascii_lowercase().as_str() {
+                "revenue" | "income" | "other_income" => "at_Revenues",
+                "expense" | "expenses" | "cost_of_goods_sold" | "other_expenses" => "at_Expenses",
+                _ => "at_Other",
+            };
+            let body = json!({
+                "Code": payload.code,
+                "Name": payload.name,
+                "AccountType": sap_type,
+                "ForeignName": payload.description
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                Some(&body),
+            )
+            .await?;
+            Ok(ExternalWriteResult {
+                external_id: str_field(&resp, &["Code", "id"])
+                    .unwrap_or_else(|| payload.code.clone()),
+                status: "created".into(),
+                raw: resp,
+            })
+        })
+    }
+
+    fn create_invoice<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteInvoicePayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/Invoices", self.resolved_api_base(creds)?);
+            let doc_lines: Vec<Value> = payload
+                .lines
+                .iter()
+                .map(|l| {
+                    json!({
+                        "ItemDescription": l.description,
+                        "Quantity": l.quantity,
+                        "UnitPrice": l.unit_price,
+                        "AccountCode": l.account_code_or_id
+                    })
+                })
+                .collect();
+            let body = json!({
+                "CardCode": payload.customer_external_id,
+                "NumAtCard": payload.invoice_number,
+                "DocDate": payload.issue_date,
+                "DocDueDate": payload.due_date,
+                "DocCurrency": payload.currency_code,
+                "DocumentLines": doc_lines
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                Some(&body),
+            )
+            .await?;
+            Ok(ExternalWriteResult {
+                external_id: str_field(&resp, &["DocEntry", "DocNum", "id"]).unwrap_or_default(),
+                status: "created".into(),
+                raw: resp,
+            })
+        })
+    }
+
+    fn create_bill<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteBillPayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/PurchaseInvoices", self.resolved_api_base(creds)?);
+            let doc_lines: Vec<Value> = payload
+                .lines
+                .iter()
+                .map(|l| {
+                    json!({
+                        "ItemDescription": l.description,
+                        "Quantity": l.quantity,
+                        "UnitPrice": l.unit_price,
+                        "AccountCode": l.account_code_or_id
+                    })
+                })
+                .collect();
+            let body = json!({
+                "CardCode": payload.supplier_external_id,
+                "NumAtCard": payload.bill_number,
+                "DocDate": payload.issue_date,
+                "DocDueDate": payload.due_date,
+                "DocCurrency": payload.currency_code,
+                "DocumentLines": doc_lines
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                Some(&body),
+            )
+            .await?;
+            Ok(ExternalWriteResult {
+                external_id: str_field(&resp, &["DocEntry", "DocNum", "id"]).unwrap_or_default(),
+                status: "created".into(),
+                raw: resp,
+            })
+        })
+    }
+
+    fn create_journal<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteJournalPayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            validate_write_journal(payload)?;
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!("{}/JournalEntries", self.resolved_api_base(creds)?);
+            let je_lines: Vec<Value> = payload
+                .lines
+                .iter()
+                .map(|l| {
+                    json!({
+                        "AccountCode": l.account_code_or_id,
+                        "Debit": l.debit_amount,
+                        "Credit": l.credit_amount,
+                        "LineMemo": l.description
+                    })
+                })
+                .collect();
+            let body = json!({
+                "ReferenceDate": payload.entry_date,
+                "Reference": payload.reference,
+                "Memo": payload.narration,
+                "JournalEntryLines": je_lines
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "B1S-CompanyDB"),
+                Some(&body),
+            )
+            .await?;
+            Ok(ExternalWriteResult {
+                external_id: str_field(&resp, &["JdtNum", "Number", "id"]).unwrap_or_default(),
+                status: "posted".into(),
+                raw: resp,
+            })
+        })
+    }
+}
+
+// =============================================================================
+// SAP S/4HANA Cloud Finance (OData v2/v4 & BTP XSUAA OAuth 2.0)
+// =============================================================================
+
+pub struct SapS4HanaConnector;
+
+impl SapS4HanaConnector {
+    fn map_s4_account_type(raw: Option<&str>) -> String {
+        match raw.unwrap_or("").trim().to_ascii_uppercase().as_str() {
+            "X" | "B" | "C" => "assets".into(),
+            "N" => "expenses".into(),
+            "P" => "revenue".into(),
+            _ => "assets".into(),
+        }
+    }
+}
+
+impl AccountingConnector for SapS4HanaConnector {
+    fn metadata(&self) -> ProviderCatalogEntry {
+        ProviderCatalogEntry {
+            provider: "sap_s4hana".into(),
+            aliases: vec!["sap_s4hana".into(), "sap_s4".into(), "s4hana".into(), "sap_cloud".into()],
+            display_name: "SAP S/4HANA Cloud Finance".into(),
+            auth_type: "oauth2".into(),
+            authorize_url: "https://authentication.eu10.hana.ondemand.com/oauth/authorize".into(),
+            token_url: "https://your-tenant.authentication.eu10.hana.ondemand.com/oauth/token".into(),
+            default_api_base: "https://my-tenant-api.s4hana.cloud.sap/sap/opu/odata/sap".into(),
+            sandbox_api_base: Some("https://sandbox.api.sap.com/s4hanacloud/sap/opu/odata/sap".into()),
+            default_scopes: vec!["API_GLACCOUNTINCHARTOFACCOUNTS_SRV".into(), "API_BUSINESS_PARTNER".into(), "API_JOURNALENTRY_SRV".into()],
+            required_headers: vec!["sap-client".into()],
+            supported_entities: vec![
+                "accounts",
+                "customers",
+                "suppliers",
+                "invoices",
+                "bills",
+                "journals",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+            supports_read: true,
+            supports_write: true,
+            documentation_notes: "SAP S/4HANA Cloud OData Finance API (`API_GLACCOUNTINCHARTOFACCOUNTS_SRV`, `API_BUSINESS_PARTNER`, `API_BILLING_DOCUMENT_SRV`, `API_SUPPLIERINVOICE_PROCESS_SRV`, `API_JOURNALENTRY_SRV`). Sends `sap-client` header.".into(),
+        }
+    }
+
+    fn test_connection<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+    ) -> BoxFuture<'a, Result<ConnectionHealth, AppError>> {
+        Box::pin(async move {
+            let accs = self.list_accounts(creds, 5).await?;
+            Ok(ConnectionHealth {
+                provider: "sap_s4hana".into(),
+                connected: true,
+                reachable: true,
+                status_code: 200,
+                external_realm_id: creds.external_realm_id.clone(),
+                sample_account_count: accs.len(),
+                message: format!(
+                    "Connected to SAP S/4HANA Cloud OData; {} G/L account(s) accessible.",
+                    accs.len()
+                ),
+            })
+        })
+    }
+
+    fn list_accounts<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalAccount>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_GLACCOUNTINCHARTOFACCOUNTS_SRV/A_GLAccountInChartOfAccounts",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalAccount {
+                    external_id: str_field(&v, &["GLAccount", "id", "Code"]).unwrap_or_default(),
+                    code: str_field(&v, &["GLAccount", "code"]).unwrap_or_default(),
+                    name: str_field(&v, &["GLAccountName", "GLAccountLongName", "name"])
+                        .unwrap_or_else(|| "S/4HANA G/L Account".into()),
+                    account_type: Self::map_s4_account_type(
+                        v.get("GLAccountType")
+                            .or_else(|| v.get("account_type"))
+                            .and_then(|s| s.as_str()),
+                    ),
+                    currency_code: str_field(&v, &["AccountCurrency", "currency_code"]),
+                    active: true,
+                    description: str_field(&v, &["GLAccountGroup", "description"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_customers<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalParty>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_BUSINESS_PARTNER/A_BusinessPartner?$filter=Customer ne ''",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalParty {
+                    external_id: str_field(&v, &["BusinessPartner", "Customer", "id"])
+                        .unwrap_or_default(),
+                    party_type: "customer".into(),
+                    name: str_field(
+                        &v,
+                        &[
+                            "BusinessPartnerFullName",
+                            "OrganizationBPName1",
+                            "BusinessPartnerName",
+                            "name",
+                        ],
+                    )
+                    .unwrap_or_else(|| "SAP Customer".into()),
+                    email: str_field(&v, &["EmailAddress", "email"]),
+                    tax_id: str_field(&v, &["BPTaxNumber", "tax_id"]),
+                    currency_code: str_field(&v, &["Currency", "currency_code"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_suppliers<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalParty>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_BUSINESS_PARTNER/A_BusinessPartner?$filter=Supplier ne ''",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalParty {
+                    external_id: str_field(&v, &["BusinessPartner", "Supplier", "id"])
+                        .unwrap_or_default(),
+                    party_type: "supplier".into(),
+                    name: str_field(
+                        &v,
+                        &[
+                            "BusinessPartnerFullName",
+                            "OrganizationBPName1",
+                            "BusinessPartnerName",
+                            "name",
+                        ],
+                    )
+                    .unwrap_or_else(|| "SAP Supplier".into()),
+                    email: str_field(&v, &["EmailAddress", "email"]),
+                    tax_id: str_field(&v, &["BPTaxNumber", "tax_id"]),
+                    currency_code: str_field(&v, &["Currency", "currency_code"]),
+                })
+                .collect())
+        })
+    }
+
+    fn list_invoices<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalInvoice>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_BILLING_DOCUMENT_SRV/A_BillingDocument",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| {
+                    let tot = dec_from_val(
+                        v.get("TotalNetAmount")
+                            .or_else(|| v.get("TotalGrossAmount"))
+                            .or_else(|| v.get("amount_total")),
+                    );
+                    ExternalInvoice {
+                        external_id: str_field(&v, &["BillingDocument", "id"]).unwrap_or_default(),
+                        invoice_number: str_field(
+                            &v,
+                            &["BillingDocument", "PurchaseOrderByCustomer"],
+                        )
+                        .unwrap_or_default(),
+                        customer_external_id: str_field(&v, &["SoldToParty", "PayerParty"])
+                            .unwrap_or_default(),
+                        customer_name: str_field(&v, &["SoldToPartyName", "customer_name"]),
+                        issue_date: date_from_val(
+                            v.get("BillingDocumentDate").or_else(|| v.get("CreationDate")),
+                        ),
+                        due_date: v
+                            .get("PaymentDueDate")
+                            .map(|d| date_from_val(Some(d))),
+                        currency_code: str_field(&v, &["TransactionCurrency", "currency_code"])
+                            .unwrap_or_else(|| "USD".into()),
+                        status: str_field(&v, &["OverallBillingStatus", "status"])
+                            .unwrap_or_else(|| "open".into()),
+                        total_amount: tot,
+                        balance_due: tot,
+                        lines: parse_external_lines(&v, &["to_Item", "lines"]),
+                    }
+                })
+                .collect())
+        })
+    }
+
+    fn list_bills<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalBill>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_SUPPLIERINVOICE_PROCESS_SRV/A_SupplierInvoice",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| {
+                    let tot = dec_from_val(
+                        v.get("InvoiceGrossAmount").or_else(|| v.get("amount_total")),
+                    );
+                    ExternalBill {
+                        external_id: str_field(&v, &["SupplierInvoice", "id"]).unwrap_or_default(),
+                        bill_number: str_field(
+                            &v,
+                            &["SupplierInvoiceIDByInvcgParty", "SupplierInvoice"],
+                        )
+                        .unwrap_or_default(),
+                        supplier_external_id: str_field(&v, &["InvoicingParty", "Supplier"])
+                            .unwrap_or_default(),
+                        supplier_name: str_field(&v, &["InvoicingPartyName", "supplier_name"]),
+                        issue_date: date_from_val(
+                            v.get("DocumentDate").or_else(|| v.get("PostingDate")),
+                        ),
+                        due_date: v
+                            .get("NetPaymentDays")
+                            .map(|_| date_from_val(v.get("PostingDate"))),
+                        currency_code: str_field(&v, &["DocumentCurrency", "currency_code"])
+                            .unwrap_or_else(|| "USD".into()),
+                        status: str_field(&v, &["SupplierInvoiceStatus", "status"])
+                            .unwrap_or_else(|| "open".into()),
+                        total_amount: tot,
+                        balance_due: tot,
+                        lines: parse_external_lines(&v, &["to_SuplrInvcItemPurOrdRef", "lines"]),
+                    }
+                })
+                .collect())
+        })
+    }
+
+    fn list_journals<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ExternalJournal>, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_JOURNALENTRY_SRV/A_JournalEntry",
+                self.resolved_api_base(creds)?
+            );
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::GET,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                None,
+            )
+            .await?;
+            Ok(extract_array(&resp, &["value", "items"])
+                .into_iter()
+                .take(limit)
+                .map(|v| ExternalJournal {
+                    external_id: str_field(&v, &["AccountingDocument", "id"]).unwrap_or_default(),
+                    entry_date: date_from_val(
+                        v.get("PostingDate").or_else(|| v.get("DocumentDate")),
+                    ),
+                    reference: str_field(&v, &["DocumentReferenceID", "AccountingDocument"]),
+                    narration: str_field(&v, &["DocumentHeaderText", "narration"])
+                        .unwrap_or_default(),
+                    currency_code: str_field(&v, &["CompanyCodeCurrency", "currency_code"])
+                        .unwrap_or_else(|| "USD".into()),
+                    lines: vec![],
+                })
+                .collect())
+        })
+    }
+
+    fn create_account<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteAccountPayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_GLACCOUNTINCHARTOFACCOUNTS_SRV/A_GLAccountInChartOfAccounts",
+                self.resolved_api_base(creds)?
+            );
+            let s4_type = match payload.account_type.to_ascii_lowercase().as_str() {
+                "revenue" | "income" | "other_income" => "P",
+                "expense" | "expenses" | "cost_of_goods_sold" | "other_expenses" => "N",
+                _ => "X",
+            };
+            let body = json!({
+                "GLAccount": payload.code,
+                "GLAccountName": payload.name,
+                "GLAccountType": s4_type,
+                "GLAccountLongName": payload.description
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                Some(&body),
+            )
+            .await?;
+            let unwrapped = resp.get("d").unwrap_or(&resp);
+            Ok(ExternalWriteResult {
+                external_id: str_field(unwrapped, &["GLAccount", "id"])
+                    .unwrap_or_else(|| payload.code.clone()),
+                status: "created".into(),
+                raw: resp,
+            })
+        })
+    }
+
+    fn create_invoice<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteInvoicePayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_BILLING_DOCUMENT_SRV/A_BillingDocument",
+                self.resolved_api_base(creds)?
+            );
+            let body = json!({
+                "SoldToParty": payload.customer_external_id,
+                "PurchaseOrderByCustomer": payload.invoice_number,
+                "BillingDocumentDate": payload.issue_date,
+                "TransactionCurrency": payload.currency_code,
+                "to_Item": payload.lines.iter().map(|l| json!({
+                    "BillingDocumentItemText": l.description,
+                    "BillingQuantity": l.quantity,
+                    "NetAmount": l.quantity * l.unit_price
+                })).collect::<Vec<_>>()
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                Some(&body),
+            )
+            .await?;
+            let unwrapped = resp.get("d").unwrap_or(&resp);
+            Ok(ExternalWriteResult {
+                external_id: str_field(unwrapped, &["BillingDocument", "id"]).unwrap_or_default(),
+                status: "created".into(),
+                raw: resp,
+            })
+        })
+    }
+
+    fn create_bill<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteBillPayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_SUPPLIERINVOICE_PROCESS_SRV/A_SupplierInvoice",
+                self.resolved_api_base(creds)?
+            );
+            let gross: Decimal = payload
+                .lines
+                .iter()
+                .map(|l| l.quantity * l.unit_price)
+                .sum();
+            let body = json!({
+                "InvoicingParty": payload.supplier_external_id,
+                "SupplierInvoiceIDByInvcgParty": payload.bill_number,
+                "DocumentDate": payload.issue_date,
+                "PostingDate": payload.issue_date,
+                "DocumentCurrency": payload.currency_code,
+                "InvoiceGrossAmount": gross.to_string(),
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                Some(&body),
+            )
+            .await?;
+            let unwrapped = resp.get("d").unwrap_or(&resp);
+            Ok(ExternalWriteResult {
+                external_id: str_field(unwrapped, &["SupplierInvoice", "id"]).unwrap_or_default(),
+                status: "created".into(),
+                raw: resp,
+            })
+        })
+    }
+
+    fn create_journal<'a>(
+        &'a self,
+        creds: &'a ResolvedCredentials,
+        payload: &'a WriteJournalPayload,
+    ) -> BoxFuture<'a, Result<ExternalWriteResult, AppError>> {
+        Box::pin(async move {
+            validate_write_journal(payload)?;
+            let client = build_http_client()?;
+            let token = require_bearer(creds)?;
+            let url = format!(
+                "{}/API_JOURNALENTRY_SRV/A_JournalEntry",
+                self.resolved_api_base(creds)?
+            );
+            let body = json!({
+                "PostingDate": payload.entry_date,
+                "DocumentDate": payload.entry_date,
+                "DocumentReferenceID": payload.reference,
+                "DocumentHeaderText": payload.narration,
+                "CompanyCodeCurrency": payload.currency_code,
+                "Item": payload.lines.iter().map(|l| json!({
+                    "GLAccount": l.account_code_or_id,
+                    "DebitAmountInCoCodeCrcy": l.debit_amount.to_string(),
+                    "CreditAmountInCoCodeCrcy": l.credit_amount.to_string(),
+                    "DocumentItemText": l.description
+                })).collect::<Vec<_>>()
+            });
+            let (_, resp) = send_json_with_retry(
+                &client,
+                Method::POST,
+                &url,
+                &format!("Bearer {}", token),
+                &sap_headers(creds, "sap-client"),
+                Some(&body),
+            )
+            .await?;
+            let unwrapped = resp.get("d").unwrap_or(&resp);
+            Ok(ExternalWriteResult {
+                external_id: str_field(unwrapped, &["AccountingDocument", "id"])
+                    .unwrap_or_default(),
+                status: "posted".into(),
+                raw: resp,
+            })
+        })
+    }
+}
 
 impl_custom_erp_connector!(
     AfasConnector,

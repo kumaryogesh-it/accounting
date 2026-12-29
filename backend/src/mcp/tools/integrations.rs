@@ -41,7 +41,7 @@ pub fn integration_tool_definitions() -> Vec<McpToolDefinition> {
         },
         McpToolDefinition {
             name: "integration_connect",
-            description: "Connect or configure any of the 16 supported external accounting/ERP systems (xero, quickbooks_online, datev/datav, zoho_books, sage, exact_online, freshbooks, wave, dynamics_365, odoo, sap_business_one, afas, netsuite, myob, freeagent, tally_prime) with OAuth/API credentials and AI read/write settings.",
+            description: "Connect or configure any of the 17 supported external accounting/ERP systems (xero, quickbooks_online, datev/datav, zoho_books, sage, exact_online, freshbooks, wave, dynamics_365, odoo, sap_business_one, sap_s4hana, afas, netsuite, myob, freeagent, tally_prime) with OAuth/API credentials and AI read/write settings.",
             input_schema: json!({
                 "type": "object",
                 "required": ["organization_id", "provider"],
