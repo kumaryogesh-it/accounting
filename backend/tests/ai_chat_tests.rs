@@ -147,9 +147,11 @@ async fn test_openrouter_ai_chat_tool_execution_config_encryption_and_isolation(
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(cfg_body["has_api_key"], true);
-    assert_eq!(cfg_body["key_source"], "environment");
+    assert_eq!(cfg_body["assistant_ready"], true);
     assert!(cfg_body.get("key_hint").is_none());
+    assert!(cfg_body.get("key_source").is_none());
+    assert!(cfg_body.get("provider").is_none());
+    assert!(!cfg_body["starter_prompts"].as_array().unwrap().is_empty());
     assert_eq!(cfg_body["default_model"], "openai/gpt-4o");
     assert!(!cfg_body.to_string().contains("sk-or-"));
     assert!(!cfg_body.to_string().contains("test-server-secret"));
@@ -169,12 +171,14 @@ async fn test_openrouter_ai_chat_tool_execution_config_encryption_and_isolation(
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(updated_cfg["key_source"], "organization");
+    assert_eq!(updated_cfg["assistant_ready"], true);
     assert!(updated_cfg.get("key_hint").is_none());
+    assert!(updated_cfg.get("key_source").is_none());
     assert!(!updated_cfg.to_string().contains("sk-or-"));
     assert!(!updated_cfg.to_string().contains("org-override-key-4321"));
 
-    // 3. Send chat message requiring task execution -> calls mock OpenRouter -> invokes MCP customer_create -> persists in DB
+    // 3. Send chat message requiring task execution -> invokes MCP customer_create -> persists in DB
+    //    Response returns sanitized actions_summary only (no internal tool_name, arguments, or raw DB preview).
     let (st, chat_res) = send_json(
         &app,
         "POST",
@@ -192,10 +196,14 @@ async fn test_openrouter_ai_chat_tool_execution_config_encryption_and_isolation(
         .as_str()
         .unwrap()
         .contains("OpenRouter AI Labs"));
-    let actions = chat_res["actions_executed"].as_array().unwrap();
+    assert_eq!(chat_res["mutations_performed"], true);
+    assert!(chat_res.get("actions_executed").is_none());
+    assert!(chat_res.get("token_usage").is_none());
+    let actions = chat_res["actions_summary"].as_array().unwrap();
     assert_eq!(actions.len(), 1);
-    assert_eq!(actions[0]["tool_name"], "customer_create");
+    assert_eq!(actions[0]["action"], "Created Customer Record");
     assert_eq!(actions[0]["success"], true);
+    assert!(!chat_res.to_string().contains("customer_create"));
 
     // Verify customer truly created in PostgreSQL
     let (st, cust_list) = send_json(

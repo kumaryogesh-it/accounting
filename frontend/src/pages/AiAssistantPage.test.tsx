@@ -9,7 +9,7 @@ import { AiAssistantPage } from "./AiAssistantPage";
 import { api, setStoredTokens } from "../services/api";
 
 describe("AiAssistantPage", () => {
-  it("loads OpenRouter config, renders starter prompts, sends message, and displays tool execution trace", async () => {
+  it("loads backend assistant config, renders starter prompts, sends message, and displays sanitized action summary", async () => {
     setStoredTokens("tok", "ref");
     vi.spyOn(api, "me").mockResolvedValue({
       user: {
@@ -59,26 +59,29 @@ describe("AiAssistantPage", () => {
     });
     vi.spyOn(api, "getAiConfig").mockResolvedValue({
       organization_id: "o1",
-      provider: "openrouter",
-      default_model: "openai/gpt-4o",
-      has_api_key: true,
-      key_source: "environment",
+      assistant_ready: true,
+      default_model: "openrouter/free",
       temperature: "0.20",
       max_tokens: 2048,
       allow_tool_execution: true,
       custom_system_prompt: null,
       available_models: [
         {
-          id: "openai/gpt-4o",
-          label: "GPT-4o (OpenAI via OpenRouter)",
-          provider: "OpenAI",
-          recommended_for: "Accounting reasoning",
+          id: "openrouter/free",
+          label: "Auto Financial Copilot (Standard)",
+          recommended_for: "Balanced analysis",
         },
         {
-          id: "google/gemini-2.5-pro",
-          label: "Gemini 2.5 Pro (Google via OpenRouter)",
-          provider: "Google",
-          recommended_for: "Deep analysis",
+          id: "openai/gpt-4o",
+          label: "GPT-4o Pro",
+          recommended_for: "Complex workflows",
+        },
+      ],
+      starter_prompts: [
+        {
+          title: "Financial Snapshot",
+          prompt: "Summarize revenue and expenses.",
+          tag: "Analysis",
         },
       ],
       updated_at: null,
@@ -90,8 +93,8 @@ describe("AiAssistantPage", () => {
         tenant_id: "t1",
         organization_id: "o1",
         user_id: "u1",
-        title: "Balance sheet check",
-        model: "openai/gpt-4o",
+        title: "Check Balance Sheet",
+        model: "openrouter/free",
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       },
@@ -99,32 +102,24 @@ describe("AiAssistantPage", () => {
         {
           id: "m1",
           session_id: "sess-1",
-          tenant_id: "t1",
-          organization_id: "o1",
           role: "user",
           content: "Check Balance Sheet",
-          actions_executed: [],
-          token_usage: null,
-          model: "openai/gpt-4o",
+          actions_summary: [],
+          model: "openrouter/free",
           created_at: new Date().toISOString(),
         },
         {
           id: "m2",
           session_id: "sess-1",
-          tenant_id: "t1",
-          organization_id: "o1",
           role: "assistant",
           content: "**Assets = Liabilities + Equity**: `266024.00 USD` balanced.",
-          actions_executed: [
+          actions_summary: [
             {
-              tool_name: "report_balance_sheet",
-              arguments: { organization_id: "o1", as_of: "2026-12-31" },
+              action: "Reviewed Balance Sheet",
               success: true,
-              result_preview: '{"is_balanced":true}',
             },
           ],
-          token_usage: { total_tokens: 312 },
-          model: "openai/gpt-4o",
+          model: "openrouter/free",
           created_at: new Date().toISOString(),
         },
       ],
@@ -136,51 +131,41 @@ describe("AiAssistantPage", () => {
         organization_id: "o1",
         user_id: "u1",
         title: "Check Balance Sheet",
-        model: "openai/gpt-4o",
+        model: "openrouter/free",
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       },
       user_message: {
         id: "m1",
         session_id: "sess-1",
-        tenant_id: "t1",
-        organization_id: "o1",
         role: "user",
         content: "Check Balance Sheet",
-        actions_executed: [],
-        token_usage: null,
-        model: "openai/gpt-4o",
+        actions_summary: [],
+        model: "openrouter/free",
         created_at: new Date().toISOString(),
       },
       assistant_message: {
         id: "m2",
         session_id: "sess-1",
-        tenant_id: "t1",
-        organization_id: "o1",
         role: "assistant",
         content: "**Assets = Liabilities + Equity**: `266024.00 USD` balanced.",
-        actions_executed: [
+        actions_summary: [
           {
-            tool_name: "report_balance_sheet",
-            arguments: { organization_id: "o1", as_of: "2026-12-31" },
+            action: "Reviewed Balance Sheet",
             success: true,
-            result_preview: '{"is_balanced":true}',
           },
         ],
-        token_usage: { total_tokens: 312 },
-        model: "openai/gpt-4o",
+        model: "openrouter/free",
         created_at: new Date().toISOString(),
       },
-      actions_executed: [
+      actions_summary: [
         {
-          tool_name: "report_balance_sheet",
-          arguments: { organization_id: "o1", as_of: "2026-12-31" },
+          action: "Reviewed Balance Sheet",
           success: true,
-          result_preview: '{"is_balanced":true}',
         },
       ],
-      model: "openai/gpt-4o",
-      token_usage: { total_tokens: 312 },
+      mutations_performed: false,
+      model: "openrouter/free",
     });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -209,14 +194,14 @@ describe("AiAssistantPage", () => {
       expect(sendSpy).toHaveBeenCalledWith("o1", {
         session_id: undefined,
         message: "Check Balance Sheet",
-        model: "openai/gpt-4o",
+        model: "openrouter/free",
         execute_actions: true,
       })
     );
 
     expect(await screen.findByText(/Assets = Liabilities \+ Equity/)).toBeInTheDocument();
-    const traceBtn = await screen.findByRole("button", { name: /1 tool action executed/i });
+    const traceBtn = await screen.findByRole("button", { name: /1 accounting action completed/i });
     fireEvent.click(traceBtn);
-    expect(await screen.findByText("report_balance_sheet")).toBeInTheDocument();
+    expect(await screen.findByText("Reviewed Balance Sheet")).toBeInTheDocument();
   });
 });

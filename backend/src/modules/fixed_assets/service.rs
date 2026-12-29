@@ -14,7 +14,7 @@ use crate::modules::{
 };
 
 use super::model::{
-    AssetDepreciationEntry, DisposeAssetRequest, FixedAsset, FixedAssetDetail,
+    AssetDepreciationEntry, DisposeAssetRequest, FixedAsset, FixedAssetDetail, FixedAssetsSummary,
     RegisterFixedAssetRequest, RunDepreciationRequest, RunDepreciationResult,
 };
 
@@ -657,6 +657,46 @@ impl FixedAssetsService {
         Ok(FixedAssetDetail {
             asset,
             depreciation_entries,
+        })
+    }
+
+    /// Computes organization-level fixed asset register KPI totals using exact decimal arithmetic.
+    pub async fn get_summary(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<FixedAssetsSummary, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "asset:read").await?;
+
+        let (
+            total_assets_count,
+            active_assets_count,
+            total_purchase_cost,
+            total_accumulated_depreciation,
+            total_net_book_value,
+        ): (i64, i64, Decimal, Decimal, Decimal) = sqlx::query_as(
+            r#"
+            SELECT
+                COUNT(*),
+                COUNT(*) FILTER (WHERE status = 'active'),
+                COALESCE(SUM(purchase_cost), 0),
+                COALESCE(SUM(accumulated_depreciation), 0),
+                COALESCE(SUM(net_book_value), 0)
+            FROM fixed_assets
+            WHERE tenant_id = $1 AND organization_id = $2
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(FixedAssetsSummary {
+            total_assets_count,
+            active_assets_count,
+            total_purchase_cost,
+            total_accumulated_depreciation,
+            total_net_book_value,
         })
     }
 }

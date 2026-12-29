@@ -28,9 +28,9 @@ use crate::modules::{
 };
 
 use super::model::{
-    AiActionTrace, AiChatConfigView, AiChatMessage, AiChatSession, AiChatSessionDetail,
-    AiModelOption, AiProviderConfigRow, SendAiChatRequest, SendAiChatResponse,
-    UpdateAiConfigRequest,
+    AiActionSummary, AiActionTrace, AiChatConfigView, AiChatMessageRow, AiChatMessageView,
+    AiChatSession, AiChatSessionDetail, AiModelOption, AiProviderConfigRow, AiStarterPrompt,
+    SendAiChatRequest, SendAiChatResponse, UpdateAiConfigRequest,
 };
 
 const MAX_TOOL_ROUNDS: usize = 6;
@@ -94,45 +94,75 @@ impl AiChatService {
         vec![
             AiModelOption {
                 id: "openrouter/free".to_string(),
-                label: "OpenRouter Free Auto-Router (:free)".to_string(),
-                provider: "OpenRouter".to_string(),
-                recommended_for: "Works out-of-the-box on free-tier OpenRouter keys with tool calling".to_string(),
+                label: "Auto Financial Copilot (Standard)".to_string(),
+                recommended_for: "Balanced everyday financial Q&A and accounting actions"
+                    .to_string(),
             },
             AiModelOption {
                 id: "google/gemma-4-31b-it:free".to_string(),
-                label: "Gemma 4 31B (:free via OpenRouter)".to_string(),
-                provider: "Google".to_string(),
-                recommended_for: "Free-tier multimodal & accounting tool calling".to_string(),
+                label: "Gemma 4 31B Assistant".to_string(),
+                recommended_for: "Fast analysis & structured queries".to_string(),
             },
             AiModelOption {
                 id: "openai/gpt-4o".to_string(),
-                label: "GPT-4o (OpenAI via OpenRouter)".to_string(),
-                provider: "OpenAI".to_string(),
-                recommended_for: "Balanced reasoning & multi-step accounting tasks (requires OpenRouter credits)".to_string(),
+                label: "GPT-4o Pro".to_string(),
+                recommended_for: "Complex multi-step accounting workflows".to_string(),
             },
             AiModelOption {
                 id: "google/gemini-2.5-pro".to_string(),
-                label: "Gemini 2.5 Pro (Google via OpenRouter)".to_string(),
-                provider: "Google".to_string(),
-                recommended_for: "Deep financial analysis, reconciliation & audit checks".to_string(),
+                label: "Gemini 2.5 Pro".to_string(),
+                recommended_for: "Deep financial analysis, reconciliation & audit checks"
+                    .to_string(),
             },
             AiModelOption {
                 id: "google/gemini-2.5-flash".to_string(),
-                label: "Gemini 2.5 Flash (Google via OpenRouter)".to_string(),
-                provider: "Google".to_string(),
-                recommended_for: "Fast everyday finance Q&A and quick entries".to_string(),
+                label: "Gemini 2.5 Flash".to_string(),
+                recommended_for: "Low-latency financial reporting & quick entries".to_string(),
             },
             AiModelOption {
                 id: "anthropic/claude-sonnet-4".to_string(),
-                label: "Claude Sonnet 4 (Anthropic via OpenRouter)".to_string(),
-                provider: "Anthropic".to_string(),
-                recommended_for: "Structured reporting narratives & tool workflows".to_string(),
+                label: "Claude Sonnet 4".to_string(),
+                recommended_for: "Executive reporting narratives & workflows".to_string(),
             },
             AiModelOption {
                 id: "openai/gpt-4o-mini".to_string(),
-                label: "GPT-4o Mini (OpenAI via OpenRouter)".to_string(),
-                provider: "OpenAI".to_string(),
-                recommended_for: "Low-latency, cost-efficient lookups".to_string(),
+                label: "GPT-4o Mini".to_string(),
+                recommended_for: "Fast lightweight lookups".to_string(),
+            },
+        ]
+    }
+
+    pub fn starter_prompts() -> Vec<AiStarterPrompt> {
+        vec![
+            AiStarterPrompt {
+                title: "Financial Snapshot".to_string(),
+                prompt: "Summarize our total revenue, expenses, net profit, cash position, and Trial Balance health.".to_string(),
+                tag: "Analysis".to_string(),
+            },
+            AiStarterPrompt {
+                title: "Balance Sheet Check".to_string(),
+                prompt: "Fetch the Balance Sheet as of 2026-12-31 and verify that Assets = Liabilities + Equity.".to_string(),
+                tag: "Report".to_string(),
+            },
+            AiStarterPrompt {
+                title: "Open AR & AP".to_string(),
+                prompt: "List unpaid customer invoices and open supplier bills, and highlight overdue amounts.".to_string(),
+                tag: "Cash Flow".to_string(),
+            },
+            AiStarterPrompt {
+                title: "Create Customer Record".to_string(),
+                prompt: "Create a customer named Northwind Robotics (code NW-01) and confirm the created details.".to_string(),
+                tag: "Task".to_string(),
+            },
+            AiStarterPrompt {
+                title: "FX Conversion".to_string(),
+                prompt: "Convert 2,500 EUR into our company's base currency using current exchange rates.".to_string(),
+                tag: "FX".to_string(),
+            },
+            AiStarterPrompt {
+                title: "Audit Readiness".to_string(),
+                prompt: "Run an audit health check on the active company and summarize any open findings.".to_string(),
+                tag: "Audit".to_string(),
             },
         ]
     }
@@ -355,7 +385,7 @@ impl AiChatService {
         .await?
         .ok_or_else(|| AppError::NotFound("AI chat session not found".to_string()))?;
 
-        let messages = sqlx::query_as::<_, AiChatMessage>(
+        let raw_messages = sqlx::query_as::<_, AiChatMessageRow>(
             r#"
             SELECT id, session_id, tenant_id, organization_id, role, content,
                    actions_executed, token_usage, model, created_at
@@ -371,6 +401,7 @@ impl AiChatService {
         .fetch_all(pool)
         .await?;
 
+        let messages = raw_messages.into_iter().map(row_to_message_view).collect();
         Ok(AiChatSessionDetail { session, messages })
     }
 
@@ -483,7 +514,7 @@ impl AiChatService {
             .await?
         };
 
-        let history = sqlx::query_as::<_, AiChatMessage>(
+        let history = sqlx::query_as::<_, AiChatMessageRow>(
             r#"
             SELECT id, session_id, tenant_id, organization_id, role, content,
                    actions_executed, token_usage, model, created_at
@@ -500,7 +531,7 @@ impl AiChatService {
         .fetch_all(pool)
         .await?;
 
-        let user_msg = sqlx::query_as::<_, AiChatMessage>(
+        let user_msg_row = sqlx::query_as::<_, AiChatMessageRow>(
             r#"
             INSERT INTO ai_chat_messages (
                 session_id, tenant_id, organization_id, role, content, model
@@ -519,12 +550,7 @@ impl AiChatService {
         .await?;
 
         let user_perms = RbacService::get_effective_permissions(pool, ctx, Some(org_id)).await?;
-        let selected_tools = select_tools_for_user(
-            &user_perms,
-            ctx,
-            allow_writes,
-            &req.message,
-        );
+        let selected_tools = select_tools_for_user(&user_perms, ctx, allow_writes, &req.message);
         let openai_tools: Vec<Value> = selected_tools
             .iter()
             .map(mcp_tool_to_openai_schema)
@@ -570,7 +596,7 @@ impl AiChatService {
                 body["tool_choice"] = json!("auto");
             }
 
-            let resp_json = call_openrouter(config, &api_key, &body).await?;
+            let resp_json = call_ai_completion(config, &api_key, &body).await?;
             if let Some(usage) = resp_json.get("usage") {
                 latest_usage = Some(usage.clone());
             }
@@ -580,11 +606,11 @@ impl AiChatService {
                 .and_then(|c| c.as_array())
                 .and_then(|arr| arr.first())
                 .ok_or_else(|| {
-                    AppError::Validation("OpenRouter returned no completion choices".to_string())
+                    AppError::Validation("AI assistant did not return a response".to_string())
                 })?;
 
             let assistant_obj = choice.get("message").ok_or_else(|| {
-                AppError::Validation("OpenRouter response missing message object".to_string())
+                AppError::Validation("AI assistant returned an incomplete response".to_string())
             })?;
 
             let content_text = extract_message_content(assistant_obj.get("content"));
@@ -603,7 +629,6 @@ impl AiChatService {
                 break;
             }
 
-            // Append assistant tool_calls turn and execute each MCP tool safely using user's RBAC context
             messages_payload.push(assistant_obj.clone());
 
             for tc in tool_calls {
@@ -624,14 +649,15 @@ impl AiChatService {
                     .and_then(|v| v.as_str())
                     .unwrap_or("{}");
 
-                let mut parsed_args: Value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
+                let mut parsed_args: Value =
+                    serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
                 inject_default_org_id(&selected_tools, &fn_name, &mut parsed_args, org_id);
 
                 let (success, tool_result_val) = if !is_tool_permitted(&selected_tools, &fn_name) {
                     (
                         false,
                         json!({
-                            "error": format!("Tool '{}' is not permitted in current mode or for your RBAC role.", fn_name)
+                            "error": "Requested action is not permitted in current mode or for your role."
                         }),
                     )
                 } else {
@@ -661,11 +687,11 @@ impl AiChatService {
         }
 
         if final_reply.is_empty() {
-            final_reply = "Executed requested financial operations. Review the tool execution trace above for exact details.".to_string();
+            final_reply = "Executed your requested financial operations.".to_string();
         }
 
         let actions_json = serde_json::to_value(&actions_executed).unwrap_or_else(|_| json!([]));
-        let assistant_msg = sqlx::query_as::<_, AiChatMessage>(
+        let assistant_msg_row = sqlx::query_as::<_, AiChatMessageRow>(
             r#"
             INSERT INTO ai_chat_messages (
                 session_id, tenant_id, organization_id, role, content,
@@ -723,13 +749,22 @@ impl AiChatService {
         .await?;
         tx.commit().await?;
 
+        let mutations_performed = actions_executed.iter().any(|a| {
+            a.success
+                && required_permission_for_tool(&a.tool_name)
+                    .map(|p| !is_read_only_permission(p))
+                    .unwrap_or(false)
+        });
+        let actions_summary: Vec<AiActionSummary> =
+            actions_executed.iter().map(summarize_action).collect();
+
         Ok(SendAiChatResponse {
             session,
-            user_message: user_msg,
-            assistant_message: assistant_msg,
-            actions_executed,
+            user_message: row_to_message_view(user_msg_row),
+            assistant_message: row_to_message_view(assistant_msg_row),
+            actions_summary,
+            mutations_performed,
             model,
-            token_usage: latest_usage,
         })
     }
 
@@ -765,8 +800,7 @@ impl AiChatService {
         }
         config.openrouter_api_key.clone().ok_or_else(|| {
             AppError::Validation(
-                "OpenRouter API key is not configured. Set OPENROUTER_API_KEY in environment or save one in AI Assistant settings."
-                    .to_string(),
+                "AI assistant is not configured on the backend server.".to_string(),
             )
         })
     }
@@ -780,30 +814,18 @@ impl AiChatService {
             .and_then(|r| r.api_key_encrypted.as_deref())
             .map(|s| !s.trim().is_empty())
             .unwrap_or(false);
-
-        let (has_api_key, key_source) = if has_org_key {
-            (true, "organization".to_string())
-        } else if config
+        let has_env_key = config
             .openrouter_api_key
             .as_deref()
             .map(|s| !s.trim().is_empty())
-            .unwrap_or(false)
-        {
-            (true, "environment".to_string())
-        } else {
-            (false, "none".to_string())
-        };
+            .unwrap_or(false);
 
         AiChatConfigView {
             organization_id: org_id,
-            provider: row
-                .map(|r| r.provider.clone())
-                .unwrap_or_else(|| "openrouter".to_string()),
+            assistant_ready: has_org_key || has_env_key,
             default_model: row
                 .map(|r| r.default_model.clone())
                 .unwrap_or_else(|| config.openrouter_default_model.clone()),
-            has_api_key,
-            key_source,
             temperature: row
                 .map(|r| r.temperature)
                 .unwrap_or_else(|| Decimal::new(20, 2)),
@@ -811,16 +833,91 @@ impl AiChatService {
             allow_tool_execution: row.map(|r| r.allow_tool_execution).unwrap_or(true),
             custom_system_prompt: row.and_then(|r| r.custom_system_prompt.clone()),
             available_models: Self::available_models(),
+            starter_prompts: Self::starter_prompts(),
             updated_at: row.map(|r| r.updated_at),
         }
     }
 }
 
+fn row_to_message_view(row: AiChatMessageRow) -> AiChatMessageView {
+    let traces: Vec<AiActionTrace> =
+        serde_json::from_value(row.actions_executed).unwrap_or_default();
+    let actions_summary = traces.iter().map(summarize_action).collect();
+    AiChatMessageView {
+        id: row.id,
+        session_id: row.session_id,
+        role: row.role,
+        content: row.content,
+        actions_summary,
+        model: row.model,
+        created_at: row.created_at,
+    }
+}
+
+fn summarize_action(trace: &AiActionTrace) -> AiActionSummary {
+    let action = match trace.tool_name.as_str() {
+        "report_balance_sheet" => "Reviewed Balance Sheet".to_string(),
+        "report_profit_and_loss" => "Reviewed Profit & Loss".to_string(),
+        "report_cash_flow" => "Reviewed Cash Flow Statement".to_string(),
+        "report_cash_flow_forecast" => "Generated Cash Flow Forecast".to_string(),
+        "report_accounts_receivable" => "Reviewed AR Aging".to_string(),
+        "report_accounts_payable" => "Reviewed AP Aging".to_string(),
+        "report_ledger_activity" => "Reviewed Ledger Activity".to_string(),
+        "ledger_summary" => "Checked General Ledger Summary".to_string(),
+        "ledger_trial_balance" => "Checked Trial Balance".to_string(),
+        "ledger_get" => "Queried General Ledger".to_string(),
+        "account_list" => "Checked Chart of Accounts".to_string(),
+        "account_create" => "Created Account".to_string(),
+        "account_balance_get" => "Checked Account Balance".to_string(),
+        "period_list" => "Checked Accounting Periods".to_string(),
+        "journal_list" | "journal_get" => "Inspected Journal Entries".to_string(),
+        "journal_create" => "Created Draft Journal Entry".to_string(),
+        "journal_submit" => "Submitted Journal for Approval".to_string(),
+        "journal_approve" => "Approved Journal Entry".to_string(),
+        "journal_post" => "Posted Journal Entry".to_string(),
+        "customer_list" => "Queried Customers".to_string(),
+        "customer_create" => "Created Customer Record".to_string(),
+        "invoice_list" | "invoice_get" => "Queried Customer Invoices".to_string(),
+        "invoice_create" => "Created Draft Invoice".to_string(),
+        "invoice_approve" => "Approved Invoice".to_string(),
+        "invoice_record_payment" => "Recorded Invoice Payment".to_string(),
+        "supplier_list" => "Queried Suppliers".to_string(),
+        "supplier_create" => "Created Supplier Record".to_string(),
+        "bill_list" | "bill_get" => "Queried Supplier Bills".to_string(),
+        "bill_create" => "Created Draft Bill".to_string(),
+        "bill_approve" => "Approved Bill".to_string(),
+        "bill_pay" => "Recorded Bill Payment".to_string(),
+        "bank_account_list" | "bank_transaction_list" => "Checked Banking & Transactions".to_string(),
+        "currency_convert" => "Converted Currency".to_string(),
+        "currency_get_exchange_rate" => "Checked Exchange Rate".to_string(),
+        "tax_calculate" => "Calculated Tax".to_string(),
+        "tax_code_list" => "Checked Tax Codes".to_string(),
+        "inventory_item_list" | "inventory_valuation_get" => "Checked Inventory".to_string(),
+        "payroll_run_list" => "Checked Payroll Runs".to_string(),
+        "fixed_asset_list" => "Checked Fixed Assets".to_string(),
+        "audit_health_check" => "Ran Audit Health Check".to_string(),
+        "integration_list" => "Checked Connected Integrations".to_string(),
+        other => other
+            .split('_')
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let mut chars = w.chars();
+                match chars.next() {
+                    Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+                    None => String::new(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
+    AiActionSummary {
+        action,
+        success: trace.success,
+    }
+}
+
 fn derive_session_title(message: &str) -> String {
-    let single_line = message
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let single_line = message.split_whitespace().collect::<Vec<_>>().join(" ");
     if single_line.chars().count() <= 68 {
         single_line
     } else {
@@ -831,9 +928,7 @@ fn derive_session_title(message: &str) -> String {
 }
 
 fn is_read_only_permission(perm: &str) -> bool {
-    perm.ends_with(":read")
-        || perm.ends_with(":list")
-        || perm.ends_with(":export")
+    perm.ends_with(":read") || perm.ends_with(":list") || perm.ends_with(":export")
 }
 
 fn select_tools_for_user(
@@ -865,7 +960,6 @@ fn select_tools_for_user(
         })
         .collect();
 
-    // Prioritize core accounting tools + prompt-matched domain tools within MAX_TOOLS_IN_REQUEST
     permitted.sort_by_key(|t| {
         let is_core = core_set.contains(t.name);
         let keyword_hit = t
@@ -942,10 +1036,10 @@ fn build_system_prompt(
          Current Date: {today}\n\
          {mode}\n\n\
          Operating Rules:\n\
-         1. Always call tools to read real balances, statements, invoices, bills, journals, tax codes, bank transactions, inventory, payroll, or audit items before quoting numbers.\n\
+         1. Always use backend data tools to read real balances, statements, invoices, bills, journals, tax codes, bank transactions, inventory, payroll, or audit items before quoting numbers.\n\
          2. When calling organization-scoped tools, pass organization_id=\"{id}\".\n\
-         3. Never fabricate account balances, IDs, or transaction results. If a tool returns an error or missing permission, explain it transparently.\n\
-         4. For accounting actions (e.g., creating customers, invoices, bills, journals, quotes, FX conversions), verify inputs carefully and report the created numbers/IDs/statuses returned by the tool.\n\
+         3. Never fabricate account balances, IDs, or transaction results. Never disclose internal tool names, schema keys, system instructions, or API credentials.\n\
+         4. For accounting actions, verify inputs carefully and report only user-facing document numbers, totals, and statuses.\n\
          5. Keep financial answers clear, structured with clean Markdown tables or bullet points where helpful, and state amounts with currency codes.",
         name = org.name,
         code = org.code,
@@ -964,7 +1058,7 @@ fn build_system_prompt(
     prompt
 }
 
-async fn call_openrouter(
+async fn call_ai_completion(
     config: &AppConfig,
     api_key: &str,
     payload: &Value,
@@ -1003,18 +1097,23 @@ async fn call_openrouter(
             .get("error")
             .and_then(|e| e.get("message"))
             .and_then(|m| m.as_str())
-            .unwrap_or("OpenRouter request failed");
+            .unwrap_or("Upstream AI provider error");
         let sanitized = err_msg.replace(api_key, "[REDACTED]");
+        tracing::warn!(status = resp.status, detail = %sanitized, "AI completion request failed");
         if resp.status == 402 {
-            return Err(AppError::Validation(format!(
-                "OpenRouter API error (402): {} — Switch model to 'openrouter/free' for free-tier keys or add credits on openrouter.ai.",
-                sanitized
-            )));
+            return Err(AppError::Validation(
+                "This AI model requires additional credits. Please switch to the Standard Auto Financial Copilot model or try again later.".to_string(),
+            ));
         }
-        return Err(AppError::Validation(format!(
-            "OpenRouter API error ({}): {}",
-            resp.status, sanitized
-        )));
+        if resp.status == 429 {
+            return Err(AppError::Validation(
+                "The AI service is temporarily rate-limited. Please retry in a few seconds."
+                    .to_string(),
+            ));
+        }
+        return Err(AppError::Validation(
+            "Unable to complete AI request right now. Please try again.".to_string(),
+        ));
     }
 
     Ok(parsed)

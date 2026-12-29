@@ -5,9 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Coins,
   FileSpreadsheet,
-  KeyRound,
   MessageSquarePlus,
   Send,
   Settings2,
@@ -22,7 +20,7 @@ import { api, ApiError } from "../services/api";
 import { useActiveOrg } from "../hooks/useActiveOrg";
 import { useAuth } from "../hooks/useAuth";
 import type {
-  AiActionTrace,
+  AiActionSummary,
   AiChatMessage,
   SendAiChatResponse,
 } from "../types/api";
@@ -36,54 +34,6 @@ import {
   Select,
   Textarea,
 } from "./ui";
-
-const DEFAULT_MODEL_OPTIONS = [
-  { id: "openrouter/free", label: "OpenRouter Free Auto-Router (:free)" },
-  { id: "google/gemma-4-31b-it:free", label: "Gemma 4 31B (:free via OpenRouter)" },
-  { id: "openai/gpt-4o", label: "GPT-4o (OpenAI via OpenRouter)" },
-  { id: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro (Google via OpenRouter)" },
-  { id: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash (Google via OpenRouter)" },
-  { id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4 (Anthropic via OpenRouter)" },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini (OpenAI via OpenRouter)" },
-];
-
-const STARTER_PROMPTS = [
-  {
-    title: "Financial Snapshot",
-    prompt:
-      "Summarize our total revenue, expenses, net profit, cash position, and Trial Balance health.",
-    tag: "Analysis",
-  },
-  {
-    title: "Balance Sheet Check",
-    prompt:
-      "Fetch the Balance Sheet as of 2026-12-31 and verify that Assets = Liabilities + Equity.",
-    tag: "Report",
-  },
-  {
-    title: "Open AR & AP",
-    prompt:
-      "List unpaid customer invoices and open supplier bills, and highlight overdue amounts.",
-    tag: "Cash Flow",
-  },
-  {
-    title: "Create Customer & Quote",
-    prompt:
-      "Create a customer named Northwind Robotics (code NW-01) and tell me their assigned ID.",
-    tag: "Task",
-  },
-  {
-    title: "FX Conversion",
-    prompt: "Convert 2,500 EUR into our company's base currency using current exchange rates.",
-    tag: "FX",
-  },
-  {
-    title: "Audit Readiness",
-    prompt:
-      "Run an audit health check on the active company and summarize any open findings.",
-    tag: "Audit",
-  },
-];
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
@@ -123,7 +73,6 @@ function FormattedAssistantText({ content }: { content: string }) {
       continue;
     }
 
-    // Markdown table block
     if (trimmed.startsWith("|") && i + 1 < lines.length && lines[i + 1].trim().startsWith("|")) {
       const tableLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith("|")) {
@@ -173,7 +122,6 @@ function FormattedAssistantText({ content }: { content: string }) {
       continue;
     }
 
-    // Headings
     if (trimmed.startsWith("### ")) {
       blocks.push(
         <h4 key={`h3-${i}`} className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mt-3 mb-1">
@@ -194,7 +142,6 @@ function FormattedAssistantText({ content }: { content: string }) {
       continue;
     }
 
-    // Bullet list
     if (/^[-*]\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
@@ -213,7 +160,6 @@ function FormattedAssistantText({ content }: { content: string }) {
       continue;
     }
 
-    // Numbered list
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
@@ -243,7 +189,7 @@ function FormattedAssistantText({ content }: { content: string }) {
   return <div className="space-y-0.5 text-[var(--text-primary)]">{blocks}</div>;
 }
 
-function ActionTraceList({ actions }: { actions: AiActionTrace[] }) {
+function ActionSummaryList({ actions }: { actions: AiActionSummary[] }) {
   const [expanded, setExpanded] = useState(false);
   if (!actions || actions.length === 0) return null;
 
@@ -261,7 +207,7 @@ function ActionTraceList({ actions }: { actions: AiActionTrace[] }) {
         )}
         <Wrench className="w-3 h-3 text-brand-500" />
         <span>
-          {actions.length} tool {actions.length === 1 ? "action" : "actions"} executed
+          {actions.length} accounting {actions.length === 1 ? "action" : "actions"} completed
         </span>
       </button>
 
@@ -269,28 +215,20 @@ function ActionTraceList({ actions }: { actions: AiActionTrace[] }) {
         <div className="mt-2 space-y-1.5">
           {actions.map((act, idx) => (
             <div
-              key={`${act.tool_name}-${idx}`}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-2 text-[11px]"
+              key={`${act.action}-${idx}`}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-2.5 py-1.5 text-xs flex items-center justify-between gap-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-                  {act.success ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  ) : (
-                    <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                  )}
-                  {act.tool_name}
-                </span>
-                <Badge variant={act.success ? "success" : "danger"}>
-                  {act.success ? "ok" : "error"}
-                </Badge>
-              </div>
-              <div className="mt-1 font-mono text-[10px] text-[var(--text-muted)] break-all">
-                args: {JSON.stringify(act.arguments)}
-              </div>
-              <div className="mt-1 font-mono text-[10px] text-[var(--text-secondary)] break-all line-clamp-3">
-                {act.result_preview}
-              </div>
+              <span className="font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                {act.success ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                ) : (
+                  <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                )}
+                {act.action}
+              </span>
+              <Badge variant={act.success ? "success" : "danger"}>
+                {act.success ? "done" : "failed"}
+              </Badge>
             </div>
           ))}
         </div>
@@ -315,14 +253,13 @@ export function AiChatPanel({
 
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [selectedModel, setSelectedModel] = useState("openai/gpt-4o");
+  const [selectedModel, setSelectedModel] = useState("");
   const [executeActions, setExecuteActions] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<string | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [cfgModel, setCfgModel] = useState("openai/gpt-4o");
-  const [cfgApiKey, setCfgApiKey] = useState("");
+  const [cfgModel, setCfgModel] = useState("");
   const [cfgTemp, setCfgTemp] = useState("0.20");
   const [cfgMaxTokens, setCfgMaxTokens] = useState("2048");
   const [cfgAllowTools, setCfgAllowTools] = useState(true);
@@ -349,7 +286,6 @@ export function AiChatPanel({
     }
   }, [aiConfig]);
 
-  // Reset active session when switching company
   useEffect(() => {
     setSelectedSessionId(null);
     setErrorMessage(null);
@@ -375,17 +311,14 @@ export function AiChatPanel({
       {
         id: "optimistic-user",
         session_id: selectedSessionId ?? "pending",
-        tenant_id: "",
-        organization_id: activeOrgId ?? "",
         role: "user",
         content: optimisticUserMsg,
-        actions_executed: [],
-        token_usage: null,
-        model: selectedModel,
+        actions_summary: [],
+        model: selectedModel || null,
         created_at: new Date().toISOString(),
       },
     ];
-  }, [sessionDetail?.messages, optimisticUserMsg, selectedSessionId, activeOrgId, selectedModel]);
+  }, [sessionDetail?.messages, optimisticUserMsg, selectedSessionId, selectedModel]);
 
   useEffect(() => {
     if (typeof messagesEndRef.current?.scrollIntoView === "function") {
@@ -398,7 +331,7 @@ export function AiChatPanel({
       api.sendAiChat(activeOrgId!, {
         session_id: selectedSessionId ?? undefined,
         message: payload.message,
-        model: selectedModel,
+        model: selectedModel || undefined,
         execute_actions: executeActions,
       }),
     onMutate: ({ message }) => {
@@ -413,8 +346,7 @@ export function AiChatPanel({
       void queryClient.invalidateQueries({
         queryKey: ["ai-session", activeOrgId, res.session.id],
       });
-      // If any mutating tool ran, refresh accounting queries across open views
-      if (res.actions_executed.some((a) => a.success)) {
+      if (res.mutations_performed) {
         void queryClient.invalidateQueries({
           predicate: (q) => {
             const k = String(q.queryKey[0] ?? "");
@@ -427,7 +359,7 @@ export function AiChatPanel({
       setOptimisticUserMsg(null);
       setDraft(vars.message);
       setErrorMessage(
-        err instanceof ApiError ? err.message : "Failed to reach OpenRouter AI service"
+        err instanceof ApiError ? err.message : "Unable to reach AI Financial Assistant"
       );
     },
   });
@@ -446,15 +378,13 @@ export function AiChatPanel({
     mutationFn: () =>
       api.updateAiConfig(activeOrgId!, {
         default_model: cfgModel,
-        api_key: cfgApiKey.trim() === "" ? undefined : cfgApiKey.trim(),
         temperature: cfgTemp,
         max_tokens: Number(cfgMaxTokens) || 2048,
         allow_tool_execution: cfgAllowTools,
         custom_system_prompt: cfgPrompt,
       }),
     onSuccess: () => {
-      setCfgApiKey("");
-      setSettingsSavedMsg("OpenRouter AI settings saved.");
+      setSettingsSavedMsg("AI Assistant preferences saved.");
       void queryClient.invalidateQueries({ queryKey: ["ai-config", activeOrgId] });
       setTimeout(() => {
         setSettingsSavedMsg(null);
@@ -468,7 +398,8 @@ export function AiChatPanel({
     },
   });
 
-  const modelOptions = aiConfig?.available_models ?? DEFAULT_MODEL_OPTIONS;
+  const modelOptions = aiConfig?.available_models ?? [];
+  const starterPrompts = aiConfig?.starter_prompts ?? [];
 
   const handleSend = (text?: string) => {
     const content = (text ?? draft).trim();
@@ -490,7 +421,7 @@ export function AiChatPanel({
     return (
       <div className="p-6">
         <Alert tone="error">
-          Your role does not currently have the <code>ai:chat</code> permission.
+          Your role does not currently have permission to access AI Assistant.
         </Alert>
       </div>
     );
@@ -559,20 +490,13 @@ export function AiChatPanel({
               </div>
             )}
           </div>
-          <div className="p-3 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)] space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1">
-                <KeyRound className="w-3 h-3" /> OpenRouter
-              </span>
-              <Badge variant={aiConfig?.has_api_key ? "success" : "warning"}>
-                {aiConfig?.has_api_key ? "Connected" : "No Key"}
-              </Badge>
-            </div>
-            {aiConfig?.has_api_key && (
-              <div className="text-[10px] truncate">
-                Backend-managed ({aiConfig.key_source})
-              </div>
-            )}
+          <div className="p-3 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)] flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="w-3 h-3 text-brand-500" /> AI Engine
+            </span>
+            <Badge variant={aiConfig?.assistant_ready ? "success" : "warning"}>
+              {aiConfig?.assistant_ready ? "Ready" : "Unavailable"}
+            </Badge>
           </div>
         </aside>
       )}
@@ -611,10 +535,10 @@ export function AiChatPanel({
               </Button>
             )}
             <select
-              aria-label="OpenRouter Model"
+              aria-label="AI Assistant Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
-              className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/30 max-w-[205px]"
+              className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-brand-500/30 max-w-[215px]"
             >
               {modelOptions.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -626,7 +550,7 @@ export function AiChatPanel({
             <button
               type="button"
               onClick={() => setExecuteActions((prev) => !prev)}
-              title="Toggle whether AI can run accounting tasks or only answer read-only questions"
+              title="Toggle whether assistant can run accounting tasks or only answer read-only questions"
               className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                 executeActions
                   ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
@@ -640,7 +564,7 @@ export function AiChatPanel({
             {canManageConfig && (
               <button
                 type="button"
-                aria-label="AI Provider Settings"
+                aria-label="AI Assistant Settings"
                 onClick={() => setSettingsOpen(true)}
                 className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] inline-flex items-center justify-center"
               >
@@ -690,33 +614,34 @@ export function AiChatPanel({
                   Ask anything about your finances or run accounting tasks
                 </h2>
                 <p className="text-sm text-[var(--text-secondary)] max-w-lg mx-auto">
-                  Powered by OpenRouter ({selectedModel}) with live double-entry tool access,
-                  RBAC enforcement, and full audit logging for{" "}
-                  <strong className="text-[var(--text-primary)]">{activeOrg?.name}</strong>.
+                  Live double-entry financial analysis, reporting, and authorized task execution
+                  for <strong className="text-[var(--text-primary)]">{activeOrg?.name}</strong>.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {STARTER_PROMPTS.map((item) => (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => handleSend(item.prompt)}
-                    disabled={sendMutation.isPending}
-                    className="text-left p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 hover:bg-[var(--bg-hover)] hover:border-brand-400/60 transition-all group"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--text-primary)] group-hover:text-brand-600 dark:group-hover:text-brand-400">
-                        {item.title}
-                      </span>
-                      <Badge variant="neutral">{item.tag}</Badge>
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">
-                      {item.prompt}
-                    </p>
-                  </button>
-                ))}
-              </div>
+              {starterPrompts.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {starterPrompts.map((item) => (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={() => handleSend(item.prompt)}
+                      disabled={sendMutation.isPending}
+                      className="text-left p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 hover:bg-[var(--bg-hover)] hover:border-brand-400/60 transition-all group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)] group-hover:text-brand-600 dark:group-hover:text-brand-400">
+                          {item.title}
+                        </span>
+                        <Badge variant="neutral">{item.tag}</Badge>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">
+                        {item.prompt}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <div className="max-w-3xl mx-auto space-y-4">
@@ -744,17 +669,7 @@ export function AiChatPanel({
                       ) : (
                         <>
                           <FormattedAssistantText content={msg.content} />
-                          <ActionTraceList actions={msg.actions_executed} />
-                          <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
-                            {msg.model && <span className="font-mono">{msg.model}</span>}
-                            {msg.token_usage &&
-                              typeof msg.token_usage.total_tokens === "number" && (
-                                <span className="inline-flex items-center gap-1 font-mono">
-                                  <Coins className="w-3 h-3" />
-                                  {msg.token_usage.total_tokens} tokens
-                                </span>
-                              )}
-                          </div>
+                          <ActionSummaryList actions={msg.actions_summary} />
                         </>
                       )}
                     </div>
@@ -769,7 +684,7 @@ export function AiChatPanel({
                   </div>
                   <div className="rounded-2xl rounded-bl-sm px-4 py-3 bg-[var(--bg-subtle)]/70 border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] flex items-center gap-2">
                     <FileSpreadsheet className="w-4 h-4 text-brand-500 animate-pulse" />
-                    Querying books &amp; reasoning with {selectedModel}...
+                    Analyzing financial books...
                   </div>
                 </div>
               )}
@@ -788,7 +703,7 @@ export function AiChatPanel({
             className="max-w-3xl mx-auto flex items-end gap-2"
           >
             <Textarea
-              rows={mode === "drawer" ? 2 : 2}
+              rows={2}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -813,17 +728,17 @@ export function AiChatPanel({
         </div>
       </div>
 
-      {/* OpenRouter Configuration Modal */}
+      {/* Assistant Preferences Modal (No API Keys or Provider Internals) */}
       <Modal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        title="OpenRouter AI Configuration"
-        subtitle={`Configure model, encrypted API key override, and safety controls for ${activeOrg?.name ?? "this organization"}.`}
+        title="AI Assistant Preferences"
+        subtitle={`Configure default assistant behavior for ${activeOrg?.name ?? "this organization"}.`}
         maxWidth="max-w-lg"
       >
         <div className="space-y-4">
           {settingsSavedMsg && <Alert tone="success">{settingsSavedMsg}</Alert>}
-          <Field label="Default Model">
+          <Field label="Default Assistant Model">
             <Select value={cfgModel} onChange={(e) => setCfgModel(e.target.value)}>
               {modelOptions.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -831,21 +746,6 @@ export function AiChatPanel({
                 </option>
               ))}
             </Select>
-          </Field>
-          <Field
-            label="Organization OpenRouter API Key (Write-Only Override)"
-            hint={
-              aiConfig?.has_api_key
-                ? `Managed securely on the backend (${aiConfig.key_source}). Leave blank to keep current.`
-                : "Stored encrypted on the backend; never returned to the browser."
-            }
-          >
-            <Input
-              type="password"
-              value={cfgApiKey}
-              onChange={(e) => setCfgApiKey(e.target.value)}
-              placeholder="Enter backend secret override (write-only)"
-            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Temperature (0.0 – 2.0)">

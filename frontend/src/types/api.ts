@@ -2097,24 +2097,51 @@ export interface IndiaEInvoiceRecord {
   created_at: string;
 }
 
+export interface TaxSummary {
+  output_tax_total: string;
+  input_tax_total: string;
+  net_tax_payable: string;
+  active_codes_count: number;
+  filed_returns_count: number;
+}
+
+export interface PayrollSummary {
+  active_employees_count: number;
+  total_monthly_base_salary: string;
+  total_net_runs: string;
+  paid_runs_count: number;
+}
+
+export interface FixedAssetsSummary {
+  total_assets_count: number;
+  active_assets_count: number;
+  total_purchase_cost: string;
+  total_accumulated_depreciation: string;
+  total_net_book_value: string;
+}
+
 export interface AiModelOption {
   id: string;
   label: string;
-  provider: string;
   recommended_for: string;
+}
+
+export interface AiStarterPrompt {
+  title: string;
+  prompt: string;
+  tag: string;
 }
 
 export interface AiChatConfigView {
   organization_id: string;
-  provider: string;
+  assistant_ready: boolean;
   default_model: string;
-  has_api_key: boolean;
-  key_source: string;
   temperature: string;
   max_tokens: number;
   allow_tool_execution: boolean;
   custom_system_prompt: string | null;
   available_models: AiModelOption[];
+  starter_prompts: AiStarterPrompt[];
   updated_at: string | null;
 }
 
@@ -2129,22 +2156,17 @@ export interface AiChatSession {
   updated_at: string;
 }
 
-export interface AiActionTrace {
-  tool_name: string;
-  arguments: Record<string, unknown>;
+export interface AiActionSummary {
+  action: string;
   success: boolean;
-  result_preview: string;
 }
 
 export interface AiChatMessage {
   id: string;
   session_id: string;
-  tenant_id: string;
-  organization_id: string;
   role: "user" | "assistant" | string;
   content: string;
-  actions_executed: AiActionTrace[];
-  token_usage: Record<string, unknown> | null;
+  actions_summary: AiActionSummary[];
   model: string | null;
   created_at: string;
 }
@@ -2158,7 +2180,7 @@ export interface SendAiChatResponse {
   session: AiChatSession;
   user_message: AiChatMessage;
   assistant_message: AiChatMessage;
-  actions_executed: AiActionTrace[];
+  actions_summary: AiActionSummary[];
+  mutations_performed: boolean;
   model: string;
-  token_usage: Record<string, unknown> | null;
 }

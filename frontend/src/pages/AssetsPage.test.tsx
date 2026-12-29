@@ -85,6 +85,13 @@ describe("AssetsPage", () => {
       },
     ]);
     vi.spyOn(api, "listAccounts").mockResolvedValue({ items: [], page: 1, per_page: 25, total: 0 });
+    vi.spyOn(api, "getFixedAssetsSummary").mockResolvedValue({
+      total_assets_count: 1,
+      active_assets_count: 1,
+      total_purchase_cost: "18000.00",
+      total_accumulated_depreciation: "500.00",
+      total_net_book_value: "17500.00",
+    });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

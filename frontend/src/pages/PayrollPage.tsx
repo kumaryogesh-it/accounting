@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Briefcase,
@@ -106,26 +106,18 @@ export function PayrollPage() {
     enabled: Boolean(activeOrgId && selectedRunId),
   });
 
-  const ccy = activeOrg?.functional_currency ?? "USD";
+  const { data: payrollSummary } = useQuery({
+    queryKey: ["payroll-summary", activeOrgId],
+    queryFn: () => api.getPayrollSummary(activeOrgId!),
+    enabled: Boolean(activeOrgId),
+  });
 
-  const stats = useMemo(() => {
-    const activeEmps = employees.filter((e) => e.status === "active");
-    const totalBase = activeEmps.reduce((sum, e) => sum + Number(e.base_salary), 0);
-    const totalNetRuns = runs
-      .filter((r) => r.status !== "cancelled")
-      .reduce((sum, r) => sum + Number(r.total_net), 0);
-    const paidCount = runs.filter((r) => r.status === "paid").length;
-    return {
-      activeCount: activeEmps.length,
-      monthlyBase: totalBase,
-      totalNetRuns,
-      paidCount,
-    };
-  }, [employees, runs]);
+  const ccy = activeOrg?.functional_currency ?? "USD";
 
   const invalidatePayroll = () => {
     queryClient.invalidateQueries({ queryKey: ["payroll-employees", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["payroll-runs", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["payroll-summary", activeOrgId] });
     if (selectedRunId) {
       queryClient.invalidateQueries({ queryKey: ["payroll-run-detail", activeOrgId, selectedRunId] });
     }
@@ -464,26 +456,26 @@ export function PayrollPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Active Employees"
-          value={stats.activeCount}
+          value={payrollSummary?.active_employees_count ?? 0}
           icon={<Users className="w-4 h-4" />}
           tone="brand"
           hint="On active payroll roster"
         />
         <StatCard
           label="Base Payroll Commitment"
-          value={fmtMoney(stats.monthlyBase, ccy)}
+          value={fmtMoney(payrollSummary?.total_monthly_base_salary ?? "0.00", ccy)}
           icon={<DollarSign className="w-4 h-4" />}
           hint="Scheduled base salaries"
         />
         <StatCard
           label="Total Net Processed"
-          value={fmtMoney(stats.totalNetRuns, ccy)}
+          value={fmtMoney(payrollSummary?.total_net_runs ?? "0.00", ccy)}
           tone="success"
           hint="Across non-cancelled runs"
         />
         <StatCard
           label="Completed Runs"
-          value={stats.paidCount}
+          value={payrollSummary?.paid_runs_count ?? 0}
           icon={<CheckCircle2 className="w-4 h-4" />}
           hint={`${runs.length} total payroll runs`}
         />

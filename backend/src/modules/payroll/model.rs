@@ -168,3 +168,13 @@ pub struct PayPayrollRunRequest {
     pub cash_account_id: Option<Uuid>,
     pub payment_date: Option<NaiveDate>,
 }
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PayrollSummary {
+    pub active_employees_count: i64,
+    #[schema(value_type = String)]
+    pub total_monthly_base_salary: Decimal,
+    #[schema(value_type = String)]
+    pub total_net_runs: Decimal,
+    pub paid_runs_count: i64,
+}

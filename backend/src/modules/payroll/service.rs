@@ -13,7 +13,7 @@ use crate::modules::{
     },
     payroll::model::{
         CreateEmployeeRequest, CreatePayrollRunRequest, Employee, PayPayrollRunRequest, PayrollRun,
-        PayrollRunDetail, PayrollRunLine, UpdateEmployeeRequest,
+        PayrollRunDetail, PayrollRunLine, PayrollSummary, UpdateEmployeeRequest,
     },
     rbac::service::RbacService,
 };
@@ -903,6 +903,48 @@ impl PayrollService {
 
         tx.commit().await?;
         Self::get_run(pool, ctx, org_id, run.id).await
+    }
+
+    /// Computes organization-level payroll KPIs on the backend using exact decimal arithmetic.
+    pub async fn get_summary(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<PayrollSummary, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "payroll:read").await?;
+
+        let (active_employees_count, total_monthly_base_salary): (i64, Decimal) = sqlx::query_as(
+            r#"
+            SELECT COUNT(*), COALESCE(SUM(base_salary), 0)
+            FROM employees
+            WHERE tenant_id = $1 AND organization_id = $2 AND status = 'active'
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_one(pool)
+        .await?;
+
+        let (total_net_runs, paid_runs_count): (Decimal, i64) = sqlx::query_as(
+            r#"
+            SELECT
+                COALESCE(SUM(total_net) FILTER (WHERE status <> 'cancelled'), 0),
+                COUNT(*) FILTER (WHERE status = 'paid')
+            FROM payroll_runs
+            WHERE tenant_id = $1 AND organization_id = $2
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(PayrollSummary {
+            active_employees_count,
+            total_monthly_base_salary,
+            total_net_runs,
+            paid_runs_count,
+        })
     }
 }
 

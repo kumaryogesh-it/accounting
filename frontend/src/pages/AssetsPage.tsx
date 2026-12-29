@@ -61,6 +61,12 @@ export function AssetsPage() {
     enabled: Boolean(activeOrgId) && hasPermission("asset:read"),
   });
 
+  const { data: assetsSummary } = useQuery({
+    queryKey: ["fixed-assets-summary", activeOrgId],
+    queryFn: () => api.getFixedAssetsSummary(activeOrgId!),
+    enabled: Boolean(activeOrgId) && hasPermission("asset:read"),
+  });
+
   const { data: accounts } = useQuery({
     queryKey: ["accounts", activeOrgId],
     queryFn: () => api.listAccounts(activeOrgId!, { per_page: 200 }),
@@ -73,6 +79,7 @@ export function AssetsPage() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["fixed-assets", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["fixed-assets-summary", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["journals", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["trial-balance", activeOrgId] });
   };
@@ -148,10 +155,6 @@ export function AssetsPage() {
     );
   }
 
-  const totalCost = (assets ?? []).reduce((s, a) => s + Number(a.purchase_cost), 0);
-  const totalAccum = (assets ?? []).reduce((s, a) => s + Number(a.accumulated_depreciation), 0);
-  const totalNbv = (assets ?? []).reduce((s, a) => s + Number(a.net_book_value), 0);
-
   return (
     <div className="space-y-6 animate-fade-up">
       <PageHeader
@@ -200,20 +203,23 @@ export function AssetsPage() {
       )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <StatCard label="Registered Assets" value={`${(assets ?? []).length}`} />
+        <StatCard
+          label="Registered Assets"
+          value={`${assetsSummary?.total_assets_count ?? (assets ?? []).length}`}
+        />
         <StatCard
           label="Gross Capital Cost"
-          value={`${totalCost.toFixed(2)} ${activeOrg?.functional_currency ?? ""}`}
+          value={`${Number(assetsSummary?.total_purchase_cost ?? 0).toFixed(2)} ${activeOrg?.functional_currency ?? ""}`}
         />
         <StatCard
           label="Accumulated Depr."
           tone="warning"
-          value={`${totalAccum.toFixed(2)} ${activeOrg?.functional_currency ?? ""}`}
+          value={`${Number(assetsSummary?.total_accumulated_depreciation ?? 0).toFixed(2)} ${activeOrg?.functional_currency ?? ""}`}
         />
         <StatCard
           label="Net Book Value (NBV)"
           tone="success"
-          value={`${totalNbv.toFixed(2)} ${activeOrg?.functional_currency ?? ""}`}
+          value={`${Number(assetsSummary?.total_net_book_value ?? 0).toFixed(2)} ${activeOrg?.functional_currency ?? ""}`}
         />
       </div>
 

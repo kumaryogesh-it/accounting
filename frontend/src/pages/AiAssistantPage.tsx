@@ -7,10 +7,10 @@ export function AiAssistantPage() {
     <div className="space-y-4">
       <PageHeader
         title="AI Financial Assistant"
-        subtitle="Conversational finance analysis & accounting task automation via OpenRouter and live MCP tools"
+        subtitle="Ask questions about your financial position or run authorized accounting tasks conversationally"
         badge={
           <Badge variant="brand" dot>
-            <Sparkles className="w-3 h-3" /> OpenRouter + Live Books
+            <Sparkles className="w-3 h-3" /> Live Financial Copilot
           </Badge>
         }
       />

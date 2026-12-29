@@ -110,6 +110,12 @@ function renderPayroll() {
       updated_at: new Date().toISOString(),
     },
   ]);
+  vi.spyOn(api, "getPayrollSummary").mockResolvedValue({
+    active_employees_count: 1,
+    total_monthly_base_salary: "14500.00",
+    total_net_runs: "10670.00",
+    paid_runs_count: 1,
+  });
 
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

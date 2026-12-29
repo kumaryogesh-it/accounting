@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Calculator,
@@ -129,6 +129,12 @@ export function TaxationPage() {
     enabled: Boolean(activeOrgId),
   });
 
+  const { data: taxSummary } = useQuery({
+    queryKey: ["tax-summary", activeOrgId],
+    queryFn: () => api.getTaxSummary(activeOrgId!),
+    enabled: Boolean(activeOrgId),
+  });
+
   const { data: codeDetail } = useQuery({
     queryKey: ["tax-code-detail", activeOrgId, versionTaxId],
     queryFn: () => api.getTaxCode(activeOrgId!, versionTaxId!),
@@ -137,19 +143,11 @@ export function TaxationPage() {
 
   const ccy = profile?.currency_code ?? activeOrg?.functional_currency ?? "USD";
 
-  const summary = useMemo(() => {
-    const activeReturns = returns.filter((r) => r.status !== "cancelled");
-    const outputTax = activeReturns.reduce((s, r) => s + Number(r.output_tax_total), 0);
-    const inputTax = activeReturns.reduce((s, r) => s + Number(r.input_tax_total), 0);
-    const netPayable = activeReturns.reduce((s, r) => s + Number(r.net_tax_payable), 0);
-    const activeCodesCount = codes.filter((c) => c.is_active).length;
-    return { outputTax, inputTax, netPayable, activeCodesCount };
-  }, [returns, codes]);
-
   const invalidateTax = () => {
     queryClient.invalidateQueries({ queryKey: ["tax-profile", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["tax-codes", activeOrgId] });
     queryClient.invalidateQueries({ queryKey: ["tax-returns", activeOrgId] });
+    queryClient.invalidateQueries({ queryKey: ["tax-summary", activeOrgId] });
     if (versionTaxId) {
       queryClient.invalidateQueries({ queryKey: ["tax-code-detail", activeOrgId, versionTaxId] });
     }
@@ -576,26 +574,26 @@ export function TaxationPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Output Tax (Sales)"
-          value={fmtMoney(summary.outputTax, ccy)}
+          value={fmtMoney(taxSummary?.output_tax_total ?? "0.00", ccy)}
           icon={<Percent className="w-4 h-4" />}
           tone="brand"
           hint="Across generated returns"
         />
         <StatCard
           label="Input Tax Credit (ITC)"
-          value={fmtMoney(summary.inputTax, ccy)}
+          value={fmtMoney(taxSummary?.input_tax_total ?? "0.00", ccy)}
           tone="success"
           hint="Recoverable tax on bills"
         />
         <StatCard
           label="Net Tax Payable"
-          value={fmtMoney(summary.netPayable, ccy)}
-          tone={summary.netPayable > 0 ? "warning" : "default"}
+          value={fmtMoney(taxSummary?.net_tax_payable ?? "0.00", ccy)}
+          tone={Number(taxSummary?.net_tax_payable ?? 0) > 0 ? "warning" : "default"}
           hint="Output minus Input Credit"
         />
         <StatCard
           label="Active Country Tax Codes"
-          value={summary.activeCodesCount}
+          value={taxSummary?.active_codes_count ?? codes.length}
           icon={<Globe2 className="w-4 h-4" />}
           hint="Versioned by effective date"
         />

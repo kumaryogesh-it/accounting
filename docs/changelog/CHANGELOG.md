@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.26.0] - Backend Business Logic Consolidation & Zero Internal Exposure (2026-12-29)
+
+### Changed & Hardened
+- **Strict Backend Encapsulation for AI Financial Assistant** ([ai_chat/model.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/model.rs), [ai_chat/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/ai_chat/service.rs), [AiChatPanel.tsx](file:///Users/tekhne/web/accounting/frontend/src/components/AiChatPanel.tsx), [AiAssistantPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AiAssistantPage.tsx)):
+  - Removed internal MCP tool identifiers, raw JSON arguments, database result previews, token counts, upstream provider names, and API key configuration inputs from HTTP responses and browser UI components.
+  - Served model catalog, starter prompts, and sanitized `actions_summary` / `mutations_performed` flags directly from the Rust backend while persisting detailed traces strictly inside PostgreSQL and server audit logs.
+- **Backend Decimal Summary Endpoints for Taxation, Payroll & Fixed Assets** ([taxation/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/taxation/service.rs), [payroll/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/payroll/service.rs), [fixed_assets/service.rs](file:///Users/tekhne/web/accounting/backend/src/modules/fixed_assets/service.rs)):
+  - Added `GET /api/v1/organizations/{org_id}/tax/summary`, `/payroll/summary`, and `/fixed-assets/summary` using exact `rust_decimal::Decimal` PostgreSQL aggregations.
+  - Removed client-side floating-point `.reduce((s, x) => s + Number(...), 0)` KPI math from [TaxationPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/TaxationPage.tsx), [PayrollPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/PayrollPage.tsx), and [AssetsPage.tsx](file:///Users/tekhne/web/accounting/frontend/src/pages/AssetsPage.tsx).
+
 ## [0.25.1] - Remove API Key Hints from Frontend Responses (2026-12-29)
 
 ### Security

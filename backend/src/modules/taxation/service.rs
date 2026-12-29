@@ -18,7 +18,7 @@ use crate::modules::{
             CalculatedTaxComponent, CountryTaxRegimeInfo, CreateTaxCodeRequest,
             GenerateTaxReturnRequest, OrganizationTaxProfile, SettleTaxReturnRequest, TaxCode,
             TaxCodeDetail, TaxCodeWithRate, TaxComponentSpec, TaxRateVersion, TaxReturn,
-            TaxReturnBox,
+            TaxReturnBox, TaxSummary,
         },
         templates::{regime_for_country, supported_regimes},
     },
@@ -1363,6 +1363,56 @@ impl TaxationService {
 
         tx.commit().await?;
         Ok(updated)
+    }
+
+    /// Computes organization-level tax KPI totals on the backend using exact decimal arithmetic.
+    pub async fn get_summary(
+        pool: &PgPool,
+        ctx: &AuthContext,
+        org_id: Uuid,
+    ) -> Result<TaxSummary, AppError> {
+        RbacService::require_permission(pool, ctx, Some(org_id), "tax:read").await?;
+
+        let (output_tax_total, input_tax_total, net_tax_payable, filed_returns_count): (
+            Decimal,
+            Decimal,
+            Decimal,
+            i64,
+        ) = sqlx::query_as(
+            r#"
+            SELECT
+                COALESCE(SUM(output_tax_total), 0),
+                COALESCE(SUM(input_tax_total), 0),
+                COALESCE(SUM(net_tax_payable), 0),
+                COUNT(*) FILTER (WHERE status IN ('filed', 'paid'))
+            FROM tax_returns
+            WHERE tenant_id = $1 AND organization_id = $2 AND status <> 'cancelled'
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_one(pool)
+        .await?;
+
+        let active_codes_count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM taxes
+            WHERE tenant_id = $1 AND organization_id = $2 AND is_active = TRUE
+            "#,
+        )
+        .bind(ctx.tenant_id)
+        .bind(org_id)
+        .fetch_one(pool)
+        .await?;
+
+        Ok(TaxSummary {
+            output_tax_total,
+            input_tax_total,
+            net_tax_payable,
+            active_codes_count,
+            filed_returns_count,
+        })
     }
 }
 

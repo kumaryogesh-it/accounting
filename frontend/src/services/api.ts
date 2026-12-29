@@ -48,6 +48,7 @@ import type {
   ExpenseClaim,
   FixedAsset,
   FixedAssetDetail,
+  FixedAssetsSummary,
   GeneralLedgerEntry,
   Gstr2bReconciliation,
   IndiaEInvoiceRecord,
@@ -76,6 +77,7 @@ import type {
   PaymentVoucher,
   PayrollRun,
   PayrollRunDetail,
+  PayrollSummary,
   Permission,
   PortalTokenRecord,
   PriceListDetail,
@@ -106,6 +108,7 @@ import type {
   TaxCodeDetail,
   TaxCodeWithRate,
   TaxReturn,
+  TaxSummary,
   TdsDeduction,
   Tenant,
   TenantMember,
@@ -1592,6 +1595,9 @@ export const api = {
   listPayrollRuns: (orgId: string) =>
     request<PayrollRun[]>(`/api/v1/organizations/${orgId}/payroll/runs`),
 
+  getPayrollSummary: (orgId: string) =>
+    request<PayrollSummary>(`/api/v1/organizations/${orgId}/payroll/summary`),
+
   getPayrollRun: (orgId: string, runId: string) =>
     request<PayrollRunDetail>(`/api/v1/organizations/${orgId}/payroll/runs/${runId}`),
 
@@ -1640,6 +1646,9 @@ export const api = {
 
   getOrgTaxProfile: (orgId: string) =>
     request<OrganizationTaxProfile>(`/api/v1/organizations/${orgId}/tax/profile`),
+
+  getTaxSummary: (orgId: string) =>
+    request<TaxSummary>(`/api/v1/organizations/${orgId}/tax/summary`),
 
   listTaxCodes: (orgId: string, params?: { country_code?: string; active_only?: boolean }) => {
     const qs = new URLSearchParams();
@@ -1994,6 +2003,9 @@ export const api = {
   // Fixed Assets, Budgets & Cash Flow Forecast (Milestone 4)
   listFixedAssets: (orgId: string) =>
     request<FixedAsset[]>(`/api/v1/organizations/${orgId}/fixed-assets`),
+
+  getFixedAssetsSummary: (orgId: string) =>
+    request<FixedAssetsSummary>(`/api/v1/organizations/${orgId}/fixed-assets/summary`),
 
   getFixedAsset: (orgId: string, assetId: string) =>
     request<FixedAssetDetail>(`/api/v1/organizations/${orgId}/fixed-assets/${assetId}`),
@@ -2644,7 +2656,6 @@ export const api = {
     orgId: string,
     body: {
       default_model?: string;
-      api_key?: string;
       temperature?: string;
       max_tokens?: number;
       allow_tool_execution?: boolean;

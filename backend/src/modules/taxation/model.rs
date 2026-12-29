@@ -240,3 +240,15 @@ pub struct SettleTaxReturnRequest {
     pub tax_account_id: Option<Uuid>,
     pub cash_account_id: Option<Uuid>,
 }
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct TaxSummary {
+    #[schema(value_type = String)]
+    pub output_tax_total: Decimal,
+    #[schema(value_type = String)]
+    pub input_tax_total: Decimal,
+    #[schema(value_type = String)]
+    pub net_tax_payable: Decimal,
+    pub active_codes_count: i64,
+    pub filed_returns_count: i64,
+}

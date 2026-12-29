@@ -13,7 +13,7 @@ use crate::modules::taxation::{
         AddTaxRateVersionRequest, BootstrapCountryTaxesRequest, CalculateTaxRequest,
         CalculateTaxResponse, CountryTaxRegimeInfo, CreateTaxCodeRequest, GenerateTaxReturnRequest,
         OrganizationTaxProfile, SettleTaxReturnRequest, TaxCode, TaxCodeDetail, TaxCodeWithRate,
-        TaxReturn,
+        TaxReturn, TaxSummary,
     },
     service::TaxationService,
 };
@@ -284,4 +284,21 @@ pub async fn settle_return(
 ) -> Result<Json<TaxReturn>, AppError> {
     let row = TaxationService::settle_return(&state.pool, &ctx, org_id, return_id, req).await?;
     Ok(Json(row))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/tax/summary",
+    tag = "Taxation",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID")),
+    responses((status = 200, description = "Taxation KPI summary", body = TaxSummary))
+)]
+pub async fn get_summary(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+) -> Result<Json<TaxSummary>, AppError> {
+    let res = TaxationService::get_summary(&state.pool, &ctx, org_id).await?;
+    Ok(Json(res))
 }

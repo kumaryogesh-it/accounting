@@ -10,8 +10,14 @@ use validator::Validate;
 pub struct AiModelOption {
     pub id: String,
     pub label: String,
-    pub provider: String,
     pub recommended_for: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AiStarterPrompt {
+    pub title: String,
+    pub prompt: String,
+    pub tag: String,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -34,16 +40,15 @@ pub struct AiProviderConfigRow {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AiChatConfigView {
     pub organization_id: Uuid,
-    pub provider: String,
+    pub assistant_ready: bool,
     pub default_model: String,
-    pub has_api_key: bool,
-    pub key_source: String,
     #[schema(value_type = String)]
     pub temperature: Decimal,
     pub max_tokens: i32,
     pub allow_tool_execution: bool,
     pub custom_system_prompt: Option<String>,
     pub available_models: Vec<AiModelOption>,
+    pub starter_prompts: Vec<AiStarterPrompt>,
     pub updated_at: Option<DateTime<Utc>>,
 }
 
@@ -51,7 +56,7 @@ pub struct AiChatConfigView {
 pub struct UpdateAiConfigRequest {
     #[validate(length(min = 2, max = 128))]
     pub default_model: Option<String>,
-    /// Empty string clears organization override; non-empty updates encrypted organization API key.
+    /// Optional server-side encrypted override; never returned to clients.
     pub api_key: Option<String>,
     #[schema(value_type = Option<String>)]
     pub temperature: Option<Decimal>,
@@ -73,7 +78,8 @@ pub struct AiChatSession {
     pub updated_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+/// Internal detailed action trace persisted only on backend tables and audit logs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiActionTrace {
     pub tool_name: String,
     pub arguments: Value,
@@ -81,8 +87,15 @@ pub struct AiActionTrace {
     pub result_preview: String,
 }
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
-pub struct AiChatMessage {
+/// Sanitized, high-level action summary safe for client display without exposing backend internals.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AiActionSummary {
+    pub action: String,
+    pub success: bool,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct AiChatMessageRow {
     pub id: Uuid,
     pub session_id: Uuid,
     pub tenant_id: Uuid,
@@ -96,9 +109,20 @@ pub struct AiChatMessage {
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AiChatMessageView {
+    pub id: Uuid,
+    pub session_id: Uuid,
+    pub role: String,
+    pub content: String,
+    pub actions_summary: Vec<AiActionSummary>,
+    pub model: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AiChatSessionDetail {
     pub session: AiChatSession,
-    pub messages: Vec<AiChatMessage>,
+    pub messages: Vec<AiChatMessageView>,
 }
 
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
@@ -108,16 +132,16 @@ pub struct SendAiChatRequest {
     pub message: String,
     #[validate(length(min = 2, max = 128))]
     pub model: Option<String>,
-    /// When true (default), assistant may invoke permitted accounting tools to query live books or run actions.
+    /// When true (default), assistant may perform permitted accounting tasks in addition to Q&A.
     pub execute_actions: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SendAiChatResponse {
     pub session: AiChatSession,
-    pub user_message: AiChatMessage,
-    pub assistant_message: AiChatMessage,
-    pub actions_executed: Vec<AiActionTrace>,
+    pub user_message: AiChatMessageView,
+    pub assistant_message: AiChatMessageView,
+    pub actions_summary: Vec<AiActionSummary>,
+    pub mutations_performed: bool,
     pub model: String,
-    pub token_usage: Option<Value>,
 }

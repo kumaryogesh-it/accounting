@@ -133,6 +133,13 @@ function renderTaxation() {
       updated_at: new Date().toISOString(),
     },
   ]);
+  vi.spyOn(api, "getTaxSummary").mockResolvedValue({
+    output_tax_total: "1800.00",
+    input_tax_total: "600.00",
+    net_tax_payable: "1200.00",
+    active_codes_count: 1,
+    filed_returns_count: 0,
+  });
 
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

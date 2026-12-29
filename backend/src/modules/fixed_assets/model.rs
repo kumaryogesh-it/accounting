@@ -88,3 +88,15 @@ pub struct DisposeAssetRequest {
     pub proceeds: Decimal,
     pub proceeds_account_id: Option<Uuid>,
 }
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FixedAssetsSummary {
+    pub total_assets_count: i64,
+    pub active_assets_count: i64,
+    #[schema(value_type = String)]
+    pub total_purchase_cost: Decimal,
+    #[schema(value_type = String)]
+    pub total_accumulated_depreciation: Decimal,
+    #[schema(value_type = String)]
+    pub total_net_book_value: Decimal,
+}

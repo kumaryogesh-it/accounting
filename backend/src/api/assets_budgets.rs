@@ -16,8 +16,8 @@ use crate::modules::{
     },
     fixed_assets::{
         model::{
-            DisposeAssetRequest, FixedAsset, FixedAssetDetail, RegisterFixedAssetRequest,
-            RunDepreciationRequest, RunDepreciationResult,
+            DisposeAssetRequest, FixedAsset, FixedAssetDetail, FixedAssetsSummary,
+            RegisterFixedAssetRequest, RunDepreciationRequest, RunDepreciationResult,
         },
         service::FixedAssetsService,
     },
@@ -197,5 +197,22 @@ pub async fn budget_vs_actual(
     let res =
         BudgetsService::budget_vs_actual(&state.pool, &ctx, org_id, budget_id, query.through_month)
             .await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/fixed-assets/summary",
+    tag = "Fixed Assets",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path)),
+    responses((status = 200, description = "Fixed assets KPI summary", body = FixedAssetsSummary))
+)]
+pub async fn get_assets_summary(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+) -> Result<Json<FixedAssetsSummary>, AppError> {
+    let res = FixedAssetsService::get_summary(&state.pool, &ctx, org_id).await?;
     Ok(Json(res))
 }

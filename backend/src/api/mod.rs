@@ -674,6 +674,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             get(assets_budgets::list_assets).post(assets_budgets::register_asset),
         )
         .route(
+            "/organizations/{org_id}/fixed-assets/summary",
+            get(assets_budgets::get_assets_summary),
+        )
+        .route(
             "/organizations/{org_id}/fixed-assets/depreciate",
             post(assets_budgets::run_depreciation),
         )
@@ -795,6 +799,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
             get(payroll::list_employees).post(payroll::create_employee),
         )
         .route(
+            "/organizations/{org_id}/payroll/summary",
+            get(payroll::get_summary),
+        )
+        .route(
             "/organizations/{org_id}/payroll/employees/{employee_id}",
             axum::routing::put(payroll::update_employee),
         )
@@ -823,6 +831,10 @@ pub fn build_router(state: AppState, config: &AppConfig) -> Router {
         .route(
             "/organizations/{org_id}/tax/profile",
             get(taxation::get_org_regime_info),
+        )
+        .route(
+            "/organizations/{org_id}/tax/summary",
+            get(taxation::get_summary),
         )
         .route(
             "/organizations/{org_id}/tax/codes",

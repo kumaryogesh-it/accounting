@@ -11,7 +11,7 @@ use crate::middleware::auth::{AppState, AuthenticatedUser};
 use crate::modules::payroll::{
     model::{
         CreateEmployeeRequest, CreatePayrollRunRequest, Employee, PayPayrollRunRequest, PayrollRun,
-        PayrollRunDetail, UpdateEmployeeRequest,
+        PayrollRunDetail, PayrollSummary, UpdateEmployeeRequest,
     },
     service::PayrollService,
 };
@@ -200,4 +200,21 @@ pub async fn cancel_run(
 ) -> Result<Json<PayrollRunDetail>, AppError> {
     let detail = PayrollService::cancel_run(&state.pool, &ctx, org_id, run_id).await?;
     Ok(Json(detail))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{org_id}/payroll/summary",
+    tag = "Payroll",
+    security(("bearer_auth" = [])),
+    params(("org_id" = Uuid, Path, description = "Organization ID")),
+    responses((status = 200, description = "Payroll KPI summary", body = PayrollSummary))
+)]
+pub async fn get_summary(
+    State(state): State<AppState>,
+    AuthenticatedUser(ctx): AuthenticatedUser,
+    Path(org_id): Path<Uuid>,
+) -> Result<Json<PayrollSummary>, AppError> {
+    let res = PayrollService::get_summary(&state.pool, &ctx, org_id).await?;
+    Ok(Json(res))
 }
